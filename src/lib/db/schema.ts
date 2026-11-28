@@ -1917,6 +1917,8 @@ export const siiConfigs = pgTable(
     tipoBoleta: integer("tipoBoleta"),
     resolucionNumero: integer("resolucionNumero"),
     resolucionFecha: text("resolucionFecha"),
+    /** «certificacion» (pruebas del SII, sin valor tributario) o «produccion». */
+    ambiente: text("ambiente").notNull().default("certificacion"),
     /** Emitir (y, con la resolución puesta, enviar) la boleta electrónica al aprobar la lectura. */
     emitirAlAprobar: boolean("emitirAlAprobar").notNull().default(false),
     certificado: text("certificado"),
@@ -1941,6 +1943,8 @@ export const siiFolios = pgTable(
     aprId: text("aprId")
       .notNull()
       .references(() => aprs.id, { onDelete: "cascade" }),
+    /** De qué ambiente del SII son: los de pruebas no sirven en producción. */
+    ambiente: text("ambiente").notNull().default("certificacion"),
     tipo: integer("tipo").notNull(),
     desde: integer("desde").notNull(),
     hasta: integer("hasta").notNull(),
@@ -1951,7 +1955,7 @@ export const siiFolios = pgTable(
     archivoNombre: text("archivoNombre"),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("SiiFolios_apr_tipo_desde_key").on(table.aprId, table.tipo, table.desde)]
+  (table) => [uniqueIndex("SiiFolios_apr_ambiente_tipo_desde_key").on(table.aprId, table.ambiente, table.tipo, table.desde)]
 );
 
 /**
@@ -1966,6 +1970,7 @@ export const siiDocumentos = pgTable(
       .notNull()
       .references(() => aprs.id, { onDelete: "cascade" }),
     boletaId: text("boletaId").references(() => boletas.id, { onDelete: "set null" }),
+    ambiente: text("ambiente").notNull().default("certificacion"),
     tipo: integer("tipo").notNull(),
     folio: integer("folio").notNull(),
     /** FIRMADA (lista para enviar) | ENVIANDO | ENVIADA | ACEPTADA | RECHAZADA | ANULADA. */
@@ -1985,8 +1990,10 @@ export const siiDocumentos = pgTable(
     updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [
-    // Un folio no se usa dos veces, y una boleta del comité no se emite dos veces.
-    uniqueIndex("SiiDocumento_apr_tipo_folio_key").on(table.aprId, table.tipo, table.folio),
-    uniqueIndex("SiiDocumento_boleta_key").on(table.boletaId).where(sql`${table.boletaId} IS NOT NULL AND ${table.estado} <> 'ANULADA'`),
+    // En cada ambiente, un folio no se usa dos veces y una boleta del comité no se emite dos veces.
+    uniqueIndex("SiiDocumento_apr_ambiente_tipo_folio_key").on(table.aprId, table.ambiente, table.tipo, table.folio),
+    uniqueIndex("SiiDocumento_boleta_ambiente_key")
+      .on(table.boletaId, table.ambiente)
+      .where(sql`${table.boletaId} IS NOT NULL AND ${table.estado} <> 'ANULADA'`),
   ]
 );

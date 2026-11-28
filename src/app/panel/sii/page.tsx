@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { cifradoListo, siiHabilitado } from "@/lib/sii/seguridad";
 import { boletasSinEmitir, periodosConBoletas, type FotoDocumento } from "@/lib/sii/emision";
 import { motivoParaNoEmitir } from "@/lib/sii/lineas";
+import { ambienteDe } from "@/lib/sii/conexion";
 import { reintentarEnvios } from "@/lib/sii/automatico";
 import { SiiVista } from "@/components/panel/sii-vista";
 import { SiiBoletas } from "@/components/panel/sii-boletas";
@@ -27,23 +28,24 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
   after(() => reintentarEnvios(apr));
 
   // Nunca se traen el certificado, su clave ni el contenido de los folios: la pantalla no los necesita.
-  const [config, folios] = await Promise.all([
-    db.query.siiConfigs.findFirst({
-      where: eq(siiConfigs.aprId, apr.id),
-      columns: { certificado: false, certificadoClave: false },
-    }),
-    db.query.siiFolios.findMany({
-      where: eq(siiFolios.aprId, apr.id),
-      columns: { id: true, tipo: true, desde: true, hasta: true, siguiente: true, fechaAutorizacion: true },
-      orderBy: [asc(siiFolios.tipo), asc(siiFolios.desde)],
-    }),
-  ]);
+  const config = await db.query.siiConfigs.findFirst({
+    where: eq(siiConfigs.aprId, apr.id),
+    columns: { certificado: false, certificadoClave: false },
+  });
+  // Cada ambiente muestra solo lo suyo.
+  const ambiente = ambienteDe(config?.ambiente);
+  const delAmbiente = and(eq(siiDocumentos.aprId, apr.id), eq(siiDocumentos.ambiente, ambiente));
+  const folios = await db.query.siiFolios.findMany({
+    where: and(eq(siiFolios.aprId, apr.id), eq(siiFolios.ambiente, ambiente)),
+    columns: { id: true, tipo: true, desde: true, hasta: true, siguiente: true, fechaAutorizacion: true },
+    orderBy: [asc(siiFolios.tipo), asc(siiFolios.desde)],
+  });
 
   const periodos = await periodosConBoletas(apr.id);
   const { mes } = await searchParams;
   const periodo = mes && periodos.includes(mes) ? mes : (periodos[0] ?? null);
   const [sinEmitir, documentos, porEstado] = await Promise.all([
-    periodo ? boletasSinEmitir(apr.id, periodo) : [],
+    periodo ? boletasSinEmitir(apr.id, periodo, ambiente) : [],
     db
       .select({
         id: siiDocumentos.id,
@@ -60,10 +62,10 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
       .from(siiDocumentos)
       .leftJoin(boletas, eq(boletas.id, siiDocumentos.boletaId))
       .leftJoin(socios, eq(socios.id, boletas.socioId))
-      .where(eq(siiDocumentos.aprId, apr.id))
+      .where(delAmbiente)
       .orderBy(desc(siiDocumentos.createdAt), desc(siiDocumentos.folio))
       .limit(ULTIMOS),
-    db.select({ estado: siiDocumentos.estado, n: count() }).from(siiDocumentos).where(eq(siiDocumentos.aprId, apr.id)).groupBy(siiDocumentos.estado),
+    db.select({ estado: siiDocumentos.estado, n: count() }).from(siiDocumentos).where(delAmbiente).groupBy(siiDocumentos.estado),
   ]);
   const cuantas = (estado: string) => porEstado.find((e) => e.estado === estado)?.n ?? 0;
   const omitidas = sinEmitir.flatMap((b) => {
@@ -78,8 +80,12 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         listo={cifradoListo()}
         emisor={config ?? null}
         folios={folios}
+        ambiente={ambiente}
+        // Con una sola boleta real ya no hay vuelta a pruebas.
+        puedeVolver={ambiente === "produccion" && porEstado.length === 0}
       />
       <SiiBoletas
+        ambiente={ambiente}
         periodos={periodos}
         periodo={periodo}
         porEmitir={sinEmitir.length - omitidas.length}

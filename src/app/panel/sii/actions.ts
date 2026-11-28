@@ -10,7 +10,7 @@ import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitad
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
 import { emitir, type ResultadoEmision } from "@/lib/sii/emision";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
-import { pedirToken } from "@/lib/sii/conexion";
+import { ambienteDe, pedirToken, type Ambiente } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
 
 export type ResultadoSii = { ok: true } | { ok: false; error: string };
@@ -115,16 +115,16 @@ export async function quitarCertificado(): Promise<ResultadoSii> {
   return { ok: true };
 }
 
-/** Pide un token al ambiente de pruebas del SII con el certificado del comité. No envía documentos ni guarda el token. */
+/** Pide un token al SII, en el ambiente del comité, con su certificado. No envía documentos ni guarda el token. */
 export async function probarConexionSii(): Promise<ResultadoSii> {
   const c = await comite();
   if (!c.ok) return c;
-  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { certificado: true, certificadoClave: true } });
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { certificado: true, certificadoClave: true, ambiente: true } });
   if (!config?.certificado || !config.certificadoClave) return { ok: false, error: "Falta el certificado digital." };
   const abierto = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
   if (!abierto.ok) return abierto;
   if (!abierto.vigente) return { ok: false, error: "El certificado digital no está vigente." };
-  const respuesta = await pedirToken("certificacion", abierto.firmante);
+  const respuesta = await pedirToken(ambienteDe(config.ambiente), abierto.firmante);
   return respuesta.ok ? { ok: true } : respuesta;
 }
 
@@ -138,7 +138,7 @@ export async function emitirBoletas(periodo: string): Promise<ResultadoEmision> 
   return resultado;
 }
 
-/** Manda al ambiente de pruebas del SII hasta una tanda de las boletas sin enviar. */
+/** Manda al SII hasta una tanda de las boletas sin enviar. */
 export async function enviarBoletasSii(): Promise<ResultadoEnvio> {
   const c = await comite();
   if (!c.ok) return c;
@@ -164,10 +164,11 @@ export async function anularDocumentoSii(id: string, notaCredito: number | null)
   const c = await comite();
   if (!c.ok) return c;
   const suyo = and(eq(siiDocumentos.id, id), eq(siiDocumentos.aprId, c.apr.id));
-  const documento = await db.query.siiDocumentos.findFirst({ where: suyo, columns: { estado: true } });
+  const documento = await db.query.siiDocumentos.findFirst({ where: suyo, columns: { estado: true, ambiente: true } });
   if (!documento || documento.estado === "ANULADA") return { ok: false, error: "No encontramos esa boleta." };
   if (documento.estado === "ENVIADA" || documento.estado === "ENVIANDO") return { ok: false, error: "Primero consulta la respuesta del SII." };
-  const aceptada = documento.estado === "ACEPTADA";
+  // En pruebas no hay nada que anular en sii.cl: solo se descarta.
+  const aceptada = documento.estado === "ACEPTADA" && documento.ambiente === "produccion";
   if (aceptada && !(Number.isInteger(notaCredito) && notaCredito! > 0 && notaCredito! < 2_000_000_000))
     return { ok: false, error: "Escribe el número de la nota de crédito que hiciste en sii.cl." };
 
@@ -189,13 +190,46 @@ export async function guardarEmitirAlAprobar(activo: boolean): Promise<Resultado
   return { ok: true };
 }
 
+/**
+ * Pasa el comité de pruebas a producción, con la resolución que el SII le dio para emitir de verdad, o lo devuelve a
+ * pruebas mientras no haya emitido nada real. Lo de un ambiente no se mezcla con lo del otro.
+ */
+export async function cambiarAmbienteSii(destino: Ambiente, resolucion?: { numero: string; fecha: string }): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const config = await db.query.siiConfigs.findFirst({
+    where: eq(siiConfigs.aprId, c.apr.id),
+    columns: { ambiente: true, rutEmisor: true, certificadoNombre: true },
+  });
+  if (!config?.rutEmisor || !config.certificadoNombre) return { ok: false, error: "Completa antes los datos del emisor y el certificado." };
+  if (destino === ambienteDe(config.ambiente)) return { ok: true };
+
+  if (destino === "produccion") {
+    const numero = String(resolucion?.numero ?? "").trim();
+    const fecha = String(resolucion?.fecha ?? "");
+    if (!/^\d{1,9}$/.test(numero) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, error: "Escribe el número y la fecha de la resolución." };
+    // «Emitir al aprobar» se apaga: las primeras boletas reales las decide el comité.
+    await guardarConfig(c.apr.id, { ambiente: "produccion", resolucionNumero: Number(numero), resolucionFecha: fecha, emitirAlAprobar: false });
+    return { ok: true };
+  }
+  if (destino !== "certificacion") return { ok: false, error: "Ese ambiente no existe." };
+  const real = await db.query.siiDocumentos.findFirst({
+    where: and(eq(siiDocumentos.aprId, c.apr.id), eq(siiDocumentos.ambiente, "produccion")),
+    columns: { id: true },
+  });
+  if (real) return { ok: false, error: "Ya hay boletas reales: no se puede volver a pruebas." };
+  await guardarConfig(c.apr.id, { ambiente: "certificacion", resolucionNumero: null, resolucionFecha: null, emitirAlAprobar: false });
+  return { ok: true };
+}
+
 /** Carga un tramo de folios (CAF) del comité. */
 export async function subirFolios(_prev: ResultadoSii | null, formData: FormData): Promise<ResultadoSii> {
   const c = await comite();
   if (!c.ok) return c;
 
-  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true } });
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true, ambiente: true } });
   if (!config?.rutEmisor) return { ok: false, error: "Guarda primero los datos del emisor." };
+  const ambiente = ambienteDe(config.ambiente);
 
   const archivo = formData.get("archivo");
   if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige el archivo de folios." };
@@ -206,16 +240,25 @@ export async function subirFolios(_prev: ResultadoSii | null, formData: FormData
   if (!caf) return { ok: false, error: "Ese archivo no es un archivo de folios (CAF) del SII." };
   if (!TIPOS_BOLETA.some((t) => t.tipo === caf.tipo)) return { ok: false, error: "Esos folios no son de boletas electrónicas (39 o 41)." };
   if (normalizarRut(caf.rut) !== config.rutEmisor) return { ok: false, error: `Esos folios son de otro RUT (${caf.rut}).` };
+  if (caf.ambiente && caf.ambiente !== ambiente)
+    return { ok: false, error: caf.ambiente === "produccion" ? "Esos folios son reales y el comité está en pruebas." : "Esos folios son de pruebas y el comité está en producción." };
 
   // Un folio no puede estar en dos tramos: se emitiría dos veces.
   const cruzado = await db.query.siiFolios.findFirst({
-    where: and(eq(siiFolios.aprId, c.apr.id), eq(siiFolios.tipo, caf.tipo), lte(siiFolios.desde, caf.hasta), gte(siiFolios.hasta, caf.desde)),
+    where: and(
+      eq(siiFolios.aprId, c.apr.id),
+      eq(siiFolios.ambiente, ambiente),
+      eq(siiFolios.tipo, caf.tipo),
+      lte(siiFolios.desde, caf.hasta),
+      gte(siiFolios.hasta, caf.desde)
+    ),
     columns: { desde: true, hasta: true },
   });
   if (cruzado) return { ok: false, error: `Ya cargaste folios que se cruzan con esos (${nombreTipoBoleta(caf.tipo)} ${cruzado.desde} a ${cruzado.hasta}).` };
 
   await db.insert(siiFolios).values({
     aprId: c.apr.id,
+    ambiente,
     tipo: caf.tipo,
     desde: caf.desde,
     hasta: caf.hasta,

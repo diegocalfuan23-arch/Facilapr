@@ -16,6 +16,8 @@ export type Caf = {
   hasta: number;
   /** Fecha de autorización (AAAA-MM-DD). */
   fecha: string;
+  /** Según la llave del SII con que se firmaron (IDK 100 pruebas, 300 producción); null si es otra. */
+  ambiente: "certificacion" | "produccion" | null;
 };
 
 /** Los datos del CAF; null si el archivo no tiene la forma de un archivo de folios completo. */
@@ -31,7 +33,9 @@ export function leerCaf(xml: string): Caf | null {
   const hasta = Number(uno("H", rango));
   const fecha = uno("FA");
   if (!rut || !fecha || !Number.isInteger(tipo) || !Number.isInteger(desde) || !Number.isInteger(hasta) || desde < 1 || hasta < desde) return null;
-  return { rut: rut.toUpperCase(), tipo, desde, hasta, fecha };
+  const llave = uno("IDK");
+  const ambiente = llave === "100" ? "certificacion" : llave === "300" ? "produccion" : null;
+  return { rut: rut.toUpperCase(), tipo, desde, hasta, fecha, ambiente };
 }
 
 /** Folios que quedan por usar de un tramo. */

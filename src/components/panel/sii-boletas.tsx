@@ -38,6 +38,7 @@ const Etiqueta = ({ texto, clase }: { texto: string; clase: string }) => (
 );
 
 export function SiiBoletas({
+  ambiente,
   periodos,
   periodo,
   porEmitir,
@@ -47,6 +48,7 @@ export function SiiBoletas({
   enviadas,
   documentos,
 }: {
+  ambiente: "certificacion" | "produccion";
   periodos: string[];
   periodo: string | null;
   porEmitir: number;
@@ -65,7 +67,10 @@ export function SiiBoletas({
   const [anulando, setAnulando] = useState<Documento | null>(null);
   const [nota, setNota] = useState("");
   const [descartando, anularCon] = useTransition();
-  const aceptada = anulando?.estado === "ACEPTADA";
+  const real = ambiente === "produccion";
+  const [confirmando, setConfirmando] = useState(false);
+  // La nota de crédito solo existe para lo emitido de verdad.
+  const aceptada = real && anulando?.estado === "ACEPTADA";
 
   const anular = () =>
     anularCon(async () => {
@@ -96,6 +101,7 @@ export function SiiBoletas({
 
   const emitir = () =>
     iniciar(async () => {
+      setConfirmando(false);
       setError(null);
       const r = await emitirBoletas(periodo!);
       if (!r.ok) return setError(r.error);
@@ -122,7 +128,7 @@ export function SiiBoletas({
               </option>
             ))}
           </select>
-          <Button onClick={emitir} disabled={emitiendo || porEmitir === 0}>
+          <Button onClick={() => (real ? setConfirmando(true) : emitir())} disabled={emitiendo || porEmitir === 0}>
             {emitiendo && <Loader2 className="animate-spin" />}
             Emitir {porEmitir}
           </Button>
@@ -165,7 +171,7 @@ export function SiiBoletas({
           {porEnviar > 0 && (
             <Button variant="outline" onClick={enviar} disabled={enviando}>
               {enviando && <Loader2 className="animate-spin" />}
-              Enviar {porEnviar} a pruebas del SII
+              Enviar {porEnviar} {real ? "al SII" : "a pruebas del SII"}
             </Button>
           )}
           {enviadas > 0 && (
@@ -215,6 +221,22 @@ export function SiiBoletas({
           ))}
         </ul>
       )}
+      <Dialog open={confirmando} onOpenChange={setConfirmando}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>
+              ¿Emitir {porEmitir} {porEmitir === 1 ? "boleta real" : "boletas reales"}?
+            </DialogTitle>
+            <DialogDescription>{periodo ? formatearPeriodo(periodo) : ""}. Valen ante el SII.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmando(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={emitir}>Emitir</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!anulando} onOpenChange={(v) => !v && setAnulando(null)}>
         <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>

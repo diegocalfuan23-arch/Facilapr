@@ -8,6 +8,9 @@ import { firmarDocumento, type Firmante } from "@/lib/sii/dte/firma";
 
 export type Ambiente = "certificacion" | "produccion";
 
+/** El ambiente guardado del comité; ante la duda, pruebas. */
+export const ambienteDe = (guardado: string | null | undefined): Ambiente => (guardado === "produccion" ? "produccion" : "certificacion");
+
 const SERVIDORES: Record<Ambiente, string> = {
   certificacion: "https://apicert.sii.cl/recursos/v1",
   produccion: "https://api.sii.cl/recursos/v1",

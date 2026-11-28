@@ -1,10 +1,11 @@
-import { and, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { siiDocumentos } from "@/lib/db/schema";
+import { siiConfigs, siiDocumentos } from "@/lib/db/schema";
 
 /**
  * Una boleta con documento del SII no se edita, se anula ni se borra: lo que dice el documento ya no se puede cambiar.
- * Primero hay que anularlo en Boletas SII. Una rechazada no cuenta: el SII no la recibió.
+ * Primero hay que anularlo en Boletas SII. Una rechazada no cuenta: el SII no la recibió. Con el comité en
+ * producción, lo emitido en pruebas tampoco cuenta.
  */
 const VIGENTES = ["FIRMADA", "ENVIANDO", "ENVIADA", "ACEPTADA"];
 
@@ -14,7 +15,14 @@ export async function documentosVigentes(boletaIds: string[]) {
   const filas = await db
     .select({ boletaId: siiDocumentos.boletaId, folio: siiDocumentos.folio })
     .from(siiDocumentos)
-    .where(and(inArray(siiDocumentos.boletaId, boletaIds), inArray(siiDocumentos.estado, VIGENTES)));
+    .leftJoin(siiConfigs, eq(siiConfigs.aprId, siiDocumentos.aprId))
+    .where(
+      and(
+        inArray(siiDocumentos.boletaId, boletaIds),
+        inArray(siiDocumentos.estado, VIGENTES),
+        or(eq(siiDocumentos.ambiente, "produccion"), eq(siiConfigs.ambiente, "certificacion"), isNull(siiConfigs.id))
+      )
+    );
   return new Map(filas.map((f) => [f.boletaId!, f.folio]));
 }
 

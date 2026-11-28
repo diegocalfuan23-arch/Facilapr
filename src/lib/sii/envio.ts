@@ -4,13 +4,12 @@ import { siiConfigs, siiDocumentos } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { armarSobre } from "@/lib/sii/dte/sobre";
-import { consultarEnvio, enviarSobre, pedirToken, type Ambiente, type EstadoEnvio } from "@/lib/sii/conexion";
+import { ambienteDe, consultarEnvio, enviarSobre, pedirToken, type EstadoEnvio } from "@/lib/sii/conexion";
 
 /**
- * Mandar las boletas firmadas al SII y recoger su respuesta. Por ahora solo al ambiente de pruebas: pasar a
- * producción necesita la resolución del comité.
+ * Mandar las boletas firmadas al SII y recoger su respuesta, en el ambiente en que esté el comité. Lo emitido en el
+ * otro ambiente no se toca.
  */
-const AMBIENTE: Ambiente = "certificacion";
 
 /** El SII recomienda 50 boletas por envío. */
 const POR_ENVIO = 50;
@@ -29,9 +28,10 @@ async function conectar(aprId: string) {
   const certificado = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
   if (!certificado.ok) return certificado;
   if (!certificado.vigente) return { ok: false as const, error: "El certificado digital no está vigente." };
-  const token = await pedirToken(AMBIENTE, certificado.firmante);
+  const ambiente = ambienteDe(config.ambiente);
+  const token = await pedirToken(ambiente, certificado.firmante);
   if (!token.ok) return token;
-  return { ok: true as const, config, rutEmisor: config.rutEmisor, certificado, token: token.token };
+  return { ok: true as const, config, ambiente, rutEmisor: config.rutEmisor, certificado, token: token.token };
 }
 
 export type ResultadoEnvio = { ok: true; enviadas: number; quedan: number } | { ok: false; error: string };
@@ -42,12 +42,14 @@ export type ResultadoEnvio = { ok: true; enviadas: number; quedan: number } | { 
  */
 export async function enviarPendientes(aprId: string, { automatico }: { automatico?: "fallidas" | "todas" } = {}): Promise<ResultadoEnvio> {
   // Sin la fecha que el SII entrega al inscribirse no hay nada válido que mandar: así no sale un envío con un RUT inventado.
-  const inscrito = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { resolucionFecha: true } });
+  const inscrito = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { resolucionFecha: true, ambiente: true } });
   const resolucionFecha = inscrito?.resolucionFecha;
+  const ambiente = ambienteDe(inscrito?.ambiente);
   if (!resolucionFecha) return { ok: false, error: "Falta la fecha de resolución que entrega el SII (en Datos del emisor)." };
   const libres = () =>
     and(
       eq(siiDocumentos.aprId, aprId),
+      eq(siiDocumentos.ambiente, ambiente),
       or(eq(siiDocumentos.estado, "FIRMADA"), and(eq(siiDocumentos.estado, "ENVIANDO"), lt(siiDocumentos.updatedAt, new Date(Date.now() - ABANDONO)))),
       automatico ? lt(siiDocumentos.updatedAt, new Date(Date.now() - PAUSA)) : undefined,
       automatico === "fallidas" ? gt(siiDocumentos.intentos, 0) : undefined
@@ -89,6 +91,9 @@ export async function enviarPendientes(aprId: string, { automatico }: { automati
     return { ok: false as const, error };
   };
 
+  // Si el comité cambió de ambiente entre medio, no se manda nada al servidor equivocado.
+  if (c.ambiente !== ambiente) return devolver("El comité cambió de ambiente. Vuelve a enviar.");
+
   let sobre: ReturnType<typeof armarSobre>;
   try {
     sobre = armarSobre(
@@ -104,7 +109,7 @@ export async function enviarPendientes(aprId: string, { automatico }: { automati
     return devolver(e instanceof Error ? e.message : "No se pudo armar el envío.");
   }
 
-  const respuesta = await enviarSobre(AMBIENTE, c.token, {
+  const respuesta = await enviarSobre(ambiente, c.token, {
     rutEnvia,
     rutEmisor: c.rutEmisor,
     bytes: sobre.bytes,
@@ -150,10 +155,12 @@ export function resultadoDe(r: EstadoEnvio, tipo: number, folio: number): { esta
 export type ResultadoConsulta = { ok: true; aceptadas: number; rechazadas: number; enProceso: number } | { ok: false; error: string };
 
 export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta> {
+  const actual = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { ambiente: true } });
+  const ambiente = ambienteDe(actual?.ambiente);
   const enviadas = await db
     .select({ id: siiDocumentos.id, tipo: siiDocumentos.tipo, folio: siiDocumentos.folio, trackId: siiDocumentos.trackId })
     .from(siiDocumentos)
-    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.estado, "ENVIADA")))
+    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente), eq(siiDocumentos.estado, "ENVIADA")))
     .orderBy(asc(siiDocumentos.updatedAt));
   const envios = [...new Set(enviadas.flatMap((d) => (d.trackId ? [d.trackId] : [])))].slice(0, POR_CONSULTA);
   if (envios.length === 0) return { ok: false, error: "No hay envíos esperando respuesta." };
@@ -164,7 +171,7 @@ export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta>
   let aceptadas = 0;
   let rechazadas = 0;
   for (const trackId of envios) {
-    const r = await consultarEnvio(AMBIENTE, c.token, c.rutEmisor, trackId);
+    const r = await consultarEnvio(c.ambiente, c.token, c.rutEmisor, trackId);
     if (!r.ok) return r;
     for (const d of enviadas.filter((x) => x.trackId === trackId)) {
       const nuevo = resultadoDe(r.respuesta, d.tipo, d.folio);

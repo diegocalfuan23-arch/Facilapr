@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useState, useTransition, type FormEvent } from "react";
 import { Check, FileText, Loader2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { guardarCertificado, guardarEmisor, probarConexionSii, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
+import { cambiarAmbienteSii, guardarCertificado, guardarEmisor, probarConexionSii, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -72,11 +72,15 @@ export function SiiVista({
   listo,
   emisor,
   folios,
+  ambiente,
+  puedeVolver,
 }: {
   comite: { nombre: string; razonSocial: string | null; rut: string | null; direccion: string | null; comuna: string | null };
   listo: boolean;
   emisor: Emisor | null;
   folios: Folio[];
+  ambiente: "certificacion" | "produccion";
+  puedeVolver: boolean;
 }) {
   const [estadoEmisor, accionEmisor, guardandoEmisor] = useGuardar(guardarEmisor, "Datos guardados");
   const [cambiando, setCambiando] = useState(false);
@@ -86,6 +90,22 @@ export function SiiVista({
   const [pendiente, iniciar] = useTransition();
   const [conexion, setConexion] = useState<ResultadoSii | null>(null);
   const [conectando, probar] = useTransition();
+  const [pasando, setPasando] = useState(false);
+  const [resolucion, setResolucion] = useState({ numero: "", fecha: "" });
+  const [cambio, setCambio] = useState<ResultadoSii | null>(null);
+  const [cambiandoAmbiente, cambiarCon] = useTransition();
+  const real = ambiente === "produccion";
+
+  const cambiarAmbiente = (destino: "certificacion" | "produccion") =>
+    cambiarCon(async () => {
+      setCambio(null);
+      const r = await cambiarAmbienteSii(destino, resolucion);
+      setCambio(r);
+      if (r.ok) {
+        setPasando(false);
+        toast.success(destino === "produccion" ? "En producción" : "En pruebas");
+      }
+    });
 
   const conEmisor = Boolean(emisor?.rutEmisor);
   const conCertificado = Boolean(emisor?.certificadoNombre);
@@ -111,7 +131,8 @@ export function SiiVista({
 
       <Card className={cn("gap-4 rounded-2xl border-0 p-6", SOMBRA)}>
         <Titulo texto="Datos del emisor" hecho={conEmisor} />
-        <form onSubmit={sinVaciar(accionEmisor)} className="flex flex-col gap-4">
+        {/* Al cambiar de ambiente la resolución cambia: la llave vuelve a montar el formulario con la nueva. */}
+        <form key={ambiente} onSubmit={sinVaciar(accionEmisor)} className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             {campo("rutEmisor", "RUT del comité", emisor?.rutEmisor ? formatearRut(emisor.rutEmisor) : comite.rut ? formatearRut(comite.rut) : "")}
             {campo("razonSocial", "Razón social", emisor?.razonSocial ?? comite.razonSocial ?? comite.nombre, { maxLength: 100 })}
@@ -225,7 +246,7 @@ export function SiiVista({
       </Card>
 
       <Card className={cn("gap-4 rounded-2xl border-0 p-6", SOMBRA)}>
-        <Titulo texto="Folios" hecho={disponibles > 0} />
+        <Titulo texto={real ? "Folios" : "Folios de prueba"} hecho={disponibles > 0} />
         {folios.length > 0 && (
           <ul className="divide-y divide-[#F3F1F8]">
             {folios.map((f) => (
@@ -260,6 +281,65 @@ export function SiiVista({
           <Aviso estado={estadoFolios} />
         </form>
       </Card>
+
+      <Card className={cn("gap-4 rounded-2xl border-0 p-6", SOMBRA)}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold">Ambiente</h2>
+            <span className={cn("rounded-full px-2 py-1 text-xs font-semibold", real ? "bg-[#E6F6EF] text-[#075A3C]" : "bg-[#FFF3E0] text-[#8A4B00]")}>
+              {real ? "Producción" : "Pruebas"}
+            </span>
+          </div>
+          {!real && (
+            <Button
+              variant="outline"
+              disabled={!listo || !conEmisor || !conCertificado}
+              onClick={() => {
+                setCambio(null);
+                setPasando(true);
+              }}
+            >
+              Pasar a producción
+            </Button>
+          )}
+          {puedeVolver && (
+            <Button variant="outline" disabled={cambiandoAmbiente} onClick={() => cambiarAmbiente("certificacion")}>
+              {cambiandoAmbiente && <Loader2 className="animate-spin" />}
+              Volver a pruebas
+            </Button>
+          )}
+        </div>
+        {!pasando && <Aviso estado={cambio} />}
+      </Card>
+
+      <Dialog open={pasando} onOpenChange={setPasando}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>¿Pasar a producción?</DialogTitle>
+            <DialogDescription>Las boletas valdrán ante el SII. Hazlo solo cuando el SII ya te haya habilitado.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="prodNumero">N.º de resolución</Label>
+              <Input id="prodNumero" inputMode="numeric" value={resolucion.numero} onChange={(e) => setResolucion({ ...resolucion, numero: e.target.value.replace(/\D/g, "") })} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="prodFecha">Fecha de resolución</Label>
+              <Input id="prodFecha" type="date" value={resolucion.fecha} onChange={(e) => setResolucion({ ...resolucion, fecha: e.target.value })} />
+            </div>
+          </div>
+          <Aviso estado={cambio} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPasando(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={cambiandoAmbiente || !resolucion.numero || !resolucion.fecha} onClick={() => cambiarAmbiente("produccion")}>
+              {cambiandoAmbiente && <Loader2 className="animate-spin" />}
+              Pasar a producción
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!quitando} onOpenChange={(v) => !v && setQuitando(null)}>
         <DialogContent className="sm:max-w-[400px]">

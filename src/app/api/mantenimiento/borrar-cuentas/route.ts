@@ -49,7 +49,9 @@ async function ejecutar(request: Request) {
     const [conservar] = await db
       .select({ id: siiDocumentos.id })
       .from(siiDocumentos)
-      .where(and(eq(siiDocumentos.aprId, apr.id), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA", "ANULADA"])))
+      .where(
+        and(eq(siiDocumentos.aprId, apr.id), eq(siiDocumentos.ambiente, "produccion"), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA", "ANULADA"]))
+      )
       .limit(1);
     if (conservar) {
       console.warn("Mantenimiento: no se borra un comité con boletas electrónicas que conservar", apr.id);

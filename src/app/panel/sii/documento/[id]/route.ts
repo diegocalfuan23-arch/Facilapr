@@ -23,8 +23,15 @@ export async function GET(_peticion: Request, { params }: { params: Promise<{ id
     emisor: foto.emisor,
     timbre,
     resolucion: foto.resolucion,
-    // Mientras el SII no la reciba, no vale como documento tributario.
-    prueba: documento.estado === "FIRMADA" || documento.estado === "RECHAZADA" ? "Sin aceptar por el SII." : undefined,
+    // Lo de pruebas no vale nunca; lo real, mientras el SII no lo reciba, tampoco.
+    prueba:
+      documento.ambiente !== "produccion"
+        ? "Ambiente de pruebas del SII."
+        : documento.estado === "FIRMADA" || documento.estado === "RECHAZADA"
+          ? "Sin aceptar por el SII."
+          : documento.estado === "ANULADA"
+            ? "Anulada."
+            : undefined,
   });
   return new Response(Buffer.from(pdf), {
     headers: {
