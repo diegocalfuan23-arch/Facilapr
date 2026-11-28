@@ -22,6 +22,7 @@ type Documento = {
   notaCredito: number | null;
   socio: string;
   revisar: boolean;
+  delSet: boolean;
 };
 type Omitida = { socio: string; motivo: string };
 
@@ -201,7 +202,7 @@ export function SiiBoletas({
               {d.revisar && <Etiqueta texto="Revisar" clase="bg-[#FFF3E0] text-[#8A4B00]" />}
               <Etiqueta {...(ESTADOS[d.estado] ?? ESTADOS.FIRMADA)} />
               {d.notaCredito && <span className="shrink-0 text-xs text-[#5B5970]">N. crédito {d.notaCredito}</span>}
-              {d.estado === "RECHAZADA" && (
+              {d.estado === "RECHAZADA" && !d.delSet && (
                 <Button
                   variant="ghost"
                   size="icon"

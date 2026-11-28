@@ -9,6 +9,7 @@ import { normalizarRut, rutValido } from "@/lib/formato";
 import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
 import { emitir, reemitir, type ResultadoEmision } from "@/lib/sii/emision";
+import { emitirSet } from "@/lib/sii/certificacion";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { ambienteDe, pedirToken, type Ambiente } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
@@ -145,6 +146,22 @@ export async function enviarBoletasSii(): Promise<ResultadoEnvio> {
   const resultado = await enviarPendientes(c.apr.id);
   revalidatePath("/panel/sii");
   return resultado;
+}
+
+/** Emite las boletas del set de pruebas del SII y las manda juntas, en un envío aparte. */
+export async function enviarSetSii(set: string): Promise<{ ok: true; boletas: number } | { ok: false; error: string }> {
+  const c = await comite();
+  if (!c.ok) return c;
+  // Antes de gastar folios: sin la fecha de resolución no se podría enviar.
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { resolucionFecha: true } });
+  if (!config?.resolucionFecha) return { ok: false, error: "Falta la fecha de resolución (en Datos del emisor)." };
+  const emitido = await emitirSet(c.apr.id, String(set).slice(0, 20_000));
+  if (!emitido.ok) return emitido;
+  const enviado = await enviarPendientes(c.apr.id, { solo: emitido.ids });
+  revalidatePath("/panel/sii");
+  return enviado.ok
+    ? { ok: true, boletas: enviado.enviadas }
+    : { ok: false, error: `Se emitieron ${emitido.ids.length}, pero no salieron: ${enviado.error} Usa «Enviar» más arriba.` };
 }
 
 /** Pregunta al SII qué pasó con lo enviado y actualiza cada boleta. */

@@ -9,6 +9,8 @@ import { cifradoListo, siiHabilitado } from "@/lib/sii/seguridad";
 import { boletasSinEmitir, periodosConBoletas, type FotoDocumento } from "@/lib/sii/emision";
 import { motivoParaNoEmitir } from "@/lib/sii/lineas";
 import { ambienteDe } from "@/lib/sii/conexion";
+import { ultimoSet } from "@/lib/sii/certificacion";
+import { SiiCertificacion } from "@/components/panel/sii-certificacion";
 import { reintentarEnvios } from "@/lib/sii/automatico";
 import { SiiVista } from "@/components/panel/sii-vista";
 import { SiiBoletas } from "@/components/panel/sii-boletas";
@@ -67,6 +69,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
       .limit(ULTIMOS),
     db.select({ estado: siiDocumentos.estado, n: count() }).from(siiDocumentos).where(delAmbiente).groupBy(siiDocumentos.estado),
   ]);
+  const set = ambiente === "certificacion" ? await ultimoSet(apr.id) : [];
   const cuantas = (estado: string) => porEstado.find((e) => e.estado === estado)?.n ?? 0;
   const omitidas = sinEmitir.flatMap((b) => {
     const motivo = motivoParaNoEmitir(b);
@@ -95,18 +98,24 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         // petición cortada se pueden reintentar.
         porEnviar={config?.resolucionFecha ? cuantas("FIRMADA") + cuantas("ENVIANDO") : 0}
         enviadas={cuantas("ENVIADA")}
-        documentos={documentos.map((d) => ({
-          id: d.id,
-          folio: d.folio,
-          monto: d.monto,
-          estado: d.estado,
-          error: d.estado === "ANULADA" ? null : d.error,
-          notaCredito: d.notaCredito,
-          socio: d.socio ?? (d.datos as FotoDocumento).boleta.receptor.nombre,
-          // La boleta del comité se borró, se anuló o cambió de monto después de firmar el documento.
-          revisar: d.estado !== "ANULADA" && (d.estadoBoleta === null || d.estadoBoleta === "ANULADA" || d.montoBoleta !== d.monto),
-        }))}
+        documentos={documentos.map((d) => {
+          // Las del set de certificación no son de ningún socio ni de una boleta del comité.
+          const caso = (d.datos as FotoDocumento).boleta.referencia;
+          return {
+            id: d.id,
+            delSet: Boolean(caso),
+            folio: d.folio,
+            monto: d.monto,
+            estado: d.estado,
+            error: d.estado === "ANULADA" ? null : d.error,
+            notaCredito: d.notaCredito,
+            socio: caso ?? d.socio ?? (d.datos as FotoDocumento).boleta.receptor.nombre,
+            // La boleta del comité se borró, se anuló o cambió de monto después de firmar el documento.
+            revisar: !caso && d.estado !== "ANULADA" && (d.estadoBoleta === null || d.estadoBoleta === "ANULADA" || d.montoBoleta !== d.monto),
+          };
+        })}
       />
+      {ambiente === "certificacion" && <SiiCertificacion set={set.length ? { boletas: set.length, trackId: set[0].trackId } : null} />}
     </div>
   );
 }

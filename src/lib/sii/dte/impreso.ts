@@ -88,7 +88,8 @@ export async function boletaPdf(
   ];
   const datos: [string, string][] = [
     ["Emisión", fecha(boleta.fecha)],
-    ["Vencimiento", fecha(boleta.vencimiento)],
+    ...(boleta.servicio === 3 ? [] : ([["Vencimiento", fecha(boleta.vencimiento)]] as [string, string][])),
+    ...(boleta.referencia ? ([["Referencia", boleta.referencia]] as [string, string][]) : []),
     ...(boleta.periodoDesde && boleta.periodoHasta ? ([["Período", `${fecha(boleta.periodoDesde)} al ${fecha(boleta.periodoHasta)}`]] as [string, string][]) : []),
   ];
   for (let i = 0; i < Math.max(receptor.length, datos.length); i++) {
@@ -128,7 +129,9 @@ export async function boletaPdf(
   // Con subsidio, la ley pide mostrar por separado el precio total, lo subsidiado y lo que paga el socio.
   const filas: [string, string][] = [
     ...(boleta.subsidio ? ([["Total servicio", clp(t.servicio)], ["Subsidio municipal", `-${clp(boleta.subsidio)}`]] as [string, string][]) : []),
-    ...((boleta.tipo === 41 ? [["Exento", clp(t.exento!)]] : [["Neto", clp(t.neto!)], ["IVA 19 %", clp(t.iva!)]]) as [string, string][]),
+    ...((boleta.tipo === 41
+      ? [["Exento", clp(t.exento!)]]
+      : [["Neto", clp(t.neto!)], ["IVA 19 %", clp(t.iva!)], ...(t.exento ? [["Exento", clp(t.exento)]] : [])]) as [string, string][]),
   ];
   for (const [nombre, monto] of filas) {
     y -= 12;

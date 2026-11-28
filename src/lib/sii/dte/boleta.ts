@@ -29,7 +29,12 @@ export type DatosBoleta = {
   periodoHasta?: string;
   receptor: { rut: string; nombre: string; direccion: string; comuna?: string; numeroCliente?: string };
   /** Montos en pesos y, en la afecta, con IVA incluido. */
-  items: { nombre: string; monto: number; cantidad?: number; precio?: number; unidad?: string }[];
+  /** `exento`: una línea exenta dentro de una boleta afecta. */
+  items: { nombre: string; monto: number; cantidad?: number; precio?: number; unidad?: string; exento?: boolean }[];
+  /** 2 (el agua, periódico y domiciliario) o 3, una venta cualquiera, sin vencimiento. Solo el set de pruebas usa 3. */
+  servicio?: 2 | 3;
+  /** El caso del set de pruebas al que responde («CASO-1»). Las boletas reales no lo llevan. */
+  referencia?: string;
   /**
    * La parte que paga la municipalidad (Ley 18.778): las líneas van con el precio completo, esto se descuenta y el
    * total queda en lo que paga el socio. El subsidio se le factura aparte a la municipalidad.
@@ -51,13 +56,17 @@ export type BoletaFirmada = {
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const entero = (n: number) => Number.isInteger(n) && n >= 0;
 
+type Totales = { servicio: number; total: number; neto?: number; iva?: number; exento?: number };
+
 /** `servicio` es el precio completo; `total`, lo que paga el socio, y sobre eso van el neto, el IVA o lo exento. */
-export function totales({ tipo, items, subsidio = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio">) {
+export function totales({ tipo, items, subsidio = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio">): Totales {
   const servicio = items.reduce((s, i) => s + i.monto, 0);
   const total = servicio - subsidio;
   if (tipo === 41) return { servicio, exento: total, total };
-  const neto = Math.round(total / (1 + IVA));
-  return { servicio, neto, iva: total - neto, total };
+  const exento = items.reduce((s, i) => s + (i.exento ? i.monto : 0), 0);
+  const afecto = total - exento;
+  const neto = Math.round(afecto / (1 + IVA));
+  return { servicio, neto, iva: afecto - neto, ...(exento ? { exento } : {}), total };
 }
 
 export function generarBoleta(
@@ -96,10 +105,12 @@ export function generarBoleta(
   );
 
   // El orden de los elementos es el del esquema: cambiarlo hace que el SII rechace el envío.
-  const encabezado = `<Encabezado><IdDoc>${el("TipoDTE", d.tipo)}${el("Folio", d.folio)}${el("FchEmis", d.fecha)}${el(
-    "IndServicio",
-    SERVICIO_PERIODICO_DOMICILIARIO
-  )}${el("PeriodoDesde", d.periodoDesde)}${el("PeriodoHasta", d.periodoHasta)}${el("FchVenc", d.vencimiento)}</IdDoc><Emisor>${el(
+  const servicio = d.servicio ?? SERVICIO_PERIODICO_DOMICILIARIO;
+  const periodico = servicio === SERVICIO_PERIODICO_DOMICILIARIO;
+  const encabezado = `<Encabezado><IdDoc>${el("TipoDTE", d.tipo)}${el("Folio", d.folio)}${el("FchEmis", d.fecha)}${el("IndServicio", servicio)}${el(
+    "PeriodoDesde",
+    periodico ? d.periodoDesde : null
+  )}${el("PeriodoHasta", periodico ? d.periodoHasta : null)}${el("FchVenc", periodico ? d.vencimiento : null)}</IdDoc><Emisor>${el(
     "RUTEmisor",
     rutEmisor
   )}${el("RznSocEmisor", texto(emisor.razonSocial, 100))}${el("GiroEmisor", texto(emisor.giro, 80))}${el(
@@ -116,7 +127,7 @@ export function generarBoleta(
   const detalle = d.items
     .map(
       (i, n) =>
-        `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 41 ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${el(
+        `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 41 || i.exento ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${el(
           "QtyItem",
           i.cantidad
         )}${el("UnmdItem", texto(i.unidad ?? "", 4))}${el("PrcItem", i.precio)}${el("MontoItem", i.monto)}</Detalle>`
@@ -130,7 +141,11 @@ export function generarBoleta(
       )}${el("IndExeDR", d.tipo === 41 ? 1 : null)}</DscRcgGlobal>`
     : "";
 
-  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${descuento}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
+  const referencia = d.referencia
+    ? `\n<Referencia>${el("NroLinRef", 1)}${el("CodRef", "SET")}${el("RazonRef", texto(d.referencia, 90))}</Referencia>`
+    : "";
+
+  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${descuento}${referencia}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
   // La boleta se firma como documento suelto (solo con el espacio de nombres del SII): así la revisa el SII al
   // sacarla del sobre. Es lo primero a confirmar en la certificación.
   const firma = firmar(documento, id, firmante, [`xmlns="${NS_SII}"`]);

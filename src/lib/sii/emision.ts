@@ -74,7 +74,7 @@ export type ResultadoEmision =
   | { ok: false; error: string };
 
 /** Lo que hace falta para firmar: los datos del emisor y el certificado abierto, o por qué no se puede. */
-async function prepararFirma(aprId: string) {
+export async function prepararFirma(aprId: string) {
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId) });
   if (!config?.rutEmisor || !config.razonSocial || !config.giro || !config.direccion || !config.comuna || (config.tipoBoleta !== 39 && config.tipoBoleta !== 41))
     return { ok: false as const, error: "Completa los datos del emisor." };
@@ -89,7 +89,17 @@ async function prepararFirma(aprId: string) {
   const emisor: Emisor = { rut, razonSocial: config.razonSocial, giro: config.giro, direccion: config.direccion, comuna: config.comuna };
   const fecha = hoyEnChile();
   const resolucion = { fecha: config.resolucionFecha ?? fecha, numero: config.resolucionNumero ?? 0 };
-  return { ok: true as const, tipo, ambiente, emisor, fecha, resolucion, firmante: certificado.firmante };
+  return {
+    ok: true as const,
+    tipo,
+    ambiente,
+    emisor,
+    fecha,
+    resolucion,
+    resolucionPuesta: Boolean(config.resolucionFecha),
+    rutEnvia: certificado.rut ?? config.representanteRut,
+    firmante: certificado.firmante,
+  };
 }
 
 type PorEmitir = Awaited<ReturnType<typeof boletasSinEmitir>>[number];
@@ -114,14 +124,14 @@ function datosDe(b: PorEmitir, { tipo, folio, fecha, comuna }: { tipo: 39 | 41; 
   };
 }
 
-function abrirFolios(guardado: string) {
+export function abrirFolios(guardado: string) {
   const caf = abrirCaf(Buffer.from(descifrarSii(guardado), "base64").toString("latin1"));
   if (!caf) throw new Error("El archivo de folios no se puede abrir. Vuelve a cargarlo.");
   return caf;
 }
 
 /** Los mensajes del motor son para la directiva. Los de la base traen la consulta con sus datos: no se muestran ni se registran. */
-function motivoDelFallo(e: unknown) {
+export function motivoDelFallo(e: unknown) {
   const deLaBase = !(e instanceof Error) || "query" in e || "code" in e;
   if (deLaBase) console.error("SII: no se pudo guardar una boleta", (e as { cause?: { code?: string } }).cause?.code);
   return { error: deLaBase ? "No se pudo guardar la boleta." : e.message };

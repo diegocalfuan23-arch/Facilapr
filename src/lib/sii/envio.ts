@@ -40,7 +40,10 @@ export type ResultadoEnvio = { ok: true; enviadas: number; quedan: number } | { 
  * `automatico` es para los reintentos sin nadie mirando: solo toma lo que lleva un rato quieto y, con «fallidas», solo
  * lo que ya se intentó enviar (lo demás espera a que el comité apriete «Enviar»).
  */
-export async function enviarPendientes(aprId: string, { automatico }: { automatico?: "fallidas" | "todas" } = {}): Promise<ResultadoEnvio> {
+export async function enviarPendientes(
+  aprId: string,
+  { automatico, solo }: { automatico?: "fallidas" | "todas"; /** Solo estos documentos. */ solo?: string[] } = {}
+): Promise<ResultadoEnvio> {
   // Sin la fecha que el SII entrega al inscribirse no hay nada válido que mandar: así no sale un envío con un RUT inventado.
   const inscrito = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { resolucionFecha: true, ambiente: true } });
   const resolucionFecha = inscrito?.resolucionFecha;
@@ -50,6 +53,7 @@ export async function enviarPendientes(aprId: string, { automatico }: { automati
     and(
       eq(siiDocumentos.aprId, aprId),
       eq(siiDocumentos.ambiente, ambiente),
+      solo ? inArray(siiDocumentos.id, solo) : undefined,
       or(eq(siiDocumentos.estado, "FIRMADA"), and(eq(siiDocumentos.estado, "ENVIANDO"), lt(siiDocumentos.updatedAt, new Date(Date.now() - ABANDONO)))),
       automatico ? lt(siiDocumentos.updatedAt, new Date(Date.now() - PAUSA)) : undefined,
       automatico === "fallidas" ? gt(siiDocumentos.intentos, 0) : undefined
