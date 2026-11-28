@@ -79,8 +79,9 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         periodo={periodo}
         porEmitir={sinEmitir.length - omitidas.length}
         omitidas={omitidas}
-        // Las que quedaron «enviando» por una petición cortada se pueden reintentar.
-        porEnviar={cuantas("FIRMADA") + cuantas("ENVIANDO")}
+        // Sin la fecha de resolución no se puede enviar: el botón ni aparece. Las que quedaron «enviando» por una
+        // petición cortada se pueden reintentar.
+        porEnviar={config?.resolucionFecha ? cuantas("FIRMADA") + cuantas("ENVIANDO") : 0}
         enviadas={cuantas("ENVIADA")}
         documentos={documentos.map((d) => ({
           id: d.id,
