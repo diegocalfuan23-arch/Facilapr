@@ -6,9 +6,11 @@ import { db } from "@/lib/db";
 import { siiConfigs, siiFolios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { normalizarRut, rutValido } from "@/lib/formato";
-import { cifradoListo, cifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
+import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
 import { emitirPeriodo, type ResultadoEmision } from "@/lib/sii/emision";
+import { abrirCertificado } from "@/lib/sii/dte/certificado";
+import { pedirToken } from "@/lib/sii/conexion";
 
 export type ResultadoSii = { ok: true } | { ok: false; error: string };
 
@@ -110,6 +112,19 @@ export async function quitarCertificado(): Promise<ResultadoSii> {
     autorizadoPorId: null,
   });
   return { ok: true };
+}
+
+/** Pide un token al ambiente de pruebas del SII con el certificado del comité. No envía documentos ni guarda el token. */
+export async function probarConexionSii(): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { certificado: true, certificadoClave: true } });
+  if (!config?.certificado || !config.certificadoClave) return { ok: false, error: "Falta el certificado digital." };
+  const abierto = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
+  if (!abierto.ok) return abierto;
+  if (!abierto.vigente) return { ok: false, error: "El certificado digital no está vigente." };
+  const respuesta = await pedirToken("certificacion", abierto.firmante);
+  return respuesta.ok ? { ok: true } : respuesta;
 }
 
 /** Numera, firma y guarda las boletas de un mes que aún no tienen documento. No las envía. */

@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useState, useTransition, type FormEvent } from "react";
 import { Check, FileText, Loader2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { guardarCertificado, guardarEmisor, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
+import { guardarCertificado, guardarEmisor, probarConexionSii, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -84,6 +84,8 @@ export function SiiVista({
   const [estadoFolios, accionFolios, subiendo] = useGuardar(subirFolios, "Folios cargados");
   const [quitando, setQuitando] = useState<"certificado" | Folio | null>(null);
   const [pendiente, iniciar] = useTransition();
+  const [conexion, setConexion] = useState<ResultadoSii | null>(null);
+  const [conectando, probar] = useTransition();
 
   const conEmisor = Boolean(emisor?.rutEmisor);
   const conCertificado = Boolean(emisor?.certificadoNombre);
@@ -143,24 +145,42 @@ export function SiiVista({
       <Card className={cn("gap-4 rounded-2xl border-0 p-6", SOMBRA)}>
         <Titulo texto="Certificado digital" hecho={conCertificado} />
         {conCertificado && !cambiando ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F6EF] text-[#0A7A52]">
-              <ShieldCheck className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{emisor!.certificadoNombre}</p>
-              <p className={cn("text-xs", GRIS)}>
-                {emisor!.representanteNombre} · {formatearRut(emisor!.representanteRut)}
-                {emisor!.autorizadoAt ? ` · autorizado el ${dia.format(new Date(emisor!.autorizadoAt))}` : ""}
-              </p>
+          <>
+            <div className="flex flex-wrap items-center gap-4">
+              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F6EF] text-[#0A7A52]">
+                <ShieldCheck className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{emisor!.certificadoNombre}</p>
+                <p className={cn("text-xs", GRIS)}>
+                  {emisor!.representanteNombre} · {formatearRut(emisor!.representanteRut)}
+                  {emisor!.autorizadoAt ? ` · autorizado el ${dia.format(new Date(emisor!.autorizadoAt))}` : ""}
+                </p>
+              </div>
+              <Button variant="outline" onClick={() => setCambiando(true)}>
+                Cambiar
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Quitar el certificado" onClick={() => setQuitando("certificado")}>
+                <Trash2 />
+              </Button>
             </div>
-            <Button variant="outline" onClick={() => setCambiando(true)}>
-              Cambiar
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Quitar el certificado" onClick={() => setQuitando("certificado")}>
-              <Trash2 />
-            </Button>
-          </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <Button
+                variant="outline"
+                disabled={!listo || conectando}
+                onClick={() =>
+                  probar(async () => {
+                    setConexion(null);
+                    setConexion(await probarConexionSii());
+                  })
+                }
+              >
+                {conectando && <Loader2 className="animate-spin" />}
+                Probar conexión con el SII
+              </Button>
+              {conexion?.ok ? <p className="text-sm font-semibold text-[#075A3C]">El SII respondió: conectado.</p> : <Aviso estado={conexion} />}
+            </div>
+          </>
         ) : (
           <form onSubmit={sinVaciar(accionCert)} className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">

@@ -23,14 +23,28 @@ function canonico(elemento: string, espacios: string) {
   return `${elemento.slice(0, fin)} ${espacios}${elemento.slice(fin)}`;
 }
 
+const resumir = (canonizado: string) => createHash("sha1").update(canonizado, "utf8").digest("base64");
+
 /**
  * La `<Signature>` de un elemento con atributo `ID`.
  * @param heredados Las declaraciones `xmlns` vigentes sobre ese elemento, la por defecto primero.
  */
 export function firmar(elemento: string, id: string, firmante: Firmante, heredados: string[]) {
-  const resumen = createHash("sha1").update(canonico(elemento, heredados.join(" ")), "utf8").digest("base64");
+  return firma(`#${id}`, C14N, resumir(canonico(elemento, heredados.join(" "))), firmante, heredados);
+}
 
-  const info = `<SignedInfo><CanonicalizationMethod Algorithm="${C14N}"></CanonicalizationMethod><SignatureMethod Algorithm="${NS_FIRMA}rsa-sha1"></SignatureMethod><Reference URI="#${id}"><Transforms><Transform Algorithm="${C14N}"></Transform></Transforms><DigestMethod Algorithm="${NS_FIRMA}sha1"></DigestMethod><DigestValue>${resumen}</DigestValue></Reference></SignedInfo>`;
+/**
+ * El documento completo con su firma adentro («enveloped»), como lo pide el SII para dar el token. La raíz no puede
+ * declarar espacios de nombres: así, sin la firma, ya está en forma canónica.
+ */
+export function firmarDocumento(raiz: string, firmante: Firmante) {
+  const cierre = raiz.lastIndexOf("</");
+  const bloque = firma("", `${NS_FIRMA}enveloped-signature`, resumir(raiz), firmante, []);
+  return `${raiz.slice(0, cierre)}${bloque}${raiz.slice(cierre)}`;
+}
+
+function firma(uri: string, transformacion: string, resumen: string, firmante: Firmante, heredados: string[]) {
+  const info = `<SignedInfo><CanonicalizationMethod Algorithm="${C14N}"></CanonicalizationMethod><SignatureMethod Algorithm="${NS_FIRMA}rsa-sha1"></SignatureMethod><Reference URI="${uri}"><Transforms><Transform Algorithm="${transformacion}"></Transform></Transforms><DigestMethod Algorithm="${NS_FIRMA}sha1"></DigestMethod><DigestValue>${resumen}</DigestValue></Reference></SignedInfo>`;
   // Dentro de <Signature> el espacio por defecto pasa a ser el de la firma; los demás heredados se mantienen.
   const dentro = [`xmlns="${NS_FIRMA}"`, ...heredados.filter((h) => !h.startsWith("xmlns="))].join(" ");
   const valor = createSign("RSA-SHA1").update(canonico(info, dentro), "utf8").sign(createPrivateKey(firmante.llave), "base64");
