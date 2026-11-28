@@ -131,6 +131,7 @@ export async function emitir(aprId: string, cuales: string | string[]): Promise<
             numeroCliente: b.socio.numeroCliente ?? undefined,
           },
           items: lineasDeBoleta(b),
+          subsidio: b.montoSubsidio || undefined,
         };
         const firmada = generarBoleta(datos, { emisor, caf, firmante: certificado.firmante });
 

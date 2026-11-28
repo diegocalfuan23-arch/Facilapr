@@ -124,15 +124,19 @@ export async function boletaPdf(
   y -= 7;
   raya();
 
-  const t = totales(boleta.tipo, boleta.items);
-  const filas: [string, number][] = boleta.tipo === 41 ? [["Exento", t.exento!]] : [["Neto", t.neto!], ["IVA 19 %", t.iva!]];
+  const t = totales(boleta);
+  // Con subsidio, la ley pide mostrar por separado el precio total, lo subsidiado y lo que paga el socio.
+  const filas: [string, string][] = [
+    ...(boleta.subsidio ? ([["Total servicio", clp(t.servicio)], ["Subsidio municipal", `-${clp(boleta.subsidio)}`]] as [string, string][]) : []),
+    ...((boleta.tipo === 41 ? [["Exento", clp(t.exento!)]] : [["Neto", clp(t.neto!)], ["IVA 19 %", clp(t.iva!)]]) as [string, string][]),
+  ];
   for (const [nombre, monto] of filas) {
     y -= 12;
     escribir(nombre, der - 100, y, 9, { derecha: true });
-    escribir(clp(monto), der, y, 9, { derecha: true });
+    escribir(monto, der, y, 9, { derecha: true });
   }
   y -= 16;
-  escribir("TOTAL", der - 100, y, 11, { fuente: negrita, derecha: true });
+  escribir(boleta.subsidio ? "A PAGAR" : "TOTAL", der - 100, y, 11, { fuente: negrita, derecha: true });
   escribir(clp(t.total), der, y, 11, { fuente: negrita, derecha: true });
 
   // ---- El timbre, abajo a la izquierda.

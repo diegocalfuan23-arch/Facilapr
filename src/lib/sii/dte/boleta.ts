@@ -30,6 +30,11 @@ export type DatosBoleta = {
   receptor: { rut: string; nombre: string; direccion: string; comuna?: string; numeroCliente?: string };
   /** Montos en pesos y, en la afecta, con IVA incluido. */
   items: { nombre: string; monto: number; cantidad?: number; precio?: number; unidad?: string }[];
+  /**
+   * La parte que paga la municipalidad (Ley 18.778): las líneas van con el precio completo, esto se descuenta y el
+   * total queda en lo que paga el socio. El subsidio se le factura aparte a la municipalidad.
+   */
+  subsidio?: number;
 };
 
 export type BoletaFirmada = {
@@ -46,11 +51,13 @@ export type BoletaFirmada = {
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const entero = (n: number) => Number.isInteger(n) && n >= 0;
 
-export function totales(tipo: 39 | 41, items: DatosBoleta["items"]) {
-  const total = items.reduce((s, i) => s + i.monto, 0);
-  if (tipo === 41) return { exento: total, total };
+/** `servicio` es el precio completo; `total`, lo que paga el socio, y sobre eso van el neto, el IVA o lo exento. */
+export function totales({ tipo, items, subsidio = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio">) {
+  const servicio = items.reduce((s, i) => s + i.monto, 0);
+  const total = servicio - subsidio;
+  if (tipo === 41) return { servicio, exento: total, total };
   const neto = Math.round(total / (1 + IVA));
-  return { neto, iva: total - neto, total };
+  return { servicio, neto, iva: total - neto, total };
 }
 
 export function generarBoleta(
@@ -67,7 +74,8 @@ export function generarBoleta(
   if (d.items.length === 0 || d.items.length > 1000) throw new Error("La boleta lleva entre 1 y 1.000 líneas.");
   if (!d.items.every((i) => entero(i.monto) && texto(i.nombre, 80))) throw new Error("Cada línea lleva nombre y un monto en pesos enteros.");
 
-  const t = totales(d.tipo, d.items);
+  if (!entero(d.subsidio ?? 0)) throw new Error("El subsidio va en pesos enteros.");
+  const t = totales(d);
   if (t.total <= 0) throw new Error("El total de la boleta debe ser mayor que cero.");
 
   const ahoraSii = sello(ahora);
@@ -115,7 +123,14 @@ export function generarBoleta(
     )
     .join("\n");
 
-  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
+  const descuento = d.subsidio
+    ? `\n<DscRcgGlobal>${el("NroLinDR", 1)}${el("TpoMov", "D")}${el("GlosaDR", "Subsidio municipal")}${el("TpoValor", "$")}${el(
+        "ValorDR",
+        d.subsidio
+      )}${el("IndExeDR", d.tipo === 41 ? 1 : null)}</DscRcgGlobal>`
+    : "";
+
+  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${descuento}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
   // La boleta se firma como documento suelto (solo con el espacio de nombres del SII): así la revisa el SII al
   // sacarla del sobre. Es lo primero a confirmar en la certificación.
   const firma = firmar(documento, id, firmante, [`xmlns="${NS_SII}"`]);
