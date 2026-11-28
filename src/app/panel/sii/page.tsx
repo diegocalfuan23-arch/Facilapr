@@ -47,6 +47,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         monto: siiDocumentos.monto,
         estado: siiDocumentos.estado,
         error: siiDocumentos.error,
+        notaCredito: siiDocumentos.notaCredito,
         datos: siiDocumentos.datos,
         montoBoleta: boletas.montoTotal,
         estadoBoleta: boletas.estado,
@@ -79,6 +80,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         periodo={periodo}
         porEmitir={sinEmitir.length - omitidas.length}
         omitidas={omitidas}
+        emitirAlAprobar={config?.emitirAlAprobar ?? false}
         // Sin la fecha de resolución no se puede enviar: el botón ni aparece. Las que quedaron «enviando» por una
         // petición cortada se pueden reintentar.
         porEnviar={config?.resolucionFecha ? cuantas("FIRMADA") + cuantas("ENVIANDO") : 0}
@@ -88,10 +90,11 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
           folio: d.folio,
           monto: d.monto,
           estado: d.estado,
-          error: d.error,
+          error: d.estado === "ANULADA" ? null : d.error,
+          notaCredito: d.notaCredito,
           socio: d.socio ?? (d.datos as FotoDocumento).boleta.receptor.nombre,
           // La boleta del comité se borró, se anuló o cambió de monto después de firmar el documento.
-          revisar: d.estadoBoleta === null || d.estadoBoleta === "ANULADA" || d.montoBoleta !== d.monto,
+          revisar: d.estado !== "ANULADA" && (d.estadoBoleta === null || d.estadoBoleta === "ANULADA" || d.montoBoleta !== d.monto),
         }))}
       />
     </div>

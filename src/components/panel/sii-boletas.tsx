@@ -2,15 +2,27 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Loader2 } from "lucide-react";
+import { Ban, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { consultarSii, emitirBoletas, enviarBoletasSii } from "@/app/panel/sii/actions";
+import { anularDocumentoSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatearPeriodo } from "@/lib/boletas";
 import { cn } from "@/lib/utils";
 
-type Documento = { id: string; folio: number; monto: number; estado: string; error: string | null; socio: string; revisar: boolean };
+type Documento = {
+  id: string;
+  folio: number;
+  monto: number;
+  estado: string;
+  error: string | null;
+  notaCredito: number | null;
+  socio: string;
+  revisar: boolean;
+};
 type Omitida = { socio: string; motivo: string };
 
 const ESTADOS: Record<string, { texto: string; clase: string }> = {
@@ -19,6 +31,7 @@ const ESTADOS: Record<string, { texto: string; clase: string }> = {
   ENVIADA: { texto: "Enviada", clase: "bg-[#EEEBFD] text-[#3A0CE3]" },
   ACEPTADA: { texto: "Aceptada", clase: "bg-[#E6F6EF] text-[#075A3C]" },
   RECHAZADA: { texto: "Rechazada", clase: "bg-[#FDECEC] text-[#9F1D1D]" },
+  ANULADA: { texto: "Anulada", clase: "bg-[#F3F1F8] text-[#5B5970] line-through" },
 };
 const Etiqueta = ({ texto, clase }: { texto: string; clase: string }) => (
   <span className={cn("shrink-0 rounded-full px-2 py-1 text-xs font-semibold", clase)}>{texto}</span>
@@ -29,6 +42,7 @@ export function SiiBoletas({
   periodo,
   porEmitir,
   omitidas,
+  emitirAlAprobar,
   porEnviar,
   enviadas,
   documentos,
@@ -37,6 +51,7 @@ export function SiiBoletas({
   periodo: string | null;
   porEmitir: number;
   omitidas: Omitida[];
+  emitirAlAprobar: boolean;
   porEnviar: number;
   enviadas: number;
   documentos: Documento[];
@@ -46,6 +61,22 @@ export function SiiBoletas({
   const [emitiendo, iniciar] = useTransition();
   const [enviando, enviarCon] = useTransition();
   const [consultando, consultarCon] = useTransition();
+  const [guardando, guardarCon] = useTransition();
+  const [anulando, setAnulando] = useState<Documento | null>(null);
+  const [nota, setNota] = useState("");
+  const [descartando, anularCon] = useTransition();
+  const aceptada = anulando?.estado === "ACEPTADA";
+
+  const anular = () =>
+    anularCon(async () => {
+      const r = await anularDocumentoSii(anulando!.id, aceptada ? Number(nota) : null);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Anulada");
+      setAnulando(null);
+    });
 
   const enviar = () =>
     enviarCon(async () => {
@@ -99,6 +130,22 @@ export function SiiBoletas({
       ) : (
         <p className="text-sm text-[#5B5970]">Sin boletas.</p>
       )}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={emitirAlAprobar}
+          disabled={guardando}
+          onChange={(e) => {
+            const activo = e.target.checked;
+            guardarCon(async () => {
+              const r = await guardarEmitirAlAprobar(activo);
+              if (!r.ok) toast.error(r.error);
+            });
+          }}
+        />
+        Emitir al aprobar lecturas
+      </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       {omitidas.length > 0 && (
         <details className="text-sm">
@@ -138,6 +185,7 @@ export function SiiBoletas({
               <span className="shrink-0 text-sm tabular-nums">${d.monto.toLocaleString("es-CL")}</span>
               {d.revisar && <Etiqueta texto="Revisar" clase="bg-[#FFF3E0] text-[#8A4B00]" />}
               <Etiqueta {...(ESTADOS[d.estado] ?? ESTADOS.FIRMADA)} />
+              {d.notaCredito && <span className="shrink-0 text-xs text-[#5B5970]">N. crédito {d.notaCredito}</span>}
               <Button
                 variant="ghost"
                 size="icon"
@@ -147,11 +195,54 @@ export function SiiBoletas({
               >
                 <FileText />
               </Button>
+              {["FIRMADA", "RECHAZADA", "ACEPTADA"].includes(d.estado) ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Anular la boleta ${d.folio}`}
+                  onClick={() => {
+                    setNota("");
+                    setAnulando(d);
+                  }}
+                >
+                  <Ban />
+                </Button>
+              ) : (
+                <span aria-hidden className="size-9 shrink-0" />
+              )}
               {d.error && <p className="w-full text-xs break-words text-destructive">{d.error}</p>}
             </li>
           ))}
         </ul>
       )}
+      <Dialog open={!!anulando} onOpenChange={(v) => !v && setAnulando(null)}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>
+              {aceptada ? "Anular la" : "¿Descartar la"} boleta N° {anulando?.folio}
+              {aceptada ? "" : "?"}
+            </DialogTitle>
+            <DialogDescription>
+              {aceptada ? "Primero haz la nota de crédito en sii.cl." : "El folio no se vuelve a usar."}
+            </DialogDescription>
+          </DialogHeader>
+          {aceptada && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="notaCredito">N° de la nota de crédito</Label>
+              <Input id="notaCredito" inputMode="numeric" value={nota} onChange={(e) => setNota(e.target.value.replace(/\D/g, ""))} />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAnulando(null)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" disabled={descartando || (aceptada && !nota)} onClick={anular}>
+              {descartando && <Loader2 className="animate-spin" />}
+              {aceptada ? "Marcar anulada" : "Descartar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

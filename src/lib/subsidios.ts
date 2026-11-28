@@ -2,6 +2,7 @@ import { and, eq, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, socios, subsidios } from "@/lib/db/schema";
 import { montoDeSubsidio, subsidioVigente, type ReglaSubsidio } from "@/lib/boletas";
+import { documentosVigentes } from "@/lib/sii/bloqueo";
 
 /** El subsidio que se le aplica a un arranque en un mes; null si no tiene o no está vigente. */
 export async function subsidioDe(socioId: string, periodo: string): Promise<ReglaSubsidio | null> {
@@ -57,7 +58,11 @@ export async function boletasPorAplicar(aprId: string, periodo: string) {
       )
     );
 
+  // Una boleta con documento del SII ya no cambia de monto.
+  const conDocumento = await documentosVigentes(filas.map((f) => f.id));
+
   return filas.flatMap((b) => {
+    if (conDocumento.has(b.id)) return [];
     const montoSubsidio = montoDeSubsidio(b.cargoFijo!, b.valorM3!, b.consumoM3!, subsidioVigente(porSocio.get(b.socioId), periodo));
     if (montoSubsidio === b.montoSubsidio) return [];
     const montoTotal = b.cargoFijo! + b.consumoM3! * b.valorM3! - montoSubsidio;

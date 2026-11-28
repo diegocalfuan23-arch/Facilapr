@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { and, count, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -19,6 +20,8 @@ import {
 } from "@/lib/boletas";
 import { usoDeSocio } from "@/lib/tarifas";
 import { subsidioDe } from "@/lib/subsidios";
+import { bloqueoSii } from "@/lib/sii/bloqueo";
+import { emitirAlAprobarLecturas } from "@/lib/sii/automatico";
 
 export type ResultadoAccion = { ok: true } | { ok: false; error: string };
 
@@ -27,7 +30,7 @@ export type ResultadoAccion = { ok: true } | { ok: false; error: string };
  * salida correcta (usarla como lectura inicial) en vez de solo un error.
  */
 export type ResultadoAprobacion =
-  | { ok: true }
+  | { ok: true; boletaId?: string }
   | { ok: false; error: string; codigo?: "PRIMERA_LECTURA" | "LECTURA_MENOR" };
 
 const lecturaSchema = z.object({
@@ -246,6 +249,12 @@ async function aprobarNucleo(
   });
 
   if (boletaExistente) {
+    const bloqueada = await bloqueoSii(boletaExistente.id);
+    if (bloqueada) return { ok: false, error: bloqueada };
+  }
+
+  let boletaId = boletaExistente?.id;
+  if (boletaExistente) {
     await db
       .update(boletas)
       .set({
@@ -266,7 +275,7 @@ async function aprobarNucleo(
       })
       .where(eq(boletas.id, boletaExistente.id));
   } else {
-    await db.insert(boletas).values({
+    const [nueva] = await db.insert(boletas).values({
       socioId: actual.socioId,
       periodo: actual.periodo,
       montoTotal: calculo.montoTotal,
@@ -280,7 +289,8 @@ async function aprobarNucleo(
       cargoFijo: calculo.cargoFijo,
       valorM3: calculo.valorM3,
       montoSubsidio: calculo.montoSubsidio,
-    });
+    }).returning({ id: boletas.id });
+    boletaId = nueva.id;
   }
 
   await db
@@ -288,7 +298,7 @@ async function aprobarNucleo(
     .set({ estado: "APROBADA", revisadaPorId: user.id, updatedAt: new Date() })
     .where(eq(lecturas.id, lecturaId));
 
-  return { ok: true };
+  return { ok: true, boletaId };
 }
 
 function refrescarPantallas() {
@@ -302,7 +312,11 @@ export async function aprobarLectura(
 ): Promise<ResultadoAprobacion> {
   const sesion = await requireAdmin();
   const r = await aprobarNucleo(sesion, lecturaId, opciones);
-  if (r.ok) refrescarPantallas();
+  if (r.ok) {
+    refrescarPantallas();
+    const { boletaId } = r;
+    if (boletaId) after(() => emitirAlAprobarLecturas(sesion.apr, [boletaId]));
+  }
   return r;
 }
 
@@ -329,13 +343,17 @@ export async function aprobarLecturasListas(
 
   let aprobadas = 0;
   const fallidas: { id: string; error: string }[] = [];
+  const generadas: string[] = [];
   for (const id of ids) {
     const r = await aprobarNucleo(sesion, String(id), {});
-    if (r.ok) aprobadas++;
-    else fallidas.push({ id: String(id), error: r.error });
+    if (r.ok) {
+      aprobadas++;
+      if (r.boletaId) generadas.push(r.boletaId);
+    } else fallidas.push({ id: String(id), error: r.error });
   }
 
   refrescarPantallas();
+  after(() => emitirAlAprobarLecturas(sesion.apr, generadas));
   return { ok: true, aprobadas, fallidas };
 }
 
@@ -482,6 +500,8 @@ export async function editarLectura(
     .orderBy(desc(lecturas.createdAt))
     .limit(1);
   const boleta = await boletaDeLectura(l);
+  const bloqueada = boleta ? await bloqueoSii(boleta.id) : null;
+  if (bloqueada) return { ok: false, error: bloqueada };
   // Sin una lectura aprobada antes, la base es la que tenía su boleta (la que venía de antes).
   const anterior = previa[0]?.valor ?? boleta?.lecturaAnterior ?? null;
 
@@ -571,6 +591,8 @@ export async function eliminarLectura(
   const boleta = await boletaDeLectura(l);
 
   if (boleta) {
+    const bloqueada = await bloqueoSii(boleta.id);
+    if (bloqueada) return { ok: false, error: bloqueada };
     if (!opciones.tambienBoleta) {
       return {
         ok: false,

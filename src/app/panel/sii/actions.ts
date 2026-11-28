@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { siiConfigs, siiFolios } from "@/lib/db/schema";
+import { siiConfigs, siiDocumentos, siiFolios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { normalizarRut, rutValido } from "@/lib/formato";
 import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
-import { emitirPeriodo, type ResultadoEmision } from "@/lib/sii/emision";
+import { emitir, type ResultadoEmision } from "@/lib/sii/emision";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { pedirToken } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
@@ -133,7 +133,7 @@ export async function emitirBoletas(periodo: string): Promise<ResultadoEmision> 
   const c = await comite();
   if (!c.ok) return c;
   if (!/^\d{4}-\d{2}$/.test(periodo)) return { ok: false, error: "El mes no es válido." };
-  const resultado = await emitirPeriodo(c.apr.id, periodo);
+  const resultado = await emitir(c.apr.id, periodo);
   revalidatePath("/panel/sii");
   return resultado;
 }
@@ -154,6 +154,39 @@ export async function consultarSii(): Promise<ResultadoConsulta> {
   const resultado = await consultarEnvios(c.apr.id);
   revalidatePath("/panel/sii");
   return resultado;
+}
+
+/**
+ * Deja un documento fuera de uso para poder corregir la boleta y emitirla de nuevo. Uno aceptado se anula antes en
+ * sii.cl con una nota de crédito, y aquí se anota su número. Uno sin enviar o rechazado solo se descarta.
+ */
+export async function anularDocumentoSii(id: string, notaCredito: number | null): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const suyo = and(eq(siiDocumentos.id, id), eq(siiDocumentos.aprId, c.apr.id));
+  const documento = await db.query.siiDocumentos.findFirst({ where: suyo, columns: { estado: true } });
+  if (!documento || documento.estado === "ANULADA") return { ok: false, error: "No encontramos esa boleta." };
+  if (documento.estado === "ENVIADA" || documento.estado === "ENVIANDO") return { ok: false, error: "Primero consulta la respuesta del SII." };
+  const aceptada = documento.estado === "ACEPTADA";
+  if (aceptada && !(Number.isInteger(notaCredito) && notaCredito! > 0 && notaCredito! < 2_000_000_000))
+    return { ok: false, error: "Escribe el número de la nota de crédito que hiciste en sii.cl." };
+
+  const cambiadas = await db
+    .update(siiDocumentos)
+    .set({ estado: "ANULADA", notaCredito: aceptada ? notaCredito : null, updatedAt: new Date() })
+    // Si entre medio cambió de estado, no se toca.
+    .where(and(suyo, eq(siiDocumentos.estado, documento.estado)))
+    .returning({ id: siiDocumentos.id });
+  revalidatePath("/panel/sii");
+  return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
+}
+
+/** Si las boletas electrónicas salen solas al aprobar las lecturas. */
+export async function guardarEmitirAlAprobar(activo: boolean): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  await guardarConfig(c.apr.id, { emitirAlAprobar: activo === true });
+  return { ok: true };
 }
 
 /** Carga un tramo de folios (CAF) del comité. */

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
@@ -19,8 +19,11 @@ const POR_TANDA = 200;
 /** Lo que se guarda junto al documento para volver a imprimirlo igual. */
 export type FotoDocumento = { boleta: DatosBoleta; emisor: Emisor; resolucion: { fecha: string; numero: number } };
 
-/** Las boletas de un mes que aún no tienen documento. */
-export async function boletasSinEmitir(aprId: string, periodo: string) {
+/** Un documento anulado ya no ocupa su boleta: se puede emitir otro. */
+const vigente = ne(siiDocumentos.estado, "ANULADA");
+
+/** Las boletas sin documento: las de un mes («AAAA-MM») o las que se indiquen. */
+export async function boletasSinEmitir(aprId: string, cuales: string | string[]) {
   const filas = await db
     .select({
       id: boletas.id,
@@ -39,8 +42,15 @@ export async function boletasSinEmitir(aprId: string, periodo: string) {
     })
     .from(boletas)
     .innerJoin(socios, eq(boletas.socioId, socios.id))
-    .leftJoin(siiDocumentos, eq(siiDocumentos.boletaId, boletas.id))
-    .where(and(eq(socios.aprId, aprId), eq(boletas.periodo, periodo), ne(boletas.estado, "ANULADA"), isNull(siiDocumentos.id)))
+    .leftJoin(siiDocumentos, and(eq(siiDocumentos.boletaId, boletas.id), vigente))
+    .where(
+      and(
+        eq(socios.aprId, aprId),
+        typeof cuales === "string" ? eq(boletas.periodo, cuales) : inArray(boletas.id, cuales),
+        ne(boletas.estado, "ANULADA"),
+        isNull(siiDocumentos.id)
+      )
+    )
     .orderBy(asc(socios.nombre), asc(boletas.id));
 
   return filas.map(({ nombre, rut, direccion, numeroCliente, ...b }) => ({ ...b, socio: { nombre, rut, direccion, numeroCliente } }));
@@ -62,7 +72,7 @@ export type ResultadoEmision =
   | { ok: true; emitidas: number; quedan: number; omitidas: { socio: string; motivo: string }[] }
   | { ok: false; error: string };
 
-export async function emitirPeriodo(aprId: string, periodo: string): Promise<ResultadoEmision> {
+export async function emitir(aprId: string, cuales: string | string[]): Promise<ResultadoEmision> {
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId) });
   if (!config?.rutEmisor || !config.razonSocial || !config.giro || !config.direccion || !config.comuna || (config.tipoBoleta !== 39 && config.tipoBoleta !== 41))
     return { ok: false, error: "Completa los datos del emisor." };
@@ -77,7 +87,7 @@ export async function emitirPeriodo(aprId: string, periodo: string): Promise<Res
   const fecha = hoyEnChile();
   const resolucion = { fecha: config.resolucionFecha ?? fecha, numero: config.resolucionNumero ?? 0 };
 
-  const pendientes = await boletasSinEmitir(aprId, periodo);
+  const pendientes = await boletasSinEmitir(aprId, cuales);
   const omitidas: { socio: string; motivo: string }[] = [];
   const listas = pendientes.filter((b) => {
     const motivo = motivoParaNoEmitir(b);
@@ -101,7 +111,7 @@ export async function emitirPeriodo(aprId: string, periodo: string): Promise<Res
         if (!tramo) return "SIN_FOLIOS" as const;
 
         // Ya con el tramo tomado: puede que otra tanda la haya emitido recién.
-        const ya = await tx.select({ id: siiDocumentos.id }).from(siiDocumentos).where(eq(siiDocumentos.boletaId, b.id)).limit(1);
+        const ya = await tx.select({ id: siiDocumentos.id }).from(siiDocumentos).where(and(eq(siiDocumentos.boletaId, b.id), vigente)).limit(1);
         if (ya.length > 0) return "YA_EMITIDA" as const;
 
         const caf = abrirCaf(Buffer.from(descifrarSii(tramo.caf), "base64").toString("latin1"));

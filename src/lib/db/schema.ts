@@ -1917,6 +1917,8 @@ export const siiConfigs = pgTable(
     tipoBoleta: integer("tipoBoleta"),
     resolucionNumero: integer("resolucionNumero"),
     resolucionFecha: text("resolucionFecha"),
+    /** Emitir (y, con la resolución puesta, enviar) la boleta electrónica al aprobar la lectura. */
+    emitirAlAprobar: boolean("emitirAlAprobar").notNull().default(false),
     certificado: text("certificado"),
     certificadoClave: text("certificadoClave"),
     certificadoNombre: text("certificadoNombre"),
@@ -1966,7 +1968,7 @@ export const siiDocumentos = pgTable(
     boletaId: text("boletaId").references(() => boletas.id, { onDelete: "set null" }),
     tipo: integer("tipo").notNull(),
     folio: integer("folio").notNull(),
-    /** FIRMADA (lista para enviar) | ENVIADA | ACEPTADA | RECHAZADA. */
+    /** FIRMADA (lista para enviar) | ENVIANDO | ENVIADA | ACEPTADA | RECHAZADA | ANULADA. */
     estado: text("estado").notNull().default("FIRMADA"),
     monto: integer("monto").notNull(),
     datos: jsonb("datos").notNull(),
@@ -1977,12 +1979,14 @@ export const siiDocumentos = pgTable(
     /** Por qué la rechazó el SII o por qué falló el envío. */
     error: text("error"),
     intentos: integer("intentos").notNull().default(0),
+    /** Folio de la nota de crédito con que se anuló en el SII. */
+    notaCredito: integer("notaCredito"),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [
     // Un folio no se usa dos veces, y una boleta del comité no se emite dos veces.
     uniqueIndex("SiiDocumento_apr_tipo_folio_key").on(table.aprId, table.tipo, table.folio),
-    uniqueIndex("SiiDocumento_boleta_key").on(table.boletaId).where(sql`${table.boletaId} IS NOT NULL`),
+    uniqueIndex("SiiDocumento_boleta_key").on(table.boletaId).where(sql`${table.boletaId} IS NOT NULL AND ${table.estado} <> 'ANULADA'`),
   ]
 );

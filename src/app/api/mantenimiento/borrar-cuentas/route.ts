@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aprs, boletas, invitaciones, lecturas, socios } from "@/lib/db/schema";
+import { aprs, boletas, invitaciones, lecturas, siiDocumentos, socios } from "@/lib/db/schema";
 import { user } from "@/lib/db/auth-schema";
 import { DIAS_HASTA_BORRADO } from "@/lib/retencion";
 import { borrarArchivos, clavesDeSocios } from "@/lib/adjuntos";
@@ -45,6 +45,17 @@ async function ejecutar(request: Request) {
   const borradas: string[] = [];
 
   for (const apr of vencidas) {
+    // Las boletas electrónicas que llegaron al SII se conservan 6 años: ese comité no se borra solo.
+    const [conservar] = await db
+      .select({ id: siiDocumentos.id })
+      .from(siiDocumentos)
+      .where(and(eq(siiDocumentos.aprId, apr.id), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA", "ANULADA"])))
+      .limit(1);
+    if (conservar) {
+      console.warn("Mantenimiento: no se borra un comité con boletas electrónicas que conservar", apr.id);
+      continue;
+    }
+
     const idsSocios = (
       await db.query.socios.findMany({
         where: eq(socios.aprId, apr.id),

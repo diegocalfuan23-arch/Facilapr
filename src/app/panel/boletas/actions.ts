@@ -16,6 +16,7 @@ import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 import type { Plan } from "@/lib/planes";
 import { enviarComprobanteAuto } from "@/lib/whatsapp-comprobante";
 import { recalcularBoleta } from "@/lib/boleta-saldo";
+import { bloqueoSii, documentosVigentes } from "@/lib/sii/bloqueo";
 import { diaCerrado, mensajeDiaCerrado } from "@/lib/finanzas";
 import { requireAdmin, requireFinanzas } from "@/lib/apr-session";
 import { leerTabla } from "@/lib/tabla";
@@ -226,6 +227,8 @@ export async function guardarBoleta(
       if (actual.length === 0) {
         return { ok: false, error: "No encontramos esa boleta." };
       }
+      const bloqueada = await bloqueoSii(boletaId);
+      if (bloqueada) return { ok: false, error: bloqueada };
 
       await db
         .update(boletas)
@@ -681,6 +684,8 @@ export async function anularBoleta(boletaId: string): Promise<ResultadoAccion> {
   if (fila.length === 0) {
     return { ok: false, error: "No encontramos esa boleta." };
   }
+  const bloqueada = await bloqueoSii(boletaId);
+  if (bloqueada) return { ok: false, error: bloqueada };
 
   await db
     .update(boletas)
@@ -706,6 +711,8 @@ export async function eliminarBoleta(
   if (fila.length === 0) {
     return { ok: false, error: "No encontramos esa boleta." };
   }
+  const bloqueada = await bloqueoSii(boletaId);
+  if (bloqueada) return { ok: false, error: bloqueada };
 
   await db.delete(boletas).where(eq(boletas.id, boletaId));
 
@@ -868,6 +875,7 @@ export async function importarBoletas(
   const omitidas: { linea: number; motivo: string }[] = [];
   const aInsertar: (typeof boletas.$inferInsert)[] = [];
   const vistos = new Set<string>();
+  const lineaPorClave = new Map<string, number>();
   /** Pagos que trae el archivo, por «socio|período»: se registran después de guardar las boletas. */
   const pagosDelArchivo = new Map<string, { linea: number; monto: number | "todo"; fecha: Date | null; medio: string }>();
 
@@ -923,6 +931,7 @@ export async function importarBoletas(
       continue;
     }
     vistos.add(clave);
+    lineaPorClave.set(clave, nLinea);
 
     const lecAnt = iLecAnt >= 0 ? aMonto(campos[iLecAnt] ?? "") : null;
     const lecAct = iLecAct >= 0 ? aMonto(campos[iLecAct] ?? "") : null;
@@ -1007,7 +1016,7 @@ export async function importarBoletas(
   // Cuáles ya existían, para informar creadas vs actualizadas.
   const periodosDelArchivo = [...new Set(aInsertar.map((b) => b.periodo))];
   const yaExistian = await db
-    .select({ socioId: boletas.socioId, periodo: boletas.periodo })
+    .select({ id: boletas.id, socioId: boletas.socioId, periodo: boletas.periodo })
     .from(boletas)
     .innerJoin(socios, eq(boletas.socioId, socios.id))
     .where(
@@ -1018,11 +1027,20 @@ export async function importarBoletas(
     yaExistian.map((b) => `${b.socioId}|${b.periodo}`)
   );
 
+  // Una boleta con documento del SII no se reescribe desde una planilla.
+  const conDocumento = await documentosVigentes(yaExistian.map((b) => b.id));
+  const intocables = new Set(yaExistian.filter((b) => conDocumento.has(b.id)).map((b) => `${b.socioId}|${b.periodo}`));
+  const aGuardar = aInsertar.filter((b) => !intocables.has(`${b.socioId}|${b.periodo}`));
+  for (const b of aInsertar) {
+    const clave = `${b.socioId}|${b.periodo}`;
+    if (intocables.has(clave)) omitidas.push({ linea: lineaPorClave.get(clave)!, motivo: "Ya tiene boleta electrónica del SII: no se cambió" });
+  }
+
   // No pisamos montoPagado: si el comité ya registró un pago, reimportar la
   // planilla no debe borrarlo.
-  await db
+  if (aGuardar.length > 0) await db
     .insert(boletas)
-    .values(aInsertar)
+    .values(aGuardar)
     .onConflictDoUpdate({
       target: [boletas.socioId, boletas.periodo],
       set: {
@@ -1040,7 +1058,7 @@ export async function importarBoletas(
       },
     });
 
-  const actualizadas = aInsertar.filter((b) =>
+  const actualizadas = aGuardar.filter((b) =>
     existentes.has(`${b.socioId}|${b.periodo}`)
   ).length;
 
@@ -1093,7 +1111,7 @@ export async function importarBoletas(
 
   return {
     ok: true,
-    creadas: aInsertar.length - actualizadas,
+    creadas: aGuardar.length - actualizadas,
     actualizadas,
     pagosRegistrados,
     omitidas,
