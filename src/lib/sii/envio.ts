@@ -5,7 +5,6 @@ import { descifrarSii } from "@/lib/sii/seguridad";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { armarSobre } from "@/lib/sii/dte/sobre";
 import { consultarEnvio, enviarSobre, pedirToken, type Ambiente, type EstadoEnvio } from "@/lib/sii/conexion";
-import { hoyEnChile } from "@/lib/finanzas-comun";
 
 /**
  * Mandar las boletas firmadas al SII y recoger su respuesta. Por ahora solo al ambiente de pruebas: pasar a
@@ -36,6 +35,10 @@ async function conectar(aprId: string) {
 export type ResultadoEnvio = { ok: true; enviadas: number; quedan: number } | { ok: false; error: string };
 
 export async function enviarPendientes(aprId: string): Promise<ResultadoEnvio> {
+  // Sin la fecha que el SII entrega al inscribirse no hay nada válido que mandar: así no sale un envío con un RUT inventado.
+  const inscrito = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { resolucionFecha: true } });
+  const resolucionFecha = inscrito?.resolucionFecha;
+  if (!resolucionFecha) return { ok: false, error: "Falta la fecha de resolución que entrega el SII (en Datos del emisor)." };
   const c = await conectar(aprId);
   if (!c.ok) return c;
   const rutEnvia = c.certificado.rut ?? c.config.representanteRut;
@@ -76,7 +79,7 @@ export async function enviarPendientes(aprId: string): Promise<ResultadoEnvio> {
       {
         rutEmisor: c.rutEmisor,
         rutEnvia,
-        resolucion: { fecha: c.config.resolucionFecha ?? hoyEnChile(), numero: c.config.resolucionNumero ?? 0 },
+        resolucion: { fecha: resolucionFecha, numero: c.config.resolucionNumero ?? 0 },
         firmante: c.certificado.firmante,
       }
     );
