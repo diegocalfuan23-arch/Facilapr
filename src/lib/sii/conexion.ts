@@ -12,6 +12,11 @@ const SERVIDORES: Record<Ambiente, string> = {
   certificacion: "https://apicert.sii.cl/recursos/v1",
   produccion: "https://api.sii.cl/recursos/v1",
 };
+/** Los envíos van a otros servidores. */
+const SERVIDORES_DE_ENVIO: Record<Ambiente, string> = {
+  certificacion: "https://pangal.sii.cl/recursos/v1",
+  produccion: "https://rahue.sii.cl/recursos/v1",
+};
 
 /** La identificación de programa que el SII pide en sus ejemplos. */
 const CABECERAS = { "User-Agent": "Mozilla/4.0 ( compatible; PROG 1.0; Windows NT)", Accept: "application/xml" };
@@ -54,5 +59,68 @@ export async function pedirToken(ambiente: Ambiente, firmante: Firmante): Promis
   } catch (e) {
     console.error("SII: sin conexión", ambiente, e instanceof Error ? e.message : "");
     return { ok: false, error: "No se pudo conectar con el SII. Inténtalo más tarde." };
+  }
+}
+
+const partes = (rut: string) => rut.split("-") as [string, string];
+
+/** Manda un sobre de boletas. El SII responde con el número de envío con que después se consulta. */
+export async function enviarSobre(
+  ambiente: Ambiente,
+  token: string,
+  sobre: { rutEnvia: string; rutEmisor: string; bytes: Buffer; nombre: string }
+): Promise<{ ok: true; trackId: string } | { ok: false; error: string }> {
+  const [rutSender, dvSender] = partes(sobre.rutEnvia);
+  const [rutCompany, dvCompany] = partes(sobre.rutEmisor);
+  const formulario = new FormData();
+  for (const [campo, valor] of Object.entries({ rutSender, dvSender, rutCompany, dvCompany })) formulario.set(campo, valor);
+  formulario.set("archivo", new Blob([new Uint8Array(sobre.bytes)], { type: "text/xml" }), sobre.nombre);
+  try {
+    const r = await fetch(`${SERVIDORES_DE_ENVIO[ambiente]}/boleta.electronica.envio`, {
+      method: "POST",
+      headers: { ...CABECERAS, Accept: "application/json", Cookie: `TOKEN=${token}` },
+      body: formulario,
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+    const cuerpo = await r.text();
+    if (!r.ok) return { ok: false, error: `El SII no recibió el envío (${r.status}${cuerpo ? `: ${cuerpo.slice(0, 200)}` : ""}).` };
+    // El número puede venir como número o como texto: se lee tal como viene escrito.
+    const trackId = cuerpo.match(/"trackid"\s*:\s*"?(\d{1,15})/i)?.[1];
+    return trackId ? { ok: true, trackId } : { ok: false, error: `El SII respondió sin número de envío: ${cuerpo.slice(0, 200)}` };
+  } catch (e) {
+    console.error("SII: falló un envío", ambiente, e instanceof Error ? e.message : "");
+    return { ok: false, error: "No se pudo enviar al SII. Inténtalo más tarde." };
+  }
+}
+
+export type EstadoEnvio = {
+  /** REC, EPR, RSC, RFR… */
+  estado: string;
+  estadistica?: { tipo: number; informados: number; aceptados: number; rechazados: number; reparos: number }[];
+  detalle_rep_rech?: {
+    tipo: number | null;
+    folio: number | null;
+    estado: string;
+    descripcion?: string;
+    error?: { descripcion?: string; detalle?: string }[];
+  }[];
+};
+
+export async function consultarEnvio(
+  ambiente: Ambiente,
+  token: string,
+  rutEmisor: string,
+  trackId: string
+): Promise<{ ok: true; respuesta: EstadoEnvio } | { ok: false; error: string }> {
+  try {
+    const cuerpo = await consultar(`${SERVIDORES[ambiente]}/boleta.electronica.envio/${rutEmisor}-${trackId}`, {
+      headers: { Accept: "application/json", Cookie: `TOKEN=${token}` },
+    });
+    const respuesta = JSON.parse(cuerpo) as EstadoEnvio;
+    return typeof respuesta?.estado === "string" ? { ok: true, respuesta } : { ok: false, error: "El SII respondió algo que no se entiende." };
+  } catch (e) {
+    console.error("SII: falló una consulta", ambiente, e instanceof Error ? e.message : "");
+    return { ok: false, error: "No se pudo consultar al SII. Inténtalo más tarde." };
   }
 }

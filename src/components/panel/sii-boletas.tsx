@@ -4,17 +4,18 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { emitirBoletas } from "@/app/panel/sii/actions";
+import { consultarSii, emitirBoletas, enviarBoletasSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatearPeriodo } from "@/lib/boletas";
 import { cn } from "@/lib/utils";
 
-type Documento = { id: string; folio: number; monto: number; estado: string; socio: string; revisar: boolean };
+type Documento = { id: string; folio: number; monto: number; estado: string; error: string | null; socio: string; revisar: boolean };
 type Omitida = { socio: string; motivo: string };
 
 const ESTADOS: Record<string, { texto: string; clase: string }> = {
   FIRMADA: { texto: "Sin enviar", clase: "bg-[#F3F1F8] text-[#5B5970]" },
+  ENVIANDO: { texto: "Enviando", clase: "bg-[#F3F1F8] text-[#5B5970]" },
   ENVIADA: { texto: "Enviada", clase: "bg-[#EEEBFD] text-[#3A0CE3]" },
   ACEPTADA: { texto: "Aceptada", clase: "bg-[#E6F6EF] text-[#075A3C]" },
   RECHAZADA: { texto: "Rechazada", clase: "bg-[#FDECEC] text-[#9F1D1D]" },
@@ -28,17 +29,39 @@ export function SiiBoletas({
   periodo,
   porEmitir,
   omitidas,
+  porEnviar,
+  enviadas,
   documentos,
 }: {
   periodos: string[];
   periodo: string | null;
   porEmitir: number;
   omitidas: Omitida[];
+  porEnviar: number;
+  enviadas: number;
   documentos: Documento[];
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [emitiendo, iniciar] = useTransition();
+  const [enviando, enviarCon] = useTransition();
+  const [consultando, consultarCon] = useTransition();
+
+  const enviar = () =>
+    enviarCon(async () => {
+      setError(null);
+      const r = await enviarBoletasSii();
+      if (!r.ok) return setError(r.error);
+      toast.success(`Enviadas: ${r.enviadas}${r.quedan ? `. Quedan ${r.quedan}` : ""}`);
+    });
+
+  const consultar = () =>
+    consultarCon(async () => {
+      setError(null);
+      const r = await consultarSii();
+      if (!r.ok) return setError(r.error);
+      toast.success(`Aceptadas: ${r.aceptadas}. Rechazadas: ${r.rechazadas}${r.enProceso ? `. En proceso: ${r.enProceso}` : ""}`);
+    });
 
   const emitir = () =>
     iniciar(async () => {
@@ -90,10 +113,26 @@ export function SiiBoletas({
           </ul>
         </details>
       )}
+      {(porEnviar > 0 || enviadas > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {porEnviar > 0 && (
+            <Button variant="outline" onClick={enviar} disabled={enviando}>
+              {enviando && <Loader2 className="animate-spin" />}
+              Enviar {porEnviar} a pruebas del SII
+            </Button>
+          )}
+          {enviadas > 0 && (
+            <Button variant="outline" onClick={consultar} disabled={consultando}>
+              {consultando && <Loader2 className="animate-spin" />}
+              Consultar respuesta
+            </Button>
+          )}
+        </div>
+      )}
       {documentos.length > 0 && (
         <ul className="divide-y divide-[#F3F1F8]">
           {documentos.map((d) => (
-            <li key={d.id} className="flex items-center gap-4 py-2">
+            <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
               <span className="w-16 shrink-0 text-sm font-semibold tabular-nums">N° {d.folio}</span>
               <span className="min-w-0 flex-1 truncate text-sm">{d.socio}</span>
               <span className="shrink-0 text-sm tabular-nums">${d.monto.toLocaleString("es-CL")}</span>
@@ -108,6 +147,7 @@ export function SiiBoletas({
               >
                 <FileText />
               </Button>
+              {d.error && <p className="w-full text-xs break-words text-destructive">{d.error}</p>}
             </li>
           ))}
         </ul>

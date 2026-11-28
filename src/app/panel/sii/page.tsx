@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, count, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
@@ -38,7 +38,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
   const periodos = await periodosConBoletas(apr.id);
   const { mes } = await searchParams;
   const periodo = mes && periodos.includes(mes) ? mes : (periodos[0] ?? null);
-  const [sinEmitir, documentos] = await Promise.all([
+  const [sinEmitir, documentos, porEstado] = await Promise.all([
     periodo ? boletasSinEmitir(apr.id, periodo) : [],
     db
       .select({
@@ -46,6 +46,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         folio: siiDocumentos.folio,
         monto: siiDocumentos.monto,
         estado: siiDocumentos.estado,
+        error: siiDocumentos.error,
         datos: siiDocumentos.datos,
         montoBoleta: boletas.montoTotal,
         estadoBoleta: boletas.estado,
@@ -57,7 +58,9 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
       .where(eq(siiDocumentos.aprId, apr.id))
       .orderBy(desc(siiDocumentos.createdAt), desc(siiDocumentos.folio))
       .limit(ULTIMOS),
+    db.select({ estado: siiDocumentos.estado, n: count() }).from(siiDocumentos).where(eq(siiDocumentos.aprId, apr.id)).groupBy(siiDocumentos.estado),
   ]);
+  const cuantas = (estado: string) => porEstado.find((e) => e.estado === estado)?.n ?? 0;
   const omitidas = sinEmitir.flatMap((b) => {
     const motivo = motivoParaNoEmitir(b);
     return motivo ? [{ socio: b.socio.nombre, motivo }] : [];
@@ -76,11 +79,15 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         periodo={periodo}
         porEmitir={sinEmitir.length - omitidas.length}
         omitidas={omitidas}
+        // Las que quedaron «enviando» por una petición cortada se pueden reintentar.
+        porEnviar={cuantas("FIRMADA") + cuantas("ENVIANDO")}
+        enviadas={cuantas("ENVIADA")}
         documentos={documentos.map((d) => ({
           id: d.id,
           folio: d.folio,
           monto: d.monto,
           estado: d.estado,
+          error: d.error,
           socio: d.socio ?? (d.datos as FotoDocumento).boleta.receptor.nombre,
           // La boleta del comité se borró, se anuló o cambió de monto después de firmar el documento.
           revisar: d.estadoBoleta === null || d.estadoBoleta === "ANULADA" || d.montoBoleta !== d.monto,

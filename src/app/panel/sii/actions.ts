@@ -11,6 +11,7 @@ import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
 import { emitirPeriodo, type ResultadoEmision } from "@/lib/sii/emision";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { pedirToken } from "@/lib/sii/conexion";
+import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
 
 export type ResultadoSii = { ok: true } | { ok: false; error: string };
 
@@ -133,6 +134,24 @@ export async function emitirBoletas(periodo: string): Promise<ResultadoEmision> 
   if (!c.ok) return c;
   if (!/^\d{4}-\d{2}$/.test(periodo)) return { ok: false, error: "El mes no es válido." };
   const resultado = await emitirPeriodo(c.apr.id, periodo);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Manda al ambiente de pruebas del SII hasta una tanda de las boletas sin enviar. */
+export async function enviarBoletasSii(): Promise<ResultadoEnvio> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await enviarPendientes(c.apr.id);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Pregunta al SII qué pasó con lo enviado y actualiza cada boleta. */
+export async function consultarSii(): Promise<ResultadoConsulta> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await consultarEnvios(c.apr.id);
   revalidatePath("/panel/sii");
   return resultado;
 }
