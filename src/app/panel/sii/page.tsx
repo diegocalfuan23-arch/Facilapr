@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { asc, count, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
@@ -7,6 +8,7 @@ import { requireAdmin } from "@/lib/apr-session";
 import { cifradoListo, siiHabilitado } from "@/lib/sii/seguridad";
 import { boletasSinEmitir, periodosConBoletas, type FotoDocumento } from "@/lib/sii/emision";
 import { motivoParaNoEmitir } from "@/lib/sii/lineas";
+import { reintentarEnvios } from "@/lib/sii/automatico";
 import { SiiVista } from "@/components/panel/sii-vista";
 import { SiiBoletas } from "@/components/panel/sii-boletas";
 
@@ -21,6 +23,8 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
   const { apr } = await requireAdmin();
   // Solo los comités activados la ven: no se muestra ni por la dirección directa.
   if (!siiHabilitado(apr.slug)) redirect("/panel");
+  // Lo que quedó sin salir se vuelve a intentar, sin hacer esperar a la pantalla.
+  after(() => reintentarEnvios(apr));
 
   // Nunca se traen el certificado, su clave ni el contenido de los folios: la pantalla no los necesita.
   const [config, folios] = await Promise.all([

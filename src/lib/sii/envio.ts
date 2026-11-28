@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { siiConfigs, siiDocumentos } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
@@ -18,6 +18,8 @@ const POR_ENVIO = 50;
 const POR_CONSULTA = 20;
 /** Una boleta «enviando» por más de esto quedó de una petición cortada: se puede volver a tomar. */
 const ABANDONO = 5 * 60_000;
+/** Cuánto espera un reintento automático desde el intento anterior, para no insistirle al SII. */
+const PAUSA = 5 * 60_000;
 
 /** El certificado abierto y el token, o por qué no se puede. */
 async function conectar(aprId: string) {
@@ -34,20 +36,21 @@ async function conectar(aprId: string) {
 
 export type ResultadoEnvio = { ok: true; enviadas: number; quedan: number } | { ok: false; error: string };
 
-export async function enviarPendientes(aprId: string): Promise<ResultadoEnvio> {
+/**
+ * `automatico` es para los reintentos sin nadie mirando: solo toma lo que lleva un rato quieto y, con «fallidas», solo
+ * lo que ya se intentó enviar (lo demás espera a que el comité apriete «Enviar»).
+ */
+export async function enviarPendientes(aprId: string, { automatico }: { automatico?: "fallidas" | "todas" } = {}): Promise<ResultadoEnvio> {
   // Sin la fecha que el SII entrega al inscribirse no hay nada válido que mandar: así no sale un envío con un RUT inventado.
   const inscrito = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { resolucionFecha: true } });
   const resolucionFecha = inscrito?.resolucionFecha;
   if (!resolucionFecha) return { ok: false, error: "Falta la fecha de resolución que entrega el SII (en Datos del emisor)." };
-  const c = await conectar(aprId);
-  if (!c.ok) return c;
-  const rutEnvia = c.certificado.rut ?? c.config.representanteRut;
-  if (!rutEnvia) return { ok: false, error: "Falta el RUT del dueño del certificado." };
-
   const libres = () =>
     and(
       eq(siiDocumentos.aprId, aprId),
-      or(eq(siiDocumentos.estado, "FIRMADA"), and(eq(siiDocumentos.estado, "ENVIANDO"), lt(siiDocumentos.updatedAt, new Date(Date.now() - ABANDONO))))
+      or(eq(siiDocumentos.estado, "FIRMADA"), and(eq(siiDocumentos.estado, "ENVIANDO"), lt(siiDocumentos.updatedAt, new Date(Date.now() - ABANDONO)))),
+      automatico ? lt(siiDocumentos.updatedAt, new Date(Date.now() - PAUSA)) : undefined,
+      automatico === "fallidas" ? gt(siiDocumentos.intentos, 0) : undefined
     );
   const candidatas = await db
     .select({ id: siiDocumentos.id })
@@ -56,12 +59,26 @@ export async function enviarPendientes(aprId: string): Promise<ResultadoEnvio> {
     .orderBy(asc(siiDocumentos.tipo), asc(siiDocumentos.folio))
     .limit(POR_ENVIO);
   if (candidatas.length === 0) return { ok: false, error: "No hay boletas por enviar." };
+  const ids = candidatas.map((d) => d.id);
+
+  // Solo con algo que mandar se le pide acceso al SII.
+  const c = await conectar(aprId);
+  const rutEnvia = c.ok ? (c.certificado.rut ?? c.config.representanteRut) : null;
+  if (!c.ok || !rutEnvia) {
+    const error = c.ok ? "Falta el RUT del dueño del certificado." : c.error;
+    // Cuenta como intento: así queda a la vista por qué no salió y el reintento automático la vuelve a tomar.
+    await db
+      .update(siiDocumentos)
+      .set({ intentos: sql`${siiDocumentos.intentos} + 1`, error, updatedAt: new Date() })
+      .where(and(libres(), inArray(siiDocumentos.id, ids)));
+    return { ok: false, error };
+  }
 
   // Se marcan antes de mandarlas: si dos personas envían a la vez, cada boleta sale una sola vez.
   const tomadas = await db
     .update(siiDocumentos)
     .set({ estado: "ENVIANDO", intentos: sql`${siiDocumentos.intentos} + 1`, updatedAt: new Date() })
-    .where(and(libres(), inArray(siiDocumentos.id, candidatas.map((d) => d.id))))
+    .where(and(libres(), inArray(siiDocumentos.id, ids)))
     .returning();
   if (tomadas.length === 0) return { ok: false, error: "Otra persona las está enviando." };
   tomadas.sort((a, b) => a.tipo - b.tipo || a.folio - b.folio);
