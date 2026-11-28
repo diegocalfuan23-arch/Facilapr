@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, FileText, Loader2 } from "lucide-react";
+import { Ban, FileText, Loader2, RotateCw } from "lucide-react";
 import { toast } from "sonner";
-import { anularDocumentoSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar } from "@/app/panel/sii/actions";
+import { anularDocumentoSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar, reemitirDocumentoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -81,6 +81,15 @@ export function SiiBoletas({
       }
       toast.success("Anulada");
       setAnulando(null);
+    });
+
+  const [reemitiendo, reemitirCon] = useTransition();
+
+  const reemitir = (id: string) =>
+    reemitirCon(async () => {
+      const r = await reemitirDocumentoSii(id);
+      if (r.ok) toast.success("Lista para enviar");
+      else toast.error(r.error);
     });
 
   const enviar = () =>
@@ -192,6 +201,18 @@ export function SiiBoletas({
               {d.revisar && <Etiqueta texto="Revisar" clase="bg-[#FFF3E0] text-[#8A4B00]" />}
               <Etiqueta {...(ESTADOS[d.estado] ?? ESTADOS.FIRMADA)} />
               {d.notaCredito && <span className="shrink-0 text-xs text-[#5B5970]">N. crédito {d.notaCredito}</span>}
+              {d.estado === "RECHAZADA" && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Volver a emitir la boleta ${d.folio}`}
+                  title="Volver a emitir"
+                  disabled={reemitiendo}
+                  onClick={() => reemitir(d.id)}
+                >
+                  <RotateCw />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
@@ -73,21 +73,64 @@ export type ResultadoEmision =
   | { ok: true; emitidas: number; quedan: number; omitidas: { socio: string; motivo: string }[] }
   | { ok: false; error: string };
 
-export async function emitir(aprId: string, cuales: string | string[]): Promise<ResultadoEmision> {
+/** Lo que hace falta para firmar: los datos del emisor y el certificado abierto, o por qué no se puede. */
+async function prepararFirma(aprId: string) {
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId) });
   if (!config?.rutEmisor || !config.razonSocial || !config.giro || !config.direccion || !config.comuna || (config.tipoBoleta !== 39 && config.tipoBoleta !== 41))
-    return { ok: false, error: "Completa los datos del emisor." };
-  if (!config.certificado || !config.certificadoClave) return { ok: false, error: "Falta el certificado digital." };
+    return { ok: false as const, error: "Completa los datos del emisor." };
+  if (!config.certificado || !config.certificadoClave) return { ok: false as const, error: "Falta el certificado digital." };
   const certificado = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
-  if (!certificado.ok) return { ok: false, error: certificado.error };
-  if (!certificado.vigente) return { ok: false, error: "El certificado digital no está vigente." };
+  if (!certificado.ok) return { ok: false as const, error: certificado.error };
+  if (!certificado.vigente) return { ok: false as const, error: "El certificado digital no está vigente." };
 
-  const tipo = config.tipoBoleta;
+  const tipo: 39 | 41 = config.tipoBoleta;
   const ambiente = ambienteDe(config.ambiente);
   const rut = config.rutEmisor;
   const emisor: Emisor = { rut, razonSocial: config.razonSocial, giro: config.giro, direccion: config.direccion, comuna: config.comuna };
   const fecha = hoyEnChile();
   const resolucion = { fecha: config.resolucionFecha ?? fecha, numero: config.resolucionNumero ?? 0 };
+  return { ok: true as const, tipo, ambiente, emisor, fecha, resolucion, firmante: certificado.firmante };
+}
+
+type PorEmitir = Awaited<ReturnType<typeof boletasSinEmitir>>[number];
+
+/** La boleta del comité convertida en lo que se firma. */
+function datosDe(b: PorEmitir, { tipo, folio, fecha, comuna }: { tipo: 39 | 41; folio: number; fecha: string; comuna: string }): DatosBoleta {
+  return {
+    tipo,
+    folio,
+    fecha,
+    // El mismo día que muestra el recibo del comité.
+    vencimiento: b.fechaVencimiento.toISOString().slice(0, 10),
+    receptor: {
+      rut: b.socio.rut!,
+      nombre: b.socio.nombre,
+      direccion: b.socio.direccion!,
+      comuna,
+      numeroCliente: b.socio.numeroCliente ?? undefined,
+    },
+    items: lineasDeBoleta(b),
+    subsidio: b.montoSubsidio || undefined,
+  };
+}
+
+function abrirFolios(guardado: string) {
+  const caf = abrirCaf(Buffer.from(descifrarSii(guardado), "base64").toString("latin1"));
+  if (!caf) throw new Error("El archivo de folios no se puede abrir. Vuelve a cargarlo.");
+  return caf;
+}
+
+/** Los mensajes del motor son para la directiva. Los de la base traen la consulta con sus datos: no se muestran ni se registran. */
+function motivoDelFallo(e: unknown) {
+  const deLaBase = !(e instanceof Error) || "query" in e || "code" in e;
+  if (deLaBase) console.error("SII: no se pudo guardar una boleta", (e as { cause?: { code?: string } }).cause?.code);
+  return { error: deLaBase ? "No se pudo guardar la boleta." : e.message };
+}
+
+export async function emitir(aprId: string, cuales: string | string[]): Promise<ResultadoEmision> {
+  const f = await prepararFirma(aprId);
+  if (!f.ok) return f;
+  const { tipo, ambiente, emisor, fecha, resolucion, firmante } = f;
 
   const pendientes = await boletasSinEmitir(aprId, cuales, ambiente);
   const omitidas: { socio: string; motivo: string }[] = [];
@@ -120,26 +163,8 @@ export async function emitir(aprId: string, cuales: string | string[]): Promise<
           .limit(1);
         if (ya.length > 0) return "YA_EMITIDA" as const;
 
-        const caf = abrirCaf(Buffer.from(descifrarSii(tramo.caf), "base64").toString("latin1"));
-        if (!caf) throw new Error("El archivo de folios no se puede abrir. Vuelve a cargarlo.");
-
-        const datos: DatosBoleta = {
-          tipo,
-          folio: tramo.siguiente,
-          fecha,
-          // El mismo día que muestra el recibo del comité.
-          vencimiento: b.fechaVencimiento.toISOString().slice(0, 10),
-          receptor: {
-            rut: b.socio.rut!,
-            nombre: b.socio.nombre,
-            direccion: b.socio.direccion!,
-            comuna: emisor.comuna,
-            numeroCliente: b.socio.numeroCliente ?? undefined,
-          },
-          items: lineasDeBoleta(b),
-          subsidio: b.montoSubsidio || undefined,
-        };
-        const firmada = generarBoleta(datos, { emisor, caf, firmante: certificado.firmante });
+        const datos = datosDe(b, { tipo, folio: tramo.siguiente, fecha, comuna: emisor.comuna });
+        const firmada = generarBoleta(datos, { emisor, caf: abrirFolios(tramo.caf), firmante });
 
         await tx.insert(siiDocumentos).values({
           aprId,
@@ -154,12 +179,7 @@ export async function emitir(aprId: string, cuales: string | string[]): Promise<
         await tx.update(siiFolios).set({ siguiente: tramo.siguiente + 1 }).where(eq(siiFolios.id, tramo.id));
         return "EMITIDA" as const;
       })
-      .catch((e: unknown) => {
-        // Los mensajes del motor son para la directiva. Los de la base traen la consulta con sus datos: no se muestran ni se registran.
-        const deLaBase = !(e instanceof Error) || "query" in e || "code" in e;
-        if (deLaBase) console.error("SII: no se pudo guardar una boleta", (e as { cause?: { code?: string } }).cause?.code);
-        return { error: deLaBase ? "No se pudo guardar la boleta." : e.message };
-      });
+      .catch(motivoDelFallo);
 
     if (resultado === "SIN_FOLIOS") {
       if (emitidas === 0) return { ok: false, error: "No quedan folios para este tipo de boleta." };
@@ -173,4 +193,82 @@ export async function emitir(aprId: string, cuales: string | string[]): Promise<
   }
 
   return { ok: true, emitidas, quedan: listas.length - emitidas, omitidas };
+}
+
+/**
+ * Vuelve a firmar una boleta que el SII rechazó, con el mismo folio y los datos de hoy: lo rechazado nunca se
+ * recibió, así que el folio sigue libre. Queda lista para enviar.
+ */
+export async function reemitir(aprId: string, documentoId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const f = await prepararFirma(aprId);
+  if (!f.ok) return f;
+  const { tipo, ambiente, emisor, fecha, resolucion, firmante } = f;
+
+  const suyo = and(eq(siiDocumentos.id, documentoId), eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente));
+  const rechazada = and(suyo, eq(siiDocumentos.estado, "RECHAZADA"));
+  const [documento] = await db.select({ boletaId: siiDocumentos.boletaId, folio: siiDocumentos.folio, tipo: siiDocumentos.tipo }).from(siiDocumentos).where(rechazada);
+  if (!documento) return { ok: false, error: "Esa boleta no está rechazada." };
+  if (documento.tipo !== tipo) return { ok: false, error: "Cambiaste el tipo de boleta: descártala y emítela de nuevo." };
+
+  const [boleta] = documento.boletaId
+    ? await db
+        .select({
+          id: boletas.id,
+          periodo: boletas.periodo,
+          montoTotal: boletas.montoTotal,
+          montoSubsidio: boletas.montoSubsidio,
+          cargoFijo: boletas.cargoFijo,
+          valorM3: boletas.valorM3,
+          consumoM3: boletas.consumoM3,
+          observacion: boletas.observacion,
+          fechaVencimiento: boletas.fechaVencimiento,
+          nombre: socios.nombre,
+          rut: socios.rut,
+          direccion: socios.direccion,
+          numeroCliente: socios.numeroCliente,
+        })
+        .from(boletas)
+        .innerJoin(socios, eq(boletas.socioId, socios.id))
+        .where(and(eq(boletas.id, documento.boletaId), eq(socios.aprId, aprId), ne(boletas.estado, "ANULADA")))
+    : [];
+  if (!boleta) return { ok: false, error: "Su boleta ya no existe: descártala." };
+  const { nombre, rut, direccion, numeroCliente, ...resto } = boleta;
+  const b: PorEmitir = { ...resto, socio: { nombre, rut, direccion, numeroCliente } };
+  const motivo = motivoParaNoEmitir(b);
+  if (motivo) return { ok: false, error: `No se puede emitir: ${motivo.toLowerCase()}.` };
+
+  const tramo = await db.query.siiFolios.findFirst({
+    where: and(
+      eq(siiFolios.aprId, aprId),
+      eq(siiFolios.ambiente, ambiente),
+      eq(siiFolios.tipo, tipo),
+      lte(siiFolios.desde, documento.folio),
+      gte(siiFolios.hasta, documento.folio)
+    ),
+    columns: { caf: true },
+  });
+  if (!tramo) return { ok: false, error: `Falta el archivo de folios del N° ${documento.folio}.` };
+
+  try {
+    const datos = datosDe(b, { tipo, folio: documento.folio, fecha, comuna: emisor.comuna });
+    const firmada = generarBoleta(datos, { emisor, caf: abrirFolios(tramo.caf), firmante });
+    const cambiadas = await db
+      .update(siiDocumentos)
+      .set({
+        estado: "FIRMADA",
+        monto: firmada.total,
+        datos: { boleta: datos, emisor, resolucion } satisfies FotoDocumento,
+        xml: firmada.xml,
+        trackId: null,
+        error: null,
+        intentos: 0,
+        updatedAt: new Date(),
+      })
+      // Solo si sigue rechazada.
+      .where(rechazada)
+      .returning({ id: siiDocumentos.id });
+    return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
+  } catch (e) {
+    return { ok: false, ...motivoDelFallo(e) };
+  }
 }

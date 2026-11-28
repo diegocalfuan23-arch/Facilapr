@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/apr-session";
 import { normalizarRut, rutValido } from "@/lib/formato";
 import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
-import { emitir, type ResultadoEmision } from "@/lib/sii/emision";
+import { emitir, reemitir, type ResultadoEmision } from "@/lib/sii/emision";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { ambienteDe, pedirToken, type Ambiente } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
@@ -180,6 +180,15 @@ export async function anularDocumentoSii(id: string, notaCredito: number | null)
     .returning({ id: siiDocumentos.id });
   revalidatePath("/panel/sii");
   return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
+}
+
+/** Vuelve a emitir una rechazada con el mismo folio. No la envía. */
+export async function reemitirDocumentoSii(id: string): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await reemitir(c.apr.id, id);
+  revalidatePath("/panel/sii");
+  return resultado;
 }
 
 /** Si las boletas electrónicas salen solas al aprobar las lecturas. */
