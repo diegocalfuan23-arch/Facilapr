@@ -338,6 +338,31 @@ export const produccionAgua = pgTable(
   (table) => [uniqueIndex("ProduccionAgua_apr_periodo_key").on(table.aprId, table.periodo)]
 );
 
+/** Los datos del operador y la directiva que van en el informe (ver lib/informe-comun). */
+export const informeFichas = pgTable("InformeFicha", {
+  aprId: text("aprId")
+    .primaryKey()
+    .references(() => aprs.id, { onDelete: "cascade" }),
+  datos: jsonb("datos").notNull(),
+  updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+});
+
+/** Lo que pasó y va en el informe: interrupciones, presiones, reclamos, hechos y fondo de reserva. */
+export const informeRegistros = pgTable(
+  "InformeRegistro",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    seccion: text("seccion").notNull(),
+    fecha: date("fecha", { mode: "string" }).notNull(),
+    datos: jsonb("datos").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("InformeRegistro_apr_fecha_idx").on(table.aprId, table.fecha)]
+);
+
 /**
  * Cada pago o abono que el comité registra. Lo normal es sobre una boleta
  * (Boleta.montoPagado es la suma de esos pagos: se recalcula cada vez que se

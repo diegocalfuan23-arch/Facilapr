@@ -5,6 +5,7 @@ import type { ComiteFicha } from "@/lib/activo-pdf";
 import { formatearPeriodo } from "@/lib/boletas";
 import { textoSecciones, type DatosInforme } from "@/lib/rendicion-informe";
 import { mesCortoDe, metros, noFacturada, porcentaje, promedio, totalesDeAgua } from "@/lib/tarifa-comun";
+import { presionCumple, resumenInterrupciones, resumenReclamos } from "@/lib/informe-comun";
 
 /**
  * La rendición del período en PDF (A4), según el documento «Informe Regulatorio»: doce secciones numeradas. Cada una lleva
@@ -39,7 +40,14 @@ const UTIL = DERECHA - MARGEN;
 /** Debajo de esto va el pie. */
 const SUELO = 44;
 
-type Columna = { titulo: string; /** Dónde empieza o, si va a la derecha, dónde termina, desde el borde izquierdo. */ x: number; derecha?: boolean };
+type Columna = {
+  titulo: string;
+  /** Dónde empieza o, si va a la derecha, dónde termina, desde el borde izquierdo. */
+  x: number;
+  derecha?: boolean;
+  /** Lo más que puede ocupar; sin esto, hasta la columna que sigue. */
+  max?: number;
+};
 type Celda = string | { texto: string; color?: RGB; fondo?: RGB };
 
 export async function generarRendicionPdf(comite: ComiteFicha & { region: string | null }, d: DatosInforme, tarifa: Tarifa, hoy: string): Promise<Uint8Array> {
@@ -121,7 +129,7 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
         const c = columnas[i];
         const dato = typeof celda === "string" ? { texto: celda } : celda;
         const siguiente = columnas[i + 1];
-        const max = c.derecha ? undefined : (siguiente ? siguiente.x - (siguiente.derecha ? 60 : 0) : ancho) - c.x - 4;
+        const max = c.max ?? (c.derecha ? undefined : (siguiente ? siguiente.x - (siguiente.derecha ? 60 : 0) : ancho) - c.x - 4);
         if (dato.fondo && dato.texto) {
           const w = fuente.widthOfTextAtSize(seguro(fuente, dato.texto), 7);
           caja(x0 + c.x - (c.derecha ? w : 0) - 4, yy - 3, w + 8, 11, dato.fondo);
@@ -202,21 +210,30 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
   const cuentas = d.cuentas.socios + d.cuentas.usuarios;
   const mitad = (UTIL - 20) / 2;
 
+  const { ficha, registros, fondo } = d.informe;
+  const anotado = (id: string) => ficha[id]?.trim() || SIN;
+  const cortes = resumenInterrupciones(registros, d.horasDelPeriodo);
+  const reclamos = resumenReclamos(registros);
+  const presiones = registros.filter((r) => r.seccion === "PRESION");
+  const hechos = registros.filter((r) => r.seccion === "HECHO");
+  const horas = (n: number) => `${n.toLocaleString("es-CL", { maximumFractionDigits: 2 })} h`;
+  const etiqueta = (t: string, bien: boolean): Celda => ({ texto: t, color: bien ? VERDE : AMBAR, fondo: bien ? VERDE_FONDO : AMBAR_FONDO });
+
   // ---- 1. Identificación.
   seccion(1, "IDENTIFICACIÓN DEL OPERADOR", 90);
   const columnaIzq: [string, string][] = [
-    ["N° Registro de Operadores SSR", SIN],
-    ["Servicios prestados", "Agua potable"],
+    ["N° Registro de Operadores SSR", anotado("registroSsr")],
+    ["Servicios prestados", ficha.servicios || "Agua potable"],
     ["Arranques activos", String(cuentas)],
-    ["Población abastecida", SIN],
-    ["Derechos de aprovechamiento", SIN],
+    ["Población abastecida", ficha.poblacion ? `${Number(ficha.poblacion).toLocaleString("es-CL")} habitantes` : SIN],
+    ["Derechos de aprovechamiento", anotado("derechos")],
   ];
   const columnaDer: [string, string][] = [
-    ["Segmento", SIN],
-    ["Representante legal", SIN],
+    ["Segmento", anotado("segmento")],
+    ["Representante legal", anotado("representante")],
     ["Socios / no socios", `${d.cuentas.socios} / ${d.cuentas.usuarios}`],
-    ["Fuente de captación", SIN],
-    ["Regulación · red", SIN],
+    ["Fuente de captación", anotado("captacion")],
+    ["Regulación · red", anotado("regulacion")],
   ];
   pares(columnaIzq, MARGEN, mitad, y + 3, { alto: 16, trazos: true });
   y = pares(columnaDer, MARGEN + mitad + 20, mitad, y + 3, { alto: 16, trazos: true }) - 17;
@@ -238,7 +255,9 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
       ...(agua.noFacturada === null ? {} : bajo ? { fondo: VERDE_FONDO, tinta: VERDE } : { fondo: AMBAR_FONDO, tinta: AMBAR }),
     },
     { nombre: "RESULTADO OPERACIONAL", valor: dinero(resultado), nota: margenCaja === null ? "Sin ingresos" : `margen ${porcentaje(margenCaja)}` },
-    { nombre: "CONTINUIDAD", valor: "—", nota: SIN },
+    cortes.continuidad === null
+      ? { nombre: "CONTINUIDAD", valor: "—", nota: SIN }
+      : { nombre: "CONTINUIDAD", valor: porcentaje(cortes.continuidad), nota: `${horas(cortes.horas)} sin servicio` },
   ];
   const anchoTarjeta = UTIL / tarjetas.length;
   caja(MARGEN, y - 52, UTIL, 55, BLANCO, REGLA);
@@ -252,14 +271,29 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
   });
   y -= 62;
   const conBoletas = d.meses.filter((m) => m.arranques > 0).length;
+  const fuera = presiones.filter((r) => !presionCumple(r.datos)).length;
+  const hechosDelServicio = [
+    cortes.lista.length ? `${cortes.lista.length} ${cortes.lista.length === 1 ? "interrupción" : "interrupciones"} (${cortes.programadas} ${cortes.programadas === 1 ? "programada y avisada" : "programadas y avisadas"})` : null,
+    presiones.length ? (fuera ? `${fuera} de ${presiones.length} controles de presión fuera de rango` : "presiones dentro de rango en los controles anotados") : null,
+    reclamos.total ? `${reclamos.respondidos} de ${reclamos.total} reclamos respondidos` : null,
+  ].filter(Boolean);
   const frases = [
+    hechosDelServicio.length ? `En el período: ${hechosDelServicio.join(", ")}.` : null,
     d.totalEgresos > 0 ? `Los ingresos cubren ${(d.totalIngresos / d.totalEgresos).toLocaleString("es-CL", { maximumFractionDigits: 2 })} veces los costos del período.` : null,
     conBoletas > 0 ? `Se facturaron ${metros(agua.facturado)} m³ en ${conBoletas} ${conBoletas === 1 ? "mes" : "meses"} con boletas.` : "No hay boletas en el período.",
   ].filter(Boolean);
-  caja(MARGEN, y - 20, UTIL, 24, FONDO);
-  caja(MARGEN, y - 20, 2.5, 24, MARINO);
-  texto(frases.join(" "), MARGEN + 11, y - 11, 8, { max: UTIL - 18 });
-  y -= 40;
+  // El resumen en palabras, en las líneas que necesite.
+  const renglones: string[] = [];
+  for (const palabra of seguro(normal, frases.join(" ")).split(" ")) {
+    const junto = renglones.length ? `${renglones.at(-1)} ${palabra}` : palabra;
+    if (renglones.length && normal.widthOfTextAtSize(junto, 8) <= UTIL - 22) renglones[renglones.length - 1] = junto;
+    else renglones.push(palabra);
+  }
+  const altoResumen = 13 + renglones.length * 11;
+  caja(MARGEN, y + 4 - altoResumen, UTIL, altoResumen, FONDO);
+  caja(MARGEN, y + 4 - altoResumen, 2.5, altoResumen, MARINO);
+  renglones.forEach((r, i) => texto(r, MARGEN + 11, y - 11 - 11 * i, 8));
+  y -= altoResumen + 13;
 
   // ---- 3. Volúmenes.
   seccion(3, "VOLÚMENES PRODUCIDOS Y FACTURADOS", 160, "en m³");
@@ -409,7 +443,8 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
       ["Ingresos del período", dinero(d.totalIngresos)],
       ["Costos y gastos", dinero(-d.totalEgresos)],
       ["Resultado operacional", dinero(resultado)],
-      ["Saldo de caja al cierre", d.saldoCierre === null ? SIN : dinero(d.saldoCierre)],
+      // Si el comité anota su fondo de reserva, va ese; si no, lo que hay en la caja.
+      fondo !== null ? ["Fondo de reserva al cierre", dinero(fondo)] : ["Saldo de caja al cierre", d.saldoCierre === null ? SIN : dinero(d.saldoCierre)],
     ],
     MARGEN,
     mitad,
@@ -454,43 +489,64 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
   );
   y -= 17;
 
-  // ---- 9 y 10. Continuidad y presiones: todavía no hay dónde registrarlas.
+  // ---- 9. Continuidad.
   seccion(9, "CONTINUIDAD DEL SERVICIO", 36);
   tabla(
     [
       { titulo: "FECHA", x: 6 },
-      { titulo: "CAUSA", x: 76 },
-      { titulo: "TIPO", x: 330, derecha: true },
-      { titulo: "DURACIÓN", x: 385, derecha: true },
+      { titulo: "CAUSA", x: 66, max: 172 },
+      { titulo: "TIPO", x: 336, derecha: true },
+      { titulo: "DURACIÓN", x: 390, derecha: true },
       { titulo: "ARRANQUES", x: 450, derecha: true },
       { titulo: "AFECTADO", x: UTIL - 6, derecha: true },
     ],
-    []
+    cortes.lista.map((r) => [
+      fecha(r.fecha),
+      String(r.datos.causa),
+      etiqueta(String(r.datos.tipo), r.datos.tipo === "Programada y avisada"),
+      horas(Number(r.datos.horas)),
+      String(r.datos.arranques),
+      cuentas > 0 ? `${Math.min(100, Math.round((Number(r.datos.arranques) / cuentas) * 100))} %` : "—",
+    ]),
+    cortes.lista.length
+      ? { total: ["Total", `${cortes.lista.length} ${cortes.lista.length === 1 ? "interrupción" : "interrupciones"}`, "", horas(cortes.horas), "", ""] }
+      : {}
   );
   y -= 17;
+
+  // ---- 10. Presiones.
   seccion(10, "PRESIONES DE SERVICIO", 36);
+  const mca = (n: string | number) => Number(n).toLocaleString("es-CL");
   tabla(
     [
       { titulo: "FECHA", x: 6 },
-      { titulo: "PUNTO DE CONTROL", x: 76 },
+      { titulo: "PUNTO DE CONTROL", x: 66, max: 190 },
       { titulo: "TIPO", x: 300, derecha: true },
-      { titulo: "LECTURA", x: 360, derecha: true },
+      { titulo: "LECTURA", x: 362, derecha: true },
       { titulo: "RANGO ADMISIBLE", x: 445, derecha: true },
       { titulo: "ESTADO", x: UTIL - 6, derecha: true },
     ],
-    []
+    presiones.map((r) => [
+      fecha(r.fecha),
+      String(r.datos.punto),
+      String(r.datos.tipo),
+      `${mca(r.datos.lectura)} mca`,
+      `${mca(r.datos.minimo)} – ${mca(r.datos.maximo)} mca`,
+      presionCumple(r.datos) ? etiqueta("Cumple", true) : etiqueta("No cumple", false),
+    ])
   );
   y -= 17;
 
   // ---- 11. Atención de usuarios.
-  seccion(11, "ATENCIÓN DE USUARIOS", 80);
+  seccion(11, "ATENCIÓN DE USUARIOS", 100);
   const arriba11 = y;
+  const hay = reclamos.total > 0;
   const finAtencion = pares(
     [
-      ["Reclamos respondidos", SIN],
-      ["Tiempo medio de respuesta", SIN],
-      ["Reclamos derivados a la SISS", SIN],
-      ["Canal más usado", SIN],
+      ["Reclamos respondidos", hay ? `${reclamos.respondidos} de ${reclamos.total}` : SIN],
+      ["Tiempo medio de respuesta", reclamos.diasPromedio === null ? SIN : `${promedio(reclamos.diasPromedio)} días`],
+      ["Reclamos derivados a la SISS", hay ? String(reclamos.derivados) : SIN],
+      ["Canal más usado", reclamos.canal ?? SIN],
     ],
     MARGEN + mitad + 20,
     mitad,
@@ -502,8 +558,8 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
       { titulo: "TIPO DE RECLAMO", x: 6 },
       { titulo: "N°", x: mitad - 6, derecha: true },
     ],
-    [],
-    { ancho: mitad }
+    reclamos.porMotivo.map(([motivo, n]) => [motivo, String(n)]),
+    { ancho: mitad, ...(hay ? { total: ["Total", String(reclamos.total)] } : {}) }
   );
   y = Math.min(y, finAtencion) - 17;
 
@@ -512,16 +568,21 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
   tabla(
     [
       { titulo: "FECHA", x: 6 },
-      { titulo: "HECHO O CONTROL", x: 76 },
-      { titulo: "INFORMADO A", x: 420, derecha: true },
+      { titulo: "HECHO O CONTROL", x: 66, max: 258 },
+      { titulo: "INFORMADO A", x: 420, derecha: true, max: 90 },
       { titulo: "ESTADO", x: UTIL - 6, derecha: true },
     ],
-    []
+    hechos.map((r) => [
+      fecha(r.fecha),
+      String(r.datos.descripcion),
+      String(r.datos.informadoA),
+      etiqueta(String(r.datos.estado), r.datos.estado === "Dentro de plazo" || r.datos.estado === "Al día"),
+    ])
   );
   y -= 16;
 
   // ---- Declaración, firmas y nota: juntas.
-  asegurar(100);
+  asegurar(112);
   caja(MARGEN, y - 27, UTIL, 31, FONDO, REGLA);
   const declaracion = "Declaración.";
   const corte = texto(declaracion, MARGEN + 10, y - 10, 8, { fuente: negrita });
@@ -529,12 +590,15 @@ export async function generarRendicionPdf(comite: ComiteFicha & { region: string
   texto("disponible para su verificación por la Subdirección de Servicios Sanitarios Rurales y la Superintendencia de Servicios Sanitarios.", MARGEN + 10, y - 21, 8);
   y -= 62;
   const tercio = (UTIL - 32) / 3;
+  const nombrados = ["presidente", "tesorero", "secretario"].some((id) => ficha[id]);
   ["Presidente(a)", "Tesorero(a)", "Secretario(a)"].forEach((cargo, i) => {
     const x = MARGEN + i * (tercio + 16);
+    const nombre = ficha[["presidente", "tesorero", "secretario"][i]];
     raya(y, { desde: x, hasta: x + tercio, grosor: 1.2, color: TINTA });
-    texto(cargo, x + tercio / 2, y - 11, 8, { color: GRIS, centro: true });
+    if (nombre) texto(nombre, x + tercio / 2, y - 11, 8, { fuente: negrita, centro: true, max: tercio });
+    texto(cargo, x + tercio / 2, y - (nombrados ? 21 : 11), 8, { color: GRIS, centro: true });
   });
-  y -= 25;
+  y -= nombrados ? 35 : 25;
   texto("Generado por Facilapr con los registros del comité. Los códigos de cuenta son referenciales y deben ajustarse al plan de", MARGEN, y, 7, { color: GRIS });
   texto("cuentas regulatorio que instruya la Subdirección SSR.", MARGEN, y - 9, 7, { color: GRIS });
 

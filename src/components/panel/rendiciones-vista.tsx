@@ -24,6 +24,7 @@ import { nombreMes } from "@/lib/finanzas-comun";
 import { formatearRut } from "@/lib/formato";
 import { formatoCantidad, unidadCorta } from "@/lib/inventario-comun";
 import { Button } from "@/components/ui/button";
+import { RendicionesDatos } from "@/components/panel/rendiciones-datos";
 import { Card } from "@/components/ui/card";
 
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
@@ -369,6 +370,7 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
                 Secciones · {marcadas.length} de {disponibles.length}
               </span>
             </Button>
+            <RendicionesDatos hoy={hoy} />
             <Button type="button" variant="outline" aria-label="Descargar Excel" disabled={marcadas.length === 0} onClick={() => descargarExcel(d, contenido)} className="h-10 shrink-0 rounded-lg border-[#E4E1F0] bg-white px-3 font-semibold">
               <Download className="size-4" />
               <span className="hidden xl:inline">Excel</span>
