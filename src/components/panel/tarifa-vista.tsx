@@ -12,6 +12,7 @@ import { TarifaResumen, type TarifaVigente } from "@/components/panel/tarifa-res
 import type { DatosTarifa } from "@/lib/tarifa";
 import { formatearPeriodo } from "@/lib/boletas";
 import { metros, noFacturada, porcentaje, totalesDeAgua } from "@/lib/tarifa-comun";
+import { rangoDe, TIPOS_PERIODO, type TipoPeriodo } from "@/lib/rendicion-periodo";
 import { cn } from "@/lib/utils";
 
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
@@ -43,6 +44,10 @@ export function TarifaVista({
   const [pestana, setPestana] = useState<"resumen" | "produccion">("resumen");
   const [cambios, setCambios] = useState<Record<string, string>>({});
   const [pendiente, iniciar] = useTransition();
+  // El período del PDF: parte en el año; al elegir otro tipo, en el último que ya empezó.
+  const [tipo, setTipo] = useState<TipoPeriodo>("anio");
+  const [numero, setNumero] = useState(1);
+  const cuantos = (t: TipoPeriodo) => (t === "anio" ? 1 : Math.ceil(datos.meses.length / (t === "mes" ? 1 : t === "trimestre" ? 3 : 6)));
 
   const filas = meses.map((m) => {
     const texto = cambios[m.mes] ?? (m.producido === null ? "" : String(m.producido));
@@ -90,7 +95,42 @@ export function TarifaVista({
             <Download className="size-4" aria-hidden />
             Consumos
           </Button>
-          <Button variant="outline" className="h-10 rounded-xl" nativeButton={false} render={<a href={`/panel/tarifa/pdf?anio=${anio}`} target="_blank" rel="noopener" />}>
+          <select
+            aria-label="Período del PDF"
+            value={tipo}
+            onChange={(e) => {
+              const t = e.target.value as TipoPeriodo;
+              setTipo(t);
+              setNumero(cuantos(t));
+            }}
+            className="h-10 rounded-xl border border-[#E4E1F0] bg-white px-2 text-sm"
+          >
+            {TIPOS_PERIODO.map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.texto}
+              </option>
+            ))}
+          </select>
+          {tipo !== "anio" && (
+            <select
+              aria-label="Cuál"
+              value={numero}
+              onChange={(e) => setNumero(Number(e.target.value))}
+              className="h-10 rounded-xl border border-[#E4E1F0] bg-white px-2 text-sm"
+            >
+              {Array.from({ length: cuantos(tipo) }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  {rangoDe({ tipo, anio, numero: i + 1 }).etiqueta}
+                </option>
+              ))}
+            </select>
+          )}
+          <Button
+            variant="outline"
+            className="h-10 rounded-xl"
+            nativeButton={false}
+            render={<a href={`/panel/tarifa/pdf?tipo=${tipo}&anio=${anio}&numero=${numero}`} target="_blank" rel="noopener" />}
+          >
             <FileText className="size-4" aria-hidden />
             PDF
           </Button>

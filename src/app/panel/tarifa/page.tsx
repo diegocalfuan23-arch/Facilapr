@@ -18,7 +18,7 @@ export default async function TarifaPage({ searchParams }: { searchParams: Promi
 
   const hoy = hoyEnChile();
   const anio = anioPedido((await searchParams).anio, hoy);
-  const datos = await datosTarifa(apr.id, anio, hoy, { activos: false });
+  const datos = await datosTarifa(apr.id, { tipo: "anio", anio, numero: 1 }, hoy, { activos: false });
 
   return (
     <TarifaVista
