@@ -22,6 +22,8 @@ export function leerSet(texto: string) {
 
   for (const cruda of texto.split(/\r?\n/)) {
     const linea = cruda.trim();
+    // Desde aquí el archivo trae instrucciones y ejemplos («<RazonRef> CASO-1»), no casos.
+    if (/^observaciones\s+generales/i.test(linea)) break;
     const nuevo = linea.match(CASO);
     if (nuevo) {
       caso = { numero: nuevo[1], items: [] };
