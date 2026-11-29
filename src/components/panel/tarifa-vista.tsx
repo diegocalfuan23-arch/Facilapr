@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { TarifaResumen, type TarifaVigente } from "@/components/panel/tarifa-resumen";
+import { TarifaInforme } from "@/components/panel/tarifa-informe";
+import type { Informe } from "@/lib/informe-comun";
 import type { DatosTarifa } from "@/lib/tarifa";
 import { formatearPeriodo } from "@/lib/boletas";
 import { metros, noFacturada, porcentaje, totalesDeAgua } from "@/lib/tarifa-comun";
@@ -29,19 +31,23 @@ export function TarifaVista({
   anio,
   limites,
   datos,
+  informe,
+  hoy,
   tarifa,
   puedeCambiarTarifa,
 }: {
   anio: number;
   limites: { desde: number; hasta: number };
   datos: Pick<DatosTarifa, "meses" | "consumo" | "ingresos" | "egresos" | "totalIngresos" | "totalEgresos">;
+  informe: Pick<Informe, "ficha" | "registros">;
+  hoy: string;
   tarifa: TarifaVigente;
   puedeCambiarTarifa: boolean;
 }) {
   const router = useRouter();
   const { meses } = datos;
   const resultado = datos.totalIngresos - datos.totalEgresos;
-  const [pestana, setPestana] = useState<"resumen" | "produccion">("resumen");
+  const [pestana, setPestana] = useState<"resumen" | "produccion" | "informe">("resumen");
   const [cambios, setCambios] = useState<Record<string, string>>({});
   const [pendiente, iniciar] = useTransition();
   // El período del PDF: parte en el año; al elegir otro tipo, en el último que ya empezó.
@@ -151,6 +157,7 @@ export function TarifaVista({
           [
             ["resumen", "Resumen"],
             ["produccion", "Agua producida"],
+            ["informe", "Informe"],
           ] as const
         ).map(([id, texto]) => (
           <button
@@ -168,6 +175,11 @@ export function TarifaVista({
 
       {/* El gráfico usa lo que se está escribiendo, aunque aún no se guarde. */}
       {pestana === "resumen" && <TarifaResumen datos={{ ...datos, meses: filas }} tarifa={tarifa} puedeCambiar={puedeCambiarTarifa} />}
+
+      {/* Se oculta sin desmontarse: cambiar de pestaña no borra lo escrito. */}
+      <div className={cn(pestana !== "informe" && "hidden")}>
+        <TarifaInforme ficha={informe.ficha} registros={informe.registros} hoy={hoy} />
+      </div>
 
       <Card className={cn("gap-0 overflow-hidden rounded-2xl border-0 p-0", SOMBRA, pestana !== "produccion" && "hidden")}>
         <form onSubmit={guardar}>

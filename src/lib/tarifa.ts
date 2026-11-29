@@ -7,6 +7,8 @@ import { diaVecino, textoCategoria } from "@/lib/finanzas-comun";
 import { rangoDe, type PeriodoRendicion } from "@/lib/rendicion-periodo";
 import { listarActivos } from "@/lib/activos";
 import { MESES_CORTOS, type MesTarifa } from "@/lib/tarifa-comun";
+import { datosInforme } from "@/lib/informe";
+import type { Informe } from "@/lib/informe-comun";
 
 /**
  * Lo que el comité ya tiene registrado de un período y que sirve para fijar la tarifa (Reglamento de la Ley 20.998,
@@ -27,6 +29,10 @@ export type DatosTarifa = {
   saldoCierre: number | null;
   /** Cambios de medidor aprobados en el año. */
   medidoresCambiados: number;
+  /** Lo que el comité anota para el informe. */
+  informe: Informe;
+  /** Horas del período que ya pasaron, contando hoy. */
+  horasDelPeriodo: number;
   cuentasIngresos: Cuenta[];
   cuentasEgresos: Cuenta[];
   meses: MesTarifa[];
@@ -115,7 +121,9 @@ export async function datosTarifa(aprId: string, periodo: PeriodoRendicion, hoy:
   const conDesglose = sql`${boletas.consumoM3} is not null and ${boletas.cargoFijo} is not null and ${boletas.valorM3} is not null`;
   const diaChile = sql<string>`to_char((${pagos.fecha} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Santiago', 'YYYY-MM-DD')`;
 
-  const [producidos, facturados, [facturado], cuentas, cobros, resumen, propias, activos, cierre, [cambiados]] = await Promise.all([
+  const horasDelPeriodo = Math.max(0, (Date.parse(`${finDelSaldo}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 3_600_000);
+
+  const [producidos, facturados, [facturado], cuentas, cobros, resumen, propias, activos, cierre, [cambiados], informe] = await Promise.all([
     db
       .select({ mes: produccionAgua.periodo, m3: produccionAgua.m3 })
       .from(produccionAgua)
@@ -177,6 +185,7 @@ export async function datosTarifa(aprId: string, periodo: PeriodoRendicion, hoy:
           sql`${lecturas.periodo} <= ${`${anio}-12`}`
         )
       ),
+    datosInforme(aprId, desde, hasta),
   ]);
 
   const meses: MesTarifa[] = mesesDelPeriodo.map((mes) => {
@@ -227,6 +236,8 @@ export async function datosTarifa(aprId: string, periodo: PeriodoRendicion, hoy:
     etiqueta: rango.etiqueta,
     saldoCierre: cierre ? cierre.efectivo + cierre.banco : null,
     medidoresCambiados: cambiados?.n ?? 0,
+    informe,
+    horasDelPeriodo,
     cuentasIngresos: conCodigos(paraInforme, CODIGOS_INGRESO, "4.9"),
     cuentasEgresos: conCodigos(egresos, CODIGOS_EGRESO, "5.9"),
     meses,

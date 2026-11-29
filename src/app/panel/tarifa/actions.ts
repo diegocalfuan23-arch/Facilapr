@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { produccionAgua } from "@/lib/db/schema";
+import { informeFichas, informeRegistros, produccionAgua } from "@/lib/db/schema";
+import { esFecha, esSeccion, FICHA, revisar, SECCIONES } from "@/lib/informe-comun";
 import { requireFinanzas } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
@@ -40,6 +41,51 @@ export async function guardarProduccion(valores: Record<string, string>): Promis
   }
   if (borrar.length > 0) await db.delete(produccionAgua).where(and(eq(produccionAgua.aprId, apr.id), inArray(produccionAgua.periodo, borrar)));
 
+  revalidatePath("/panel/tarifa");
+  return { ok: true };
+}
+
+/** El comité de quien tiene la sesión, si su plan incluye esto. */
+async function conPlan() {
+  const { apr } = await requireFinanzas();
+  return puede(apr.plan as Plan, "finanzas") ? { ok: true as const, apr } : { ok: false as const, error: "No disponible en tu plan." };
+}
+
+/** Los datos del operador y la directiva. Lo que quede en blanco sale «Sin registro». */
+export async function guardarFicha(valores: Record<string, unknown>): Promise<ResultadoProduccion> {
+  const c = await conPlan();
+  if (!c.ok) return c;
+  const r = revisar(FICHA, valores, { todoOpcional: true });
+  if (!r.ok) return r;
+  const datos = Object.fromEntries(Object.entries(r.datos).map(([k, v]) => [k, String(v)]));
+  await db
+    .insert(informeFichas)
+    .values({ aprId: c.apr.id, datos })
+    .onConflictDoUpdate({ target: informeFichas.aprId, set: { datos, updatedAt: new Date() } });
+  revalidatePath("/panel/tarifa");
+  return { ok: true };
+}
+
+export async function agregarRegistro(seccion: string, fecha: string, valores: Record<string, unknown>): Promise<ResultadoProduccion> {
+  const c = await conPlan();
+  if (!c.ok) return c;
+  if (!esSeccion(seccion)) return { ok: false, error: "Elige qué registrar." };
+  const hoy = hoyEnChile();
+  if (!esFecha(String(fecha)) || fecha > hoy || fecha < `${aniosDisponibles(hoy).desde}-01-01`) return { ok: false, error: "Revisa la fecha." };
+  const r = revisar(SECCIONES[seccion].campos, valores);
+  if (!r.ok) return r;
+  if (seccion === "RECLAMO" && r.datos.respuesta && (String(r.datos.respuesta) < fecha || String(r.datos.respuesta) > hoy))
+    return { ok: false, error: "La respuesta va entre la fecha del reclamo y hoy." };
+  if (seccion === "PRESION" && Number(r.datos.minimo) > Number(r.datos.maximo)) return { ok: false, error: "El mínimo admisible supera al máximo." };
+  await db.insert(informeRegistros).values({ aprId: c.apr.id, seccion, fecha, datos: r.datos });
+  revalidatePath("/panel/tarifa");
+  return { ok: true };
+}
+
+export async function quitarRegistro(id: string): Promise<ResultadoProduccion> {
+  const c = await conPlan();
+  if (!c.ok) return c;
+  await db.delete(informeRegistros).where(and(eq(informeRegistros.id, String(id)), eq(informeRegistros.aprId, c.apr.id)));
   revalidatePath("/panel/tarifa");
   return { ok: true };
 }
