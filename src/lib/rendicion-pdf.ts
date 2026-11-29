@@ -1,321 +1,549 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
 import { formatearRut } from "@/lib/formato";
 import { dibujarLogo, seguro } from "@/lib/recibo-pdf";
 import type { ComiteFicha } from "@/lib/activo-pdf";
-import type { DatosRendicion } from "@/lib/rendicion";
-import { descripcionContenido, type ContenidoRendicion } from "@/lib/rendicion-periodo";
-import { formatoCantidad, unidadCorta } from "@/lib/inventario-comun";
 import { formatearPeriodo } from "@/lib/boletas";
+import { textoSecciones, type DatosInforme } from "@/lib/rendicion-informe";
+import { mesCortoDe, metros, noFacturada, porcentaje, promedio, totalesDeAgua } from "@/lib/tarifa-comun";
 
 /**
- * La rendición de cuentas de un período (mes, trimestre, semestre o año) en PDF (A4), para presentarla a la asamblea:
- * cómo se movió la plata, en qué se gastó y a quién se le compró, cuánto se cobró, qué bienes tiene el comité y qué
- * trabajos se hicieron, con espacio para las firmas de la directiva. Solo lleva las partes que se eligieron.
- * Se arma con lo que ya está registrado en la app y se dibuja a mano con pdf-lib.
+ * La rendición del período en PDF (A4), según el documento «Informe Regulatorio»: doce secciones numeradas. Cada una lleva
+ * solo lo que el comité tiene registrado; lo que no, dice «Sin registro». Se dibuja a mano con pdf-lib.
  */
 
-const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
-const dinero = (n: number) => clp.format(n).replace(/ /g, " ");
+type Tarifa = { cargoFijo: number | null; valorM3: number | null; cargoFijoComercial: number | null; valorM3Comercial: number | null };
+
+const color = (r: number, g: number, b: number) => rgb(r / 255, g / 255, b / 255);
+const TINTA = color(22, 33, 62);
+const MARINO = color(33, 56, 102);
+const CLARO = color(185, 196, 218);
+const GRIS = color(96, 106, 124);
+const LINEA = color(224, 229, 237);
+const REGLA = color(205, 212, 224);
+const FONDO = color(245, 247, 250);
+const VERDE = color(21, 114, 74);
+const VERDE_FONDO = color(230, 244, 236);
+const AMBAR = color(150, 90, 10);
+const AMBAR_FONDO = color(254, 242, 222);
+const BLANCO = color(255, 255, 255);
+
+const SIN = "Sin registro";
+const dinero = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("es-CL")}`;
 const fecha = (iso: string) => iso.split("-").reverse().join("-");
 
-const NEGRO = rgb(0.09, 0.09, 0.09);
-const GRIS = rgb(0.4, 0.4, 0.4);
-const LINEA = rgb(0.78, 0.78, 0.78);
-const FONDO = rgb(0.96, 0.96, 0.97);
+const ANCHO = 595.28;
+const ALTO = 841.89;
+const MARGEN = 42;
+const DERECHA = ANCHO - MARGEN;
+const UTIL = DERECHA - MARGEN;
+/** Debajo de esto va el pie. */
+const SUELO = 44;
 
-export async function generarRendicionPdf(comite: ComiteFicha, d: DatosRendicion, hoy: string, contenido: ContenidoRendicion): Promise<Uint8Array> {
+type Columna = { titulo: string; /** Dónde empieza o, si va a la derecha, dónde termina, desde el borde izquierdo. */ x: number; derecha?: boolean };
+type Celda = string | { texto: string; color?: RGB; fondo?: RGB };
+
+export async function generarRendicionPdf(comite: ComiteFicha & { region: string | null }, d: DatosInforme, tarifa: Tarifa, hoy: string): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Rendición de cuentas ${d.etiqueta} - ${comite.nombre}`);
+  const { adjetivo, periodo } = textoSecciones(d);
+  const titulo = `Informe Regulatorio ${adjetivo}`;
+  pdf.setTitle(`${titulo} ${d.etiqueta} - ${comite.nombre}`);
   pdf.setProducer("Facilapr");
 
-  const ancho = 595.28;
-  const alto = 841.89;
-  const margen = 48;
-  const derechaX = ancho - margen;
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const serif = await pdf.embedFont(StandardFonts.TimesRomanBold);
 
-  let page: PDFPage = pdf.addPage([ancho, alto]);
-  let y = alto - margen;
+  let page: PDFPage = pdf.addPage([ANCHO, ALTO]);
+  let y = ALTO - 40;
 
-  function texto(t: string, x: number, tam: number, o: { fuente?: PDFFont; color?: ReturnType<typeof rgb>; derecha?: boolean } = {}) {
-    const fuente = o.fuente ?? normal;
-    const limpio = seguro(fuente, t);
-    const w = fuente.widthOfTextAtSize(limpio, tam);
-    page.drawText(limpio, { x: o.derecha ? x - w : x, y, size: tam, font: fuente, color: o.color ?? NEGRO });
-  }
-  /** Recorta un texto largo para que no pise la columna de la derecha. */
-  function ajustar(t: string, tam: number, max: number, fuente: PDFFont = normal) {
+  type Estilo = { fuente?: PDFFont; color?: RGB; derecha?: boolean; centro?: boolean; max?: number; en?: PDFPage };
+  function ajustar(t: string, tam: number, max: number, fuente: PDFFont) {
     let s = seguro(fuente, t);
     if (fuente.widthOfTextAtSize(s, tam) <= max) return s;
-    while (s.length > 1 && fuente.widthOfTextAtSize(`${s}…`, tam) > max) s = s.slice(0, -1);
+    while (s.length > 1 && fuente.widthOfTextAtSize(`${s}...`, tam) > max) s = s.slice(0, -1);
     return `${s.trimEnd()}...`;
   }
-  function linea(grosor = 0.6) {
-    page.drawLine({ start: { x: margen, y }, end: { x: derechaX, y }, thickness: grosor, color: LINEA });
+  function texto(t: string, x: number, yy: number, tam: number, o: Estilo = {}) {
+    const fuente = o.fuente ?? normal;
+    const s = o.max ? ajustar(t, tam, o.max, fuente) : seguro(fuente, t);
+    const w = fuente.widthOfTextAtSize(s, tam);
+    (o.en ?? page).drawText(s, { x: o.derecha ? x - w : o.centro ? x - w / 2 : x, y: yy, size: tam, font: fuente, color: o.color ?? TINTA });
+    return w;
   }
-  /** Si lo que viene no cabe en lo que queda de la hoja, sigue en una nueva. */
-  function espacio(necesario: number) {
-    if (y - necesario >= margen + 36) return;
-    page = pdf.addPage([ancho, alto]);
-    y = alto - margen;
+  function raya(yy: number, o: { desde?: number; hasta?: number; grosor?: number; color?: RGB; trazos?: boolean } = {}) {
+    page.drawLine({
+      start: { x: o.desde ?? MARGEN, y: yy },
+      end: { x: o.hasta ?? DERECHA, y: yy },
+      thickness: o.grosor ?? 0.6,
+      color: o.color ?? LINEA,
+      ...(o.trazos ? { dashArray: [2, 2] } : {}),
+    });
   }
-  function seccion(titulo: string) {
-    espacio(70);
-    page.drawRectangle({ x: margen, y: y - 5, width: derechaX - margen, height: 19, color: FONDO });
-    texto(titulo, margen + 8, 9, { fuente: negrita, color: GRIS });
-    y -= 26;
-  }
-  function fila(etiqueta: string, valor: string, o: { negrita?: boolean; color?: ReturnType<typeof rgb> } = {}) {
-    espacio(20);
-    const fuente = o.negrita ? negrita : normal;
-    texto(ajustar(etiqueta, 10.5, derechaX - margen - 130, fuente), margen, 10.5, { fuente });
-    texto(valor, derechaX, 10.5, { fuente, derecha: true, color: o.color });
-    y -= 17;
-  }
-  /** Una fila con una tercera columna (el porcentaje), para las categorías. */
-  function filaCategoria(nombre: string, monto: number, total: number) {
-    espacio(20);
-    texto(ajustar(nombre, 10.5, derechaX - margen - 150), margen, 10.5);
-    texto(total > 0 ? `${Math.round((monto / total) * 100)}%` : "", derechaX - 100, 9.5, { color: GRIS, derecha: true });
-    texto(dinero(monto), derechaX, 10.5, { derecha: true });
-    y -= 17;
-  }
-  function vacio(t: string) {
-    espacio(20);
-    texto(t, margen, 9.5, { color: GRIS });
-    y -= 17;
-  }
+  const caja = (x: number, yy: number, w: number, h: number, fondo: RGB, borde?: RGB) =>
+    page.drawRectangle({ x, y: yy, width: w, height: h, color: fondo, ...(borde ? { borderColor: borde, borderWidth: 0.6 } : {}) });
 
-  // ---- Encabezado.
-  const izq = margen + (await dibujarLogo(pdf, page, comite.logo, margen, y + 11, 46));
-  texto(comite.nombre, izq, 16, { fuente: negrita });
-  texto("RENDICIÓN DE CUENTAS", derechaX, 12, { fuente: negrita, derecha: true });
-  y -= 15;
-  const sub = [
-    comite.razonSocial,
-    [comite.rut ? `RUT ${formatearRut(comite.rut)}` : null, comite.telefono].filter(Boolean).join("  ·  "),
-    [comite.direccion, comite.comuna].filter(Boolean).join(", "),
-  ].filter((s): s is string => Boolean(s));
-  const der = [d.enCurso ? `${d.etiqueta}, hasta el ${fecha(d.hasta)}` : d.etiqueta, descripcionContenido(contenido), `Emitida el ${fecha(hoy)}`].filter(Boolean);
-  for (let i = 0; i < Math.max(sub.length, der.length); i++) {
-    if (sub[i]) texto(sub[i], izq, 9.5, { color: GRIS });
-    if (der[i]) texto(der[i], derechaX, 9.5, { color: GRIS, derecha: true });
-    y -= 13;
-  }
-  if (izq > margen) y = Math.min(y, alto - margen - 36 - 4);
-  y -= 8;
-  linea(1);
-  y -= 28;
-
-  // ---- Caja.
-  const ing = d.resumen.totalIngresos;
-  const egr = d.resumen.totalEgresos;
-  const resultado = ing - egr;
-  if (contenido.ingresos || contenido.egresos || contenido.saldos) {
-    seccion("MOVIMIENTO DE LA CAJA");
-    if (contenido.saldos && d.saldoInicio !== null) fila(`Saldo al ${fecha(d.desde)}`, dinero(d.saldoInicio));
-    if (contenido.ingresos || contenido.saldos) fila("Ingresos del período", dinero(ing));
-    if (contenido.egresos || contenido.saldos) fila("Egresos del período", dinero(egr));
-    if ((contenido.ingresos && contenido.egresos) || contenido.saldos) {
-      fila(resultado >= 0 ? "Resultado (entró más de lo que salió)" : "Resultado (salió más de lo que entró)", `${resultado < 0 ? "-" : ""}${dinero(Math.abs(resultado))}`, { negrita: true });
-    }
-    if (contenido.saldos) {
-      if (d.saldoCierre !== null) fila(`Saldo al ${fecha(d.hasta)}${d.enCurso ? "" : " (cierre)"}`, dinero(d.saldoCierre), { negrita: true });
-      else vacio("El comité no tiene registrado su saldo inicial en Caja, por eso no se muestran los saldos.");
-    }
-    y -= 14;
-  }
-
-  // ---- De dónde vino y a dónde fue.
-  if (contenido.ingresos) {
-    seccion("DE DÓNDE VINO LA PLATA (INGRESOS)");
-    if (d.ingresos.length === 0) vacio("Sin ingresos registrados en el período.");
-    for (const c of d.ingresos) filaCategoria(c.nombre, c.monto, ing);
-    y -= 14;
-  }
-
-  if (contenido.egresos) {
-    seccion("EN QUÉ SE GASTÓ (EGRESOS)");
-    if (d.egresos.length === 0) vacio("Sin egresos registrados en el período.");
-    for (const c of d.egresos) filaCategoria(c.nombre, c.monto, egr);
-    y -= 14;
-  }
-
-  if (contenido.egresos && d.gastosGrandes.length > 0) {
-    seccion("LOS MAYORES GASTOS");
-    for (const g of d.gastosGrandes) {
-      espacio(30);
-      texto(fecha(g.fecha), margen, 9.5, { color: GRIS });
-      texto(ajustar(g.concepto, 10.5, derechaX - margen - 190), margen + 62, 10.5);
-      texto(dinero(g.monto), derechaX, 10.5, { derecha: true });
-      y -= 13;
-      const detalle = [g.categoria, g.contraparte].filter(Boolean).join("  ·  ");
-      if (detalle) texto(ajustar(detalle, 8.5, derechaX - margen - 190), margen + 62, 8.5, { color: GRIS });
-      y -= 13;
-    }
+  /** Hoja nueva, con su encabezado corto. */
+  function hoja() {
+    page = pdf.addPage([ANCHO, ALTO]);
+    y = ALTO - 40;
+    texto(`INFORME REGULATORIO ${adjetivo.toUpperCase()} ${d.anio}`, MARGEN, y, 7, { color: GRIS });
+    texto(comite.nombre.toUpperCase(), DERECHA, y, 7, { color: GRIS, derecha: true, max: UTIL / 2 });
     y -= 10;
+    raya(y, { color: REGLA, grosor: 1 });
+    y -= 20;
+  }
+  const cabe = (alto: number) => y - alto >= SUELO;
+  function asegurar(alto: number) {
+    if (cabe(alto)) return false;
+    hoja();
+    return true;
   }
 
-  // ---- Compras: a quién y qué se compró.
-  if (contenido.compras && d.compras.detalle.length > 0) {
-    const k = d.compras;
-    seccion("COMPRAS A PROVEEDORES");
+  /** El título numerado; `junto` es lo que no conviene separar de él. */
+  function seccion(numero: number, nombre: string, junto: number, nota?: string) {
+    asegurar(junto + 30);
+    caja(MARGEN, y - 3, 11, 12, MARINO);
+    texto(String(numero), MARGEN + 5.5, y, 7, { fuente: negrita, color: BLANCO, centro: true });
+    texto(nombre, MARGEN + 17, y, 8.5, { fuente: negrita });
+    if (nota) texto(nota, DERECHA, y, 7, { color: GRIS, derecha: true });
+    y -= 9;
+    raya(y, { color: REGLA, grosor: 1 });
+    y -= 6;
+  }
+
+  /** Una tabla con su cabecera gris, que se repite si cambia de hoja. */
+  function tabla(columnas: Columna[], filas: Celda[][], o: { total?: Celda[]; x?: number; ancho?: number; alto?: number; vacia?: string } = {}) {
+    const x0 = o.x ?? MARGEN;
+    const ancho = o.ancho ?? UTIL;
+    const alto = o.alto ?? 15;
+    const celdas = (fila: Celda[], yy: number, fuente: PDFFont) =>
+      fila.forEach((celda, i) => {
+        const c = columnas[i];
+        const dato = typeof celda === "string" ? { texto: celda } : celda;
+        const siguiente = columnas[i + 1];
+        const max = c.derecha ? undefined : (siguiente ? siguiente.x - (siguiente.derecha ? 60 : 0) : ancho) - c.x - 4;
+        if (dato.fondo && dato.texto) {
+          const w = fuente.widthOfTextAtSize(seguro(fuente, dato.texto), 7);
+          caja(x0 + c.x - (c.derecha ? w : 0) - 4, yy - 3, w + 8, 11, dato.fondo);
+        }
+        texto(dato.texto, x0 + c.x, yy, dato.fondo ? 7 : 8, { fuente, color: dato.color, derecha: c.derecha, max });
+      });
+    const cabeza = () => {
+      caja(x0, y - 14, ancho, 15, FONDO);
+      columnas.forEach((c) => texto(c.titulo, x0 + c.x, y - 9, 6.5, { fuente: negrita, color: GRIS, derecha: c.derecha }));
+      y -= 14;
+      raya(y, { desde: x0, hasta: x0 + ancho, color: REGLA });
+    };
+    asegurar(15 + alto);
+    cabeza();
+    if (filas.length === 0) {
+      texto(o.vacia ?? "Sin registro en el período.", x0 + 6, y - 11, 8, { color: GRIS });
+      y -= alto;
+      raya(y, { desde: x0, hasta: x0 + ancho });
+    }
+    for (const fila of filas) {
+      if (asegurar(alto)) cabeza();
+      celdas(fila, y - 10.5, normal);
+      y -= alto;
+      raya(y, { desde: x0, hasta: x0 + ancho });
+    }
+    if (o.total) {
+      asegurar(alto);
+      caja(x0, y - alto + 0.5, ancho, alto - 1, FONDO);
+      celdas(o.total, y - 10.5, negrita);
+      y -= alto;
+    }
+  }
+
+  /** Filas «etiqueta … valor» separadas por una línea, en el tramo horizontal que se indique. */
+  function pares(filas: [string, string][], x: number, ancho: number, arriba: number, o: { alto?: number; trazos?: boolean; negrita?: number } = {}) {
+    const alto = o.alto ?? 18;
+    filas.forEach(([etiqueta, valor], i) => {
+      const yy = arriba - alto * i - alto / 2 - 3;
+      const sin = valor === SIN;
+      const fuente = o.negrita === i ? negrita : normal;
+      texto(etiqueta, x + (o.trazos ? 0 : 6), yy, 8, { color: o.trazos ? GRIS : TINTA, fuente, max: ancho * 0.62 });
+      texto(valor, x + ancho - (o.trazos ? 0 : 6), yy, 8, { fuente: sin ? normal : o.trazos ? negrita : fuente, color: sin ? GRIS : TINTA, derecha: true, max: ancho * 0.55 });
+      raya(arriba - alto * (i + 1), { desde: x, hasta: x + ancho, trazos: o.trazos });
+    });
+    return arriba - alto * filas.length;
+  }
+
+  // ---- Encabezado de la primera hoja.
+  texto("LEY N° 20.998 · DECRETO MOP N° 50/2020, ART. 65", MARGEN, y, 7, { color: GRIS });
+  texto("DOCUMENTO PARA SUBDIRECCIÓN SSR Y SISS", DERECHA, y, 7, { color: GRIS, derecha: true });
+  y -= 8;
+  raya(y, { color: REGLA, grosor: 1 });
+  y -= 10;
+  const arriba = y;
+  const corrido = await dibujarLogo(pdf, page, comite.logo, MARGEN, arriba, 36);
+  const izq = MARGEN + corrido;
+  const anchoTitulo = serif.widthOfTextAtSize(titulo, 13);
+  const anchoNombre = DERECHA - anchoTitulo - 12 - izq;
+  let tamNombre = 11;
+  while (tamNombre > 8 && negrita.widthOfTextAtSize(seguro(negrita, comite.nombre), tamNombre) > anchoNombre) tamNombre -= 0.5;
+  texto(comite.nombre, izq, arriba - 15, tamNombre, { fuente: negrita, max: anchoNombre });
+  const datosComite = [comite.rut ? `RUT ${formatearRut(comite.rut)}` : null, [comite.direccion, comite.comuna].filter(Boolean).join(", "), comite.region]
+    .filter(Boolean)
+    .join(" · ");
+  texto(datosComite, izq, arriba - 28, 7.5, { color: GRIS, max: anchoNombre });
+  texto(titulo, DERECHA, arriba - 12, 13, { fuente: serif, derecha: true });
+  texto(periodo, DERECHA, arriba - 25, 7.5, { color: GRIS, derecha: true });
+  const emitido = `Emitido el ${fecha(hoy)}`;
+  const anchoEmitido = normal.widthOfTextAtSize(emitido, 7);
+  caja(DERECHA - anchoEmitido - 12, arriba - 42, anchoEmitido + 12, 13, BLANCO, REGLA);
+  texto(emitido, DERECHA - 6, arriba - 38, 7, { color: GRIS, derecha: true });
+  y = arriba - 50;
+  raya(y, { color: TINTA, grosor: 1.5 });
+  y -= 22;
+
+  const agua = totalesDeAgua(d.meses);
+  const resultado = d.totalIngresos - d.totalEgresos;
+  const cuentas = d.cuentas.socios + d.cuentas.usuarios;
+  const mitad = (UTIL - 20) / 2;
+
+  // ---- 1. Identificación.
+  seccion(1, "IDENTIFICACIÓN DEL OPERADOR", 90);
+  const columnaIzq: [string, string][] = [
+    ["N° Registro de Operadores SSR", SIN],
+    ["Servicios prestados", "Agua potable"],
+    ["Arranques activos", String(cuentas)],
+    ["Población abastecida", SIN],
+    ["Derechos de aprovechamiento", SIN],
+  ];
+  const columnaDer: [string, string][] = [
+    ["Segmento", SIN],
+    ["Representante legal", SIN],
+    ["Socios / no socios", `${d.cuentas.socios} / ${d.cuentas.usuarios}`],
+    ["Fuente de captación", SIN],
+    ["Regulación · red", SIN],
+  ];
+  pares(columnaIzq, MARGEN, mitad, y + 3, { alto: 16, trazos: true });
+  y = pares(columnaDer, MARGEN + mitad + 20, mitad, y + 3, { alto: 16, trazos: true }) - 17;
+
+  // ---- 2. Resumen ejecutivo.
+  seccion(2, "RESUMEN EJECUTIVO", 90);
+  const bajo = agua.noFacturada !== null && agua.noFacturada < 20;
+  const margenCaja = d.totalIngresos > 0 ? (resultado / d.totalIngresos) * 100 : null;
+  const tarjetas: { nombre: string; valor: string; nota: string; fondo?: RGB; tinta?: RGB }[] = [
     {
-      fila(`${k.detalle.length} ${k.detalle.length === 1 ? "compra" : "compras"} en el período`, dinero(k.total), { negrita: true });
-      if (k.porPagar > 0) fila("De eso, aún por pagar", dinero(k.porPagar));
-      y -= 8;
-
-      espacio(40);
-      texto("A QUIÉN SE LE COMPRÓ", margen, 8.5, { fuente: negrita, color: GRIS });
-      y -= 15;
-      for (const p of k.porProveedor) {
-        espacio(30);
-        texto(ajustar(p.nombre, 10.5, derechaX - margen - 190), margen, 10.5);
-        texto(`${p.compras} ${p.compras === 1 ? "compra" : "compras"}`, derechaX - 100, 9.5, { color: GRIS, derecha: true });
-        texto(dinero(p.total), derechaX, 10.5, { derecha: true });
-        y -= 13;
-        if (p.rut) {
-          texto(`RUT ${formatearRut(p.rut)}`, margen, 8.5, { color: GRIS });
-          y -= 12;
-        }
-        y -= 4;
-      }
-      y -= 8;
-
-      espacio(40);
-      texto("QUÉ SE COMPRÓ", margen, 8.5, { fuente: negrita, color: GRIS });
-      y -= 15;
-      for (const compra of k.detalle) {
-        espacio(44);
-        texto(fecha(compra.fecha), margen, 9.5, { color: GRIS });
-        const titulo = [`C-${compra.numero}`, compra.proveedor, compra.documento].filter(Boolean).join("  ·  ");
-        texto(ajustar(titulo, 10.5, derechaX - margen - 170, negrita), margen + 62, 10.5, { fuente: negrita });
-        texto(dinero(compra.total), derechaX, 10.5, { derecha: true, fuente: negrita });
-        y -= 13;
-        for (const it of compra.items) {
-          espacio(20);
-          const cantidad = Number.isInteger(it.cantidad) ? String(it.cantidad) : String(it.cantidad).replace(".", ",");
-          texto(ajustar(`${cantidad} × ${it.descripcion}`, 9.5, derechaX - margen - 230), margen + 62, 9.5, { color: GRIS });
-          texto(dinero(Math.round(it.cantidad * it.costoUnitario)), derechaX - 70, 9.5, { color: GRIS, derecha: true });
-          y -= 12;
-        }
-        if (compra.estado !== "PAGADA") {
-          texto("Pendiente de pago", margen + 62, 8.5, { color: GRIS });
-          y -= 12;
-        }
-        y -= 6;
-      }
-      texto("Los valores de cada ítem no incluyen IVA; el total de la compra sí.", margen, 8, { color: GRIS });
-      y -= 12;
-    }
-    y -= 14;
-  }
-
-  // ---- Inventario: el material que entró y salió, y el que está por acabarse.
-  if (contenido.inventario && d.inventario && (d.inventario.materiales.length > 0 || d.inventario.stockBajo.length > 0)) {
-    const inv = d.inventario;
-    seccion("INVENTARIO DE MATERIALES");
-    if (inv.materiales.length === 0) vacio("Sin movimientos de materiales en el período.");
-    else {
-      espacio(30);
-      texto("MATERIAL", margen, 8.5, { fuente: negrita, color: GRIS });
-      texto("ENTRÓ", derechaX - 110, 8.5, { fuente: negrita, color: GRIS, derecha: true });
-      texto("SALIÓ", derechaX, 8.5, { fuente: negrita, color: GRIS, derecha: true });
-      y -= 15;
-      for (const m of inv.materiales) {
-        espacio(20);
-        texto(ajustar(m.nombre, 10.5, derechaX - margen - 250), margen, 10.5);
-        texto(m.entradas > 0 ? `${formatoCantidad(m.entradas)} ${unidadCorta(m.unidad)}` : "-", derechaX - 110, 10.5, { derecha: true });
-        texto(m.salidas > 0 ? `${formatoCantidad(m.salidas)} ${unidadCorta(m.unidad)}` : "-", derechaX, 10.5, { derecha: true });
-        y -= 17;
-      }
-    }
-    if (inv.stockBajo.length > 0) {
-      y -= 8;
-      espacio(40);
-      texto("CON POCO STOCK HOY", margen, 8.5, { fuente: negrita, color: GRIS });
-      y -= 15;
-      for (const m of inv.stockBajo) {
-        espacio(20);
-        texto(ajustar(m.nombre, 10.5, derechaX - margen - 250), margen, 10.5);
-        texto(`quedan ${formatoCantidad(m.stock)} ${unidadCorta(m.unidad)} (mínimo ${formatoCantidad(m.minimo)})`, derechaX, 10.5, { derecha: true });
-        y -= 17;
-      }
-    }
-    y -= 14;
-  }
-
-  // ---- Cobranza.
-  const c = d.cobranza;
-  if (contenido.cobranza) {
-    seccion("COBRANZA A LOS SOCIOS");
-    if (c.boletas === 0) vacio("No hay boletas emitidas en el período.");
-    else {
-      fila(`Boletas emitidas (${d.etiqueta})`, `${c.boletas}`);
-      fila("Monto emitido", dinero(c.emitido));
-      fila("Monto pagado de lo emitido", `${dinero(c.pagado)}${c.emitido > 0 ? `  (${Math.round((c.pagado / c.emitido) * 100)}%)` : ""}`);
-    }
-    fila("Deuda pendiente de los socios, a hoy", c.deudaTotal > 0 ? `${dinero(c.deudaTotal)}  (${c.sociosConDeuda} ${c.sociosConDeuda === 1 ? "socio" : "socios"})` : "Sin deuda");
-    y -= 14;
-  }
-
-  // ---- Subsidios.
-  if (contenido.subsidios && d.subsidios) {
-    seccion("SUBSIDIOS AL AGUA POTABLE");
-    if (d.subsidios.meses.length === 0) vacio("No hay boletas con subsidio en el período.");
-    else {
-      for (const m of d.subsidios.meses) fila(`${formatearPeriodo(m.mes)}  (${m.boletas} ${m.boletas === 1 ? "boleta" : "boletas"})`, dinero(m.monto));
-      fila(`Por cobrar a la municipalidad (${d.subsidios.socios} ${d.subsidios.socios === 1 ? "socio" : "socios"})`, dinero(d.subsidios.total), { negrita: true });
-    }
-    fila("Recibido y anotado en la Caja como subsidio o aporte del Estado", dinero(d.subsidios.recibido));
-    y -= 14;
-  }
-
-  // ---- Patrimonio y trabajos.
-  if (contenido.extras && d.activos && (d.activos.n > 0 || d.activos.comprados > 0)) {
-    seccion("PATRIMONIO DEL COMITÉ");
-    fila("Bienes vigentes", `${d.activos.n}`);
-    fila("Valor actual de los bienes (referencia)", dinero(d.activos.valorTotal));
-    fila(`Bienes comprados en el período`, d.activos.comprados > 0 ? `${d.activos.comprados}  ·  ${dinero(d.activos.costoComprados)}` : "Ninguno");
-    y -= 14;
-  }
-  const hayLabores = Boolean(d.labores && d.labores.hechas + d.labores.programadas > 0);
-  const hayFallas = Boolean(d.incidentes && d.incidentes.resueltos + d.incidentes.abiertos > 0);
-  if (contenido.extras && (hayLabores || hayFallas)) {
-    seccion("TRABAJOS Y FALLAS DEL SISTEMA");
-    if (d.labores && hayLabores) {
-      fila("Labores realizadas", `${d.labores.hechas}`);
-      if (d.labores.programadas > 0) fila("Labores programadas o en curso", `${d.labores.programadas}`);
-    }
-    if (d.incidentes && hayFallas) {
-      fila("Fallas o incidentes resueltos", `${d.incidentes.resueltos}`);
-      if (d.incidentes.abiertos > 0) fila("Fallas o incidentes aún abiertos", `${d.incidentes.abiertos}`);
-    }
-    y -= 14;
-  }
-
-  // ---- Firmas.
-  espacio(130);
-  y -= 50;
-  const tercio = (derechaX - margen - 40) / 3;
-  ["Presidente(a)", "Tesorero(a)", "Secretario(a)"].forEach((cargo, i) => {
-    const x = margen + i * (tercio + 20);
-    page.drawLine({ start: { x, y }, end: { x: x + tercio, y }, thickness: 0.6, color: NEGRO });
-    const w = normal.widthOfTextAtSize(cargo, 9.5);
-    page.drawText(cargo, { x: x + (tercio - w) / 2, y: y - 13, size: 9.5, font: normal, color: GRIS });
+      nombre: "AGUA PRODUCIDA",
+      valor: agua.producido > 0 ? `${metros(agua.producido)} m³` : "—",
+      nota: agua.producido > 0 ? `${d.meses.filter((m) => m.producido).length} de ${d.meses.length} meses` : SIN,
+    },
+    {
+      nombre: "AGUA NO FACTURADA",
+      valor: agua.noFacturada === null ? "—" : porcentaje(agua.noFacturada),
+      nota: agua.noFacturada === null ? "Sin producción anotada" : bajo ? "Bajo 20 %" : "Sobre 20 %",
+      ...(agua.noFacturada === null ? {} : bajo ? { fondo: VERDE_FONDO, tinta: VERDE } : { fondo: AMBAR_FONDO, tinta: AMBAR }),
+    },
+    { nombre: "RESULTADO OPERACIONAL", valor: dinero(resultado), nota: margenCaja === null ? "Sin ingresos" : `margen ${porcentaje(margenCaja)}` },
+    { nombre: "CONTINUIDAD", valor: "—", nota: SIN },
+  ];
+  const anchoTarjeta = UTIL / tarjetas.length;
+  caja(MARGEN, y - 52, UTIL, 55, BLANCO, REGLA);
+  tarjetas.forEach((t, i) => {
+    const x = MARGEN + anchoTarjeta * i;
+    if (i > 0) page.drawLine({ start: { x, y: y - 52 }, end: { x, y: y + 3 }, thickness: 0.6, color: REGLA });
+    texto(t.nombre, x + 9, y - 10, 6.5, { color: GRIS });
+    texto(t.valor, x + 9, y - 28, 13, { fuente: negrita, max: anchoTarjeta - 14 });
+    if (t.fondo) caja(x + 8, y - 45, normal.widthOfTextAtSize(t.nota, 6.5) + 9, 11, t.fondo);
+    texto(t.nota, x + (t.fondo ? 12 : 9), y - 42, 6.5, { color: t.tinta ?? GRIS, fuente: t.fondo ? negrita : normal });
   });
+  y -= 62;
+  const conBoletas = d.meses.filter((m) => m.arranques > 0).length;
+  const frases = [
+    d.totalEgresos > 0 ? `Los ingresos cubren ${(d.totalIngresos / d.totalEgresos).toLocaleString("es-CL", { maximumFractionDigits: 2 })} veces los costos del período.` : null,
+    conBoletas > 0 ? `Se facturaron ${metros(agua.facturado)} m³ en ${conBoletas} ${conBoletas === 1 ? "mes" : "meses"} con boletas.` : "No hay boletas en el período.",
+  ].filter(Boolean);
+  caja(MARGEN, y - 20, UTIL, 24, FONDO);
+  caja(MARGEN, y - 20, 2.5, 24, MARINO);
+  texto(frases.join(" "), MARGEN + 11, y - 11, 8, { max: UTIL - 18 });
+  y -= 40;
 
-  // ---- Pie en cada hoja.
+  // ---- 3. Volúmenes.
+  seccion(3, "VOLÚMENES PRODUCIDOS Y FACTURADOS", 160, "en m³");
+  caja(MARGEN, y - 9, 6, 6, CLARO);
+  texto("Producido (macromedidor)", MARGEN + 10, y - 8, 7, { color: GRIS });
+  caja(MARGEN + 108, y - 9, 6, 6, MARINO);
+  texto("Facturado (medidores domiciliarios)", MARGEN + 118, y - 8, 7, { color: GRIS });
+  y -= 18;
+  const mayor = Math.max(0, ...d.meses.map((m) => Math.max(m.producido ?? 0, m.facturado)));
+  // El tope del eje: el siguiente múltiplo «redondo» divisible en tres.
+  const orden = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, mayor / 3))));
+  const tope = Math.max(3, Math.ceil(mayor / 3 / orden) * orden * 3);
+  const altoGrafico = 96;
+  const base = y - altoGrafico;
+  const origen = MARGEN + 28;
+  [0, 1, 2, 3].forEach((i) => {
+    const yy = base + (altoGrafico * i) / 3;
+    raya(yy, { desde: origen });
+    texto(metros((tope * i) / 3), origen - 6, yy - 2.5, 7, { color: GRIS, derecha: true });
+  });
+  const paso = (DERECHA - origen) / Math.max(1, d.meses.length);
+  const barra = Math.min(13, paso / 2 - 4);
+  d.meses.forEach((m, i) => {
+    const centro = origen + paso * i + paso / 2;
+    if (m.producido) caja(centro - barra - 1.5, base, barra, (m.producido / tope) * altoGrafico, CLARO);
+    if (m.facturado) caja(centro + 1.5, base, barra, (m.facturado / tope) * altoGrafico, MARINO);
+    texto(mesCortoDe(m.mes), centro, base - 11, 7, { color: GRIS, centro: true });
+  });
+  y = base - 17;
+  tabla(
+    [
+      { titulo: "MES", x: 6 },
+      { titulo: "PRODUCIDO", x: 62 },
+      { titulo: "FACTURADO", x: 190, derecha: true },
+      { titulo: "NO FACTURADO", x: 278, derecha: true },
+      { titulo: "ANF", x: 340, derecha: true },
+      { titulo: "ARRANQUES", x: 420, derecha: true },
+      { titulo: "M³ / ARRANQUE", x: UTIL - 6, derecha: true },
+    ],
+    d.meses.map((m) => [
+      mesCortoDe(m.mes),
+      m.producido === null ? "—" : metros(m.producido),
+      metros(m.facturado),
+      m.producido && m.facturado > 0 ? metros(m.producido - m.facturado) : "—",
+      porcentaje(noFacturada(m.producido, m.facturado)),
+      String(m.arranques),
+      m.arranques > 0 ? promedio(m.facturado / m.arranques) : "—",
+    ]),
+    {
+      alto: 14,
+      total: [
+        "Total",
+        agua.producido > 0 ? metros(agua.producido) : "—",
+        metros(agua.facturado),
+        agua.mesesComparables > 0 ? metros(agua.producidoComparable - agua.facturadoComparable) : "—",
+        porcentaje(agua.noFacturada),
+        "",
+        (() => {
+          const arranques = d.meses.reduce((s, m) => s + m.arranques, 0);
+          return arranques > 0 ? promedio(agua.facturado / arranques) : "—";
+        })(),
+      ],
+    }
+  );
+  y -= 17;
+
+  // ---- 4. Consumo por arranque.
+  const consumo = d.consumo;
+  seccion(4, "CONSUMO MENSUAL POR ARRANQUE", 120, consumo ? formatearPeriodo(consumo.mes).toLowerCase() : undefined);
+  const arribaConsumo = y;
+  const finTabla = (() => {
+    if (!consumo) {
+      tabla([{ titulo: "RANGO", x: 6 }], [], { ancho: mitad, vacia: "No hay boletas con consumo en el período." });
+      return y;
+    }
+    const mayorRango = Math.max(1, ...consumo.rangos.map((r) => r.arranques));
+    const inicio = y;
+    tabla(
+      [
+        { titulo: "RANGO", x: 6 },
+        { titulo: "ARRANQUES", x: 72 },
+        { titulo: "%", x: 150, derecha: true },
+      ],
+      consumo.rangos.map((r) => [r.nombre, String(r.arranques), porcentaje((r.arranques / consumo.arranques) * 100)]),
+      { ancho: mitad }
+    );
+    consumo.rangos.forEach((r, i) => {
+      const w = (r.arranques / mayorRango) * (mitad - 168);
+      if (w > 0) caja(MARGEN + mitad - 6 - w, inicio - 14 - 15 * i - 9.5, w, 4, MARINO);
+    });
+    return y;
+  })();
+  const finPares = pares(
+    consumo
+      ? [
+          ["Consumo promedio por arranque", `${promedio(consumo.m3 / consumo.arranques)} m³/mes`],
+          ["Arranques bajo 15 m³", `${consumo.rangos.slice(0, 3).reduce((s, r) => s + r.arranques, 0)} de ${consumo.arranques}`],
+          ["Arranques sin lectura en el mes", String(Math.max(0, cuentas - consumo.arranques))],
+          ["Medidores reemplazados en el año", String(d.medidoresCambiados)],
+          ["Total facturado en el mes", `${metros(consumo.m3)} m³`],
+        ]
+      : [["Medidores reemplazados en el año", String(d.medidoresCambiados)]],
+    MARGEN + mitad + 20,
+    mitad,
+    arribaConsumo,
+    { alto: 21 }
+  );
+  y = Math.min(finTabla, finPares) - 17;
+
+  // ---- 5 y 6. Ingresos y costos.
+  const cuentasContables = (titulo: number, nombre: string, lineas: DatosInforme["cuentasIngresos"], total: number, rotulo: string, nota?: string) => {
+    seccion(titulo, nombre, 30 + 15 * Math.min(lineas.length + 2, 8), nota);
+    tabla(
+      [
+        { titulo: "CUENTA", x: 6 },
+        { titulo: "CONCEPTO", x: 52 },
+        { titulo: "MONTO", x: UTIL - 70, derecha: true },
+        { titulo: "PART.", x: UTIL - 6, derecha: true },
+      ],
+      lineas.map((l) => [{ texto: l.codigo, color: GRIS }, l.nombre, dinero(l.monto), total > 0 ? porcentaje((l.monto / total) * 100) : "—"]),
+      { total: ["", rotulo, dinero(total), total > 0 ? "100 %" : "—"] }
+    );
+  };
+  cuentasContables(5, "INGRESOS DESGLOSADOS", d.cuentasIngresos, d.totalIngresos, "Total ingresos", "dinero recibido");
+  const f = d.facturacion;
+  if (f.boletas > 0) {
+    asegurar(14);
+    texto(
+      `Facturado en el período: cargo fijo ${dinero(f.cargoFijo)} · cargo variable ${dinero(f.variable)} · subsidio ${dinero(f.subsidio)} · ${f.boletas} boletas.`,
+      MARGEN,
+      y - 10,
+      7,
+      { color: GRIS, max: UTIL }
+    );
+    y -= 14;
+  }
+  y -= 18;
+  cuentasContables(6, "COSTOS Y GASTOS", d.cuentasEgresos, d.totalEgresos, "Total costos y gastos", "dinero pagado");
+  y -= 17;
+
+  // ---- 7. Resultado e inversiones.
+  const inversiones = d.inversiones ?? [];
+  seccion(7, "RESULTADO, FONDO DE RESERVA E INVERSIONES", 40 + 15 * Math.max(4, inversiones.length + 2));
+  const arriba7 = y;
+  const finResultado = pares(
+    [
+      ["Ingresos del período", dinero(d.totalIngresos)],
+      ["Costos y gastos", dinero(-d.totalEgresos)],
+      ["Resultado operacional", dinero(resultado)],
+      ["Saldo de caja al cierre", d.saldoCierre === null ? SIN : dinero(d.saldoCierre)],
+    ],
+    MARGEN,
+    mitad,
+    arriba7,
+    { alto: 16, negrita: 2 }
+  );
+  tabla(
+    [
+      { titulo: "INVERSIÓN EJECUTADA", x: 6 },
+      { titulo: "MONTO", x: mitad - 6, derecha: true },
+    ],
+    inversiones.map((l) => [l.nombre, dinero(l.monto)]),
+    {
+      x: MARGEN + mitad + 20,
+      ancho: mitad,
+      total: ["Total invertido", dinero(inversiones.reduce((s, l) => s + l.monto, 0))],
+      vacia: d.inversiones ? "Sin inversiones en el período." : SIN,
+    }
+  );
+  y = Math.min(y, finResultado) - 17;
+
+  // ---- 8. Tarifa vigente.
+  seccion(8, "TARIFA VIGENTE", 75);
+  const valor = (n: number | null) => (n === null ? SIN : dinero(n));
+  const comercial = tarifa.cargoFijoComercial !== null && tarifa.valorM3Comercial !== null;
+  tabla(
+    [
+      { titulo: "COMPONENTE", x: 6 },
+      { titulo: "TRAMO", x: 190 },
+      { titulo: "VALOR", x: UTIL - 6, derecha: true },
+    ],
+    [
+      ["Cargo fijo", comercial ? "Residencial, mensual por arranque" : "Mensual por arranque", valor(tarifa.cargoFijo)],
+      ["Cargo variable", comercial ? "Residencial, por m³" : "Por m³", valor(tarifa.valorM3)],
+      ...(comercial
+        ? [
+            ["Cargo fijo", "Comercial, mensual por arranque", valor(tarifa.cargoFijoComercial)],
+            ["Cargo variable", "Comercial, por m³", valor(tarifa.valorM3Comercial)],
+          ]
+        : []),
+    ]
+  );
+  y -= 17;
+
+  // ---- 9 y 10. Continuidad y presiones: todavía no hay dónde registrarlas.
+  seccion(9, "CONTINUIDAD DEL SERVICIO", 36);
+  tabla(
+    [
+      { titulo: "FECHA", x: 6 },
+      { titulo: "CAUSA", x: 76 },
+      { titulo: "TIPO", x: 330, derecha: true },
+      { titulo: "DURACIÓN", x: 385, derecha: true },
+      { titulo: "ARRANQUES", x: 450, derecha: true },
+      { titulo: "AFECTADO", x: UTIL - 6, derecha: true },
+    ],
+    []
+  );
+  y -= 17;
+  seccion(10, "PRESIONES DE SERVICIO", 36);
+  tabla(
+    [
+      { titulo: "FECHA", x: 6 },
+      { titulo: "PUNTO DE CONTROL", x: 76 },
+      { titulo: "TIPO", x: 300, derecha: true },
+      { titulo: "LECTURA", x: 360, derecha: true },
+      { titulo: "RANGO ADMISIBLE", x: 445, derecha: true },
+      { titulo: "ESTADO", x: UTIL - 6, derecha: true },
+    ],
+    []
+  );
+  y -= 17;
+
+  // ---- 11. Atención de usuarios.
+  seccion(11, "ATENCIÓN DE USUARIOS", 80);
+  const arriba11 = y;
+  const finAtencion = pares(
+    [
+      ["Reclamos respondidos", SIN],
+      ["Tiempo medio de respuesta", SIN],
+      ["Reclamos derivados a la SISS", SIN],
+      ["Canal más usado", SIN],
+    ],
+    MARGEN + mitad + 20,
+    mitad,
+    arriba11,
+    { alto: 18 }
+  );
+  tabla(
+    [
+      { titulo: "TIPO DE RECLAMO", x: 6 },
+      { titulo: "N°", x: mitad - 6, derecha: true },
+    ],
+    [],
+    { ancho: mitad }
+  );
+  y = Math.min(y, finAtencion) - 17;
+
+  // ---- 12. Calidad y hechos esenciales.
+  seccion(12, "CALIDAD DEL AGUA Y HECHOS ESENCIALES", 36);
+  tabla(
+    [
+      { titulo: "FECHA", x: 6 },
+      { titulo: "HECHO O CONTROL", x: 76 },
+      { titulo: "INFORMADO A", x: 420, derecha: true },
+      { titulo: "ESTADO", x: UTIL - 6, derecha: true },
+    ],
+    []
+  );
+  y -= 16;
+
+  // ---- Declaración, firmas y nota: juntas.
+  asegurar(100);
+  caja(MARGEN, y - 27, UTIL, 31, FONDO, REGLA);
+  const declaracion = "Declaración.";
+  const corte = texto(declaracion, MARGEN + 10, y - 10, 8, { fuente: negrita });
+  texto("La directiva declara que la información contenida en este informe es fiel a los registros del comité y se encuentra", MARGEN + 13 + corte, y - 10, 8);
+  texto("disponible para su verificación por la Subdirección de Servicios Sanitarios Rurales y la Superintendencia de Servicios Sanitarios.", MARGEN + 10, y - 21, 8);
+  y -= 62;
+  const tercio = (UTIL - 32) / 3;
+  ["Presidente(a)", "Tesorero(a)", "Secretario(a)"].forEach((cargo, i) => {
+    const x = MARGEN + i * (tercio + 16);
+    raya(y, { desde: x, hasta: x + tercio, grosor: 1.2, color: TINTA });
+    texto(cargo, x + tercio / 2, y - 11, 8, { color: GRIS, centro: true });
+  });
+  y -= 25;
+  texto("Generado por Facilapr con los registros del comité. Los códigos de cuenta son referenciales y deben ajustarse al plan de", MARGEN, y, 7, { color: GRIS });
+  texto("cuentas regulatorio que instruya la Subdirección SSR.", MARGEN, y - 9, 7, { color: GRIS });
+
+  // ---- Pie de cada hoja.
   const paginas = pdf.getPages();
   paginas.forEach((p, i) => {
-    const pie = (t: string, yy: number, x: number, derecha = false) => {
-      const w = normal.widthOfTextAtSize(t, 7.5);
-      p.drawText(t, { x: derecha ? x - w : x, y: yy, size: 7.5, font: normal, color: GRIS });
-    };
-    p.drawLine({ start: { x: margen, y: margen + 22 }, end: { x: derechaX, y: margen + 22 }, thickness: 0.6, color: LINEA });
-    pie("Informe interno con los datos registrados en Facilapr. No reemplaza la contabilidad ni los documentos tributarios del comité.", margen + 10, margen);
-    pie(`Generado con Facilapr · facilapr.cl  ·  Hoja ${i + 1} de ${paginas.length}`, margen, margen);
+    p.drawLine({ start: { x: MARGEN, y: 36 }, end: { x: DERECHA, y: 36 }, thickness: 0.6, color: REGLA });
+    texto(comite.nombre, MARGEN, 24, 7, { color: GRIS, en: p, max: UTIL - 80 });
+    texto(`Página ${i + 1} de ${paginas.length}`, DERECHA, 24, 7, { color: GRIS, en: p, derecha: true });
   });
 
   return pdf.save();

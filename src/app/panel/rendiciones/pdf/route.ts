@@ -2,14 +2,13 @@ import { NextRequest } from "next/server";
 import { requireFinanzas } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
-import { datosRendicion } from "@/lib/rendicion";
+import { datosInforme } from "@/lib/rendicion-informe";
 import { generarRendicionPdf } from "@/lib/rendicion-pdf";
-import { contenidoDeParametro, periodoDeParametros } from "@/lib/rendicion-periodo";
+import { periodoDeParametros } from "@/lib/rendicion-periodo";
 
 /**
- * La rendición de cuentas de un período en PDF, para presentarla a la asamblea. Solo quien ve Finanzas, y solo en planes que
- * lo incluyen. Lo de Activos, Labores e Incidentes se suma únicamente si el plan lo tiene.
- * Dirección: ?tipo=trimestre&anio=2026&numero=2&c=ingresos,egresos,compras
+ * La rendición de un período en PDF, según el documento «Informe Regulatorio»: sale entero, con sus doce secciones. Solo
+ * quien ve Finanzas, y solo en planes que lo incluyen. Dirección: ?tipo=trimestre&anio=2026&numero=2
  */
 export async function GET(req: NextRequest) {
   const { apr } = await requireFinanzas();
@@ -19,14 +18,8 @@ export async function GET(req: NextRequest) {
   const hoy = hoyEnChile();
   const q = req.nextUrl.searchParams;
   const periodo = periodoDeParametros({ tipo: q.get("tipo") ?? undefined, anio: q.get("anio") ?? undefined, numero: q.get("numero") ?? undefined }, hoy);
-  const contenido = contenidoDeParametro(q.get("c"));
 
-  const datos = await datosRendicion(apr.id, periodo, hoy, {
-    activos: puede(plan, "activos"),
-    labores: puede(plan, "inventario"),
-    incidentes: puede(plan, "incidentes"),
-    inventario: puede(plan, "inventario"),
-  });
+  const datos = await datosInforme(apr.id, periodo, hoy, { activos: puede(plan, "activos") });
   const pdf = await generarRendicionPdf(
     {
       nombre: apr.nombre,
@@ -34,16 +27,21 @@ export async function GET(req: NextRequest) {
       rut: apr.rut,
       direccion: apr.direccion,
       comuna: apr.comuna,
+      region: apr.region,
       telefono: apr.telefono,
       logo: apr.logoUrl,
     },
     datos,
-    hoy,
-    // Lo que el plan no incluye no se anuncia en el encabezado.
-    { ...contenido, inventario: contenido.inventario && Boolean(datos.inventario), subsidios: contenido.subsidios && Boolean(datos.subsidios), extras: contenido.extras && Boolean(datos.activos || datos.labores || datos.incidentes) }
+    {
+      cargoFijo: apr.tarifaCargoFijo,
+      valorM3: apr.tarifaMetroCubico,
+      cargoFijoComercial: apr.tarifaCargoFijoComercial,
+      valorM3Comercial: apr.tarifaMetroCubicoComercial,
+    },
+    hoy
   );
 
-  const nombre = `Rendicion-${datos.etiqueta.replace(/\./g, "").replace(/\s+/g, "-")}`;
+  const nombre = `Rendicion-${datos.etiqueta.replace(/[.º]/g, "").replace(/\s+/g, "-")}`;
   return new Response(Buffer.from(pdf), {
     headers: {
       "content-type": "application/pdf",

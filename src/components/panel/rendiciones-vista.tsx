@@ -218,7 +218,7 @@ function Grafico({ barras, onElegir }: { barras: Barra[]; onElegir?: (mes: strin
 
 /**
  * Rendición de cuentas: las cuentas del comité de un mes, un trimestre, un semestre o un año para la asamblea. Se marca qué
- * secciones lleva el informe, y el PDF y el Excel llevan solo lo marcado.
+ * secciones lleva el informe, y el Excel lleva solo lo marcado; el PDF sale entero.
  */
 export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial: DatosRendicion; hoy: string; seccionesIniciales: SeccionRendicion[] }) {
   const [periodo, setPeriodo] = useState<PeriodoRendicion>(inicial.periodo);
@@ -373,17 +373,10 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
               <Download className="size-4" />
               <span className="hidden xl:inline">Excel</span>
             </Button>
-            {marcadas.length === 0 ? (
-              <Button type="button" disabled aria-label="Descargar PDF" className="h-10 shrink-0 rounded-lg px-4 font-semibold">
-                <FileText className="size-4" />
-                PDF
-              </Button>
-            ) : (
-              <Button render={<a href={urlDe(periodo, contenido, "/panel/rendiciones/pdf")} target="_blank" rel="noopener noreferrer" />} nativeButton={false} aria-label="Descargar PDF" className="h-10 shrink-0 rounded-lg px-4 font-semibold">
-                <FileText className="size-4" />
-                PDF
-              </Button>
-            )}
+            <Button render={<a href={urlDe(periodo, contenido, "/panel/rendiciones/pdf")} target="_blank" rel="noopener noreferrer" />} nativeButton={false} aria-label="Descargar PDF" className="h-10 shrink-0 rounded-lg px-4 font-semibold">
+              <FileText className="size-4" />
+              PDF
+            </Button>
           </div>
         </div>
         <div className={`border-t border-[#F0EEF6] px-4 py-3 sm:px-5 ${verSecciones ? "block" : "hidden"} lg:flex lg:items-center lg:gap-4`}>
@@ -394,8 +387,7 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
           {chips}
           <span className={`mt-2 flex items-center gap-1.5 text-xs lg:mt-0 lg:ml-auto lg:shrink-0 ${GRIS}`}>
             {isFetching ? <Loader2 className="size-3.5 animate-spin" aria-label="Actualizando" /> : <Info className="size-3.5" aria-hidden />}
-            <span className="xl:hidden 2xl:inline">El PDF y el Excel llevan solo lo marcado</span>
-            <span className="hidden xl:inline 2xl:hidden">El PDF lleva solo lo marcado</span>
+            El Excel lleva solo lo marcado
           </span>
         </div>
       </Card>
@@ -722,7 +714,7 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
         ) : null}
         {ver("patrimonio") && !patrimonioConDatos ? <Vacio icono={Landmark} titulo="Sin movimientos de patrimonio" texto="Sin bienes nuevos, labores ni fallas registradas en el período." /> : null}
 
-        {marcadas.length === 0 ? <Vacio icono={ListChecks} titulo="No hay secciones marcadas" texto="Marca arriba lo que quieres incluir en el informe." /> : null}
+        {marcadas.length === 0 ? <Vacio icono={ListChecks} titulo="No hay secciones marcadas" texto="Marca arriba lo que quieres ver." /> : null}
         {excluidas.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[#D9D5EA] bg-white/50 px-5 py-3.5 text-sm">
             <Info className="size-4 shrink-0 text-[#8A8799]" aria-hidden />
