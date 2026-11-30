@@ -199,6 +199,15 @@ export async function anularDocumentoSii(id: string, notaCredito: number | null)
   return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
 }
 
+/** Borra todas las boletas del ambiente de pruebas. Lo emitido de verdad no se toca y los folios usados no vuelven. */
+export async function borrarPruebasSii(): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  await db.delete(siiDocumentos).where(and(eq(siiDocumentos.aprId, c.apr.id), eq(siiDocumentos.ambiente, "certificacion")));
+  revalidatePath("/panel/sii");
+  return { ok: true };
+}
+
 /** Vuelve a emitir una rechazada con el mismo folio. No la envía. */
 export async function reemitirDocumentoSii(id: string): Promise<ResultadoSii> {
   const c = await comite();

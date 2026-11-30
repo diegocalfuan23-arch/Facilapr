@@ -89,6 +89,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
       />
       <SiiBoletas
         ambiente={ambiente}
+        total={porEstado.reduce((s, e) => s + e.n, 0)}
         periodos={periodos}
         periodo={periodo}
         porEmitir={sinEmitir.length - omitidas.length}

@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, FileText, Loader2, RotateCw } from "lucide-react";
+import { Ban, FileText, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { anularDocumentoSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar, reemitirDocumentoSii } from "@/app/panel/sii/actions";
+import { anularDocumentoSii, borrarPruebasSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar, reemitirDocumentoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,6 +40,7 @@ const Etiqueta = ({ texto, clase }: { texto: string; clase: string }) => (
 
 export function SiiBoletas({
   ambiente,
+  total,
   periodos,
   periodo,
   porEmitir,
@@ -50,6 +51,8 @@ export function SiiBoletas({
   documentos,
 }: {
   ambiente: "certificacion" | "produccion";
+  /** Todas las del ambiente, también las que no caben en la lista. */
+  total: number;
   periodos: string[];
   periodo: string | null;
   porEmitir: number;
@@ -82,6 +85,21 @@ export function SiiBoletas({
       }
       toast.success("Anulada");
       setAnulando(null);
+    });
+
+  const [borrando, setBorrando] = useState(false);
+  const [borrandoPruebas, borrarCon] = useTransition();
+
+  const borrarPruebas = () =>
+    borrarCon(async () => {
+      setError(null);
+      const r = await borrarPruebasSii();
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Pruebas borradas");
+      setBorrando(false);
     });
 
   const [reemitiendo, reemitirCon] = useTransition();
@@ -120,7 +138,15 @@ export function SiiBoletas({
 
   return (
     <Card className="gap-4 rounded-2xl border-0 p-6 shadow-[0_8px_24px_rgba(58,12,227,0.08)]">
-      <h2 className="text-base font-semibold">Boletas</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Boletas</h2>
+        {!real && total > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setBorrando(true)}>
+            <Trash2 />
+            Borrar pruebas
+          </Button>
+        )}
+      </div>
       {periodo ? (
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -256,6 +282,25 @@ export function SiiBoletas({
               Cancelar
             </Button>
             <Button onClick={emitir}>Emitir</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={borrando} onOpenChange={setBorrando}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>
+              ¿Borrar {total} {total === 1 ? "boleta de prueba" : "boletas de prueba"}?
+            </DialogTitle>
+            <DialogDescription>Los folios usados no vuelven y no podrás consultar ni descargar el reporte de esas boletas.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBorrando(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" disabled={borrandoPruebas} onClick={borrarPruebas}>
+              {borrandoPruebas && <Loader2 className="animate-spin" />}
+              Borrar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
