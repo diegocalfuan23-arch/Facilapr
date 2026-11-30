@@ -1,6 +1,6 @@
 import { firmar, type Firmante } from "@/lib/sii/dte/firma";
 import { timbrar, type CafCompleto } from "@/lib/sii/dte/timbre";
-import { el, NS_SII, rutSii, sello, texto } from "@/lib/sii/dte/xml";
+import { el, rutSii, sello, texto } from "@/lib/sii/dte/xml";
 
 /**
  * Una boleta electrónica de agua (39 afecta, 41 exenta), según el «Formato Boletas Electrónicas de Ventas y
@@ -146,9 +146,9 @@ export function generarBoleta(
     : "";
 
   const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${descuento}${referencia}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
-  // La boleta se firma como documento suelto (solo con el espacio de nombres del SII): así la revisa el SII al
-  // sacarla del sobre. Es lo primero a confirmar en la certificación.
-  const firma = firmar(documento, id, firmante, [`xmlns="${NS_SII}"`]);
+  // La boleta se firma sin ningún espacio de nombres: el SII la revisa como el texto `<DTE>` sacado del sobre, que no
+  // declara ninguno. Con el del SII rechaza con «Firma DTE Incorrecta».
+  const firma = firmar(documento, id, firmante, []);
 
   return { id, tipo: d.tipo, folio: d.folio, total: t.total, timbre, xml: `<DTE version="1.0">\n${documento}\n${firma}\n</DTE>` };
 }

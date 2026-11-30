@@ -19,6 +19,7 @@ const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 
 /** El elemento tal como lo ve la canonización: con los espacios de nombres heredados en su etiqueta de apertura. */
 function canonico(elemento: string, espacios: string) {
+  if (!espacios) return elemento;
   const fin = elemento.search(/[\s>]/);
   return `${elemento.slice(0, fin)} ${espacios}${elemento.slice(fin)}`;
 }
@@ -27,7 +28,7 @@ const resumir = (canonizado: string) => createHash("sha1").update(canonizado, "u
 
 /**
  * La `<Signature>` de un elemento con atributo `ID`.
- * @param heredados Las declaraciones `xmlns` vigentes sobre ese elemento, la por defecto primero.
+ * @param heredados Las declaraciones `xmlns` vigentes sobre ese elemento, la por defecto primero; vacío si ninguna.
  */
 export function firmar(elemento: string, id: string, firmante: Firmante, heredados: string[]) {
   return firma(`#${id}`, C14N, resumir(canonico(elemento, heredados.join(" "))), firmante, heredados);
