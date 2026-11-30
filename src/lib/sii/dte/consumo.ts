@@ -38,7 +38,7 @@ export function armarConsumo(
   if (!rutEmisor || !rutEnvia) throw new Error("Revisa el RUT del comité y el de quien envía.");
   if (documentos.length === 0) throw new Error("No hay boletas que informar.");
   const fechas = documentos.map((d) => d.fecha).sort();
-  const suma = (lista: ParaConsumo[], campo: "neto" | "iva" | "exento" | "total") => lista.reduce((s, d) => s + (d[campo] ?? 0), 0);
+  const suma = (lista: ParaConsumo[], campo: "exento" | "total") => lista.reduce((s, d) => s + (d[campo] ?? 0), 0);
 
   const resumenes = ([39, 41] as const)
     .map((tipo) => {
@@ -46,12 +46,16 @@ export function armarConsumo(
       if (lista.length === 0) return "";
       const afecta = tipo === 39;
       const exento = suma(lista, "exento");
+      // El IVA del resumen es el 19 % de su neto: se calcula sobre la suma, porque juntar los redondeos de cada boleta
+      // lo descuadra en pesos y el SII lo acepta «con reparos».
+      const conIva = suma(lista, "total") - exento;
+      const neto = Math.round(conIva / 1.19);
       const usados = rangos(lista.map((d) => d.folio))
         .map((r) => `<RangoUtilizados>${el("Inicial", r.desde)}${el("Final", r.hasta)}</RangoUtilizados>`)
         .join("");
-      return `<Resumen>${el("TipoDocumento", tipo)}${el("MntNeto", afecta ? suma(lista, "neto") : null)}${el(
+      return `<Resumen>${el("TipoDocumento", tipo)}${el("MntNeto", afecta ? neto : null)}${el(
         "MntIva",
-        afecta ? suma(lista, "iva") : null
+        afecta ? conIva - neto : null
       )}${el("TasaIVA", afecta ? 19 : null)}${el("MntExento", exento || null)}${el("MntTotal", suma(lista, "total"))}${el("FoliosEmitidos", lista.length)}${el(
         "FoliosAnulados",
         0
