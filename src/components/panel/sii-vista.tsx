@@ -1,15 +1,16 @@
 "use client";
 
 import { startTransition, useActionState, useState, useTransition, type FormEvent } from "react";
-import { Check, FileText, Loader2, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Check, Download, FileText, Loader2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { cambiarAmbienteSii, guardarCertificado, guardarEmisor, probarConexionSii, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
+import { cambiarAmbienteSii, guardarCertificado, guardarEmisor, pedirFoliosAutomatico, probarConexionSii, quitarCertificado, quitarFolios, subirFolios, type ResultadoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { foliosDisponibles, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
+import { MAXIMO_POR_PEDIDO } from "@/lib/sii/pedido-folios";
 import { formatearRut } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,8 @@ type Folio = { id: string; tipo: number; desde: number; hasta: number; siguiente
 
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 const GRIS = "text-[#5B5970]";
+/** Desde aquí se avisa que quedan pocos folios. */
+const FOLIOS_BAJOS = 20;
 const dia = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Santiago" });
 
 /** Una acción de formulario que avisa cuando salió bien. */
@@ -94,7 +97,21 @@ export function SiiVista({
   const [resolucion, setResolucion] = useState({ numero: "", fecha: "" });
   const [cambio, setCambio] = useState<ResultadoSii | null>(null);
   const [cambiandoAmbiente, cambiarCon] = useTransition();
+  const [pedido, setPedido] = useState({ tipo: "", cantidad: "50", autorizo: false });
+  const [pedidoEstado, setPedidoEstado] = useState<ResultadoSii | null>(null);
+  const [pidiendo, pedirCon] = useTransition();
   const real = ambiente === "produccion";
+
+  const pedirFolios = () =>
+    pedirCon(async () => {
+      setPedidoEstado(null);
+      const r = await pedirFoliosAutomatico(Number(pedido.tipo || emisor?.tipoBoleta), Number(pedido.cantidad), pedido.autorizo);
+      setPedidoEstado(r);
+      if (r.ok) {
+        setPedido((p) => ({ ...p, autorizo: false }));
+        toast.success("Folios cargados");
+      }
+    });
 
   const cambiarAmbiente = (destino: "certificacion" | "produccion") =>
     cambiarCon(async () => {
@@ -268,6 +285,59 @@ export function SiiVista({
               </li>
             ))}
           </ul>
+        )}
+        {conCertificado && disponibles <= FOLIOS_BAJOS && (
+          <p className="rounded-lg bg-[#FFF3E0] px-3 py-2 text-sm font-medium text-[#8A4B00]">
+            {disponibles === 0 ? "No quedan folios." : `Quedan ${disponibles} folios.`}
+          </p>
+        )}
+        {conCertificado && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="pedidoTipo">Tipo</Label>
+                <select
+                  id="pedidoTipo"
+                  value={pedido.tipo || String(emisor?.tipoBoleta ?? "")}
+                  onChange={(e) => setPedido((p) => ({ ...p, tipo: e.target.value }))}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                >
+                  {TIPOS_BOLETA.map((t) => (
+                    <option key={t.tipo} value={t.tipo}>
+                      {t.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="pedidoCantidad">Cantidad</Label>
+                <Input
+                  id="pedidoCantidad"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAXIMO_POR_PEDIDO}
+                  value={pedido.cantidad}
+                  onChange={(e) => setPedido((p) => ({ ...p, cantidad: e.target.value }))}
+                  className="w-28"
+                />
+              </div>
+              <Button onClick={pedirFolios} disabled={!listo || !conEmisor || pidiendo || !pedido.autorizo || !(Number(pedido.cantidad) >= 1)}>
+                {pidiendo ? <Loader2 className="animate-spin" /> : <Download />}
+                Pedir al SII
+              </Button>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={pedido.autorizo}
+                onChange={(e) => setPedido((p) => ({ ...p, autorizo: e.target.checked }))}
+                className="mt-1 size-4 shrink-0 accent-primary"
+              />
+              <span>Autorizo a Facilapr a entrar al SII con el certificado de {comite.nombre} para pedir estos folios.</span>
+            </label>
+            <Aviso estado={pedidoEstado} />
+          </div>
         )}
         <form action={accionFolios} className="flex flex-col gap-2">
           <Label htmlFor="archivoCaf">Archivo de folios del SII (.xml)</Label>

@@ -8,7 +8,7 @@ import type { Firmante } from "@/lib/sii/dte/firma";
  */
 
 export type CertificadoAbierto =
-  | { ok: true; firmante: Firmante; titular: string; rut: string | null; vence: Date; vigente: boolean }
+  | { ok: true; firmante: Firmante; cadena: string; titular: string; rut: string | null; vence: Date; vigente: boolean }
   | { ok: false; error: string };
 
 export function abrirCertificado(pfx: Buffer, clave: string): CertificadoAbierto {
@@ -42,6 +42,8 @@ export function abrirCertificado(pfx: Buffer, clave: string): CertificadoAbierto
     return {
       ok: true,
       firmante: { llave: forge.pki.privateKeyToPem(llave), certificado },
+      // Los certificados de la entidad emisora: el portal del SII los pide junto al propio para dejar entrar.
+      cadena: certificados.filter((c) => c !== propio).map((c) => forge.pki.certificateToPem(c)).join(""),
       titular: forge.util.decodeUtf8(String(propio.subject.getField("CN")?.value ?? "")),
       rut: rut?.toUpperCase() ?? null,
       vence,

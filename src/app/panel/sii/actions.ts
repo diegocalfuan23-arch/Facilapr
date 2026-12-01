@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/apr-session";
 import { normalizarRut, rutValido } from "@/lib/formato";
 import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
 import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
+import { MAXIMO_POR_PEDIDO, pedirFoliosSii } from "@/lib/sii/pedido-folios";
 import { emitir, reemitir, type ResultadoEmision } from "@/lib/sii/emision";
 import { emitirSet } from "@/lib/sii/certificacion";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
@@ -257,31 +258,19 @@ export async function cambiarAmbienteSii(destino: Ambiente, resolucion?: { numer
   return { ok: true };
 }
 
-/** Carga un tramo de folios (CAF) del comité. */
-export async function subirFolios(_prev: ResultadoSii | null, formData: FormData): Promise<ResultadoSii> {
-  const c = await comite();
-  if (!c.ok) return c;
-
-  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true, ambiente: true } });
-  if (!config?.rutEmisor) return { ok: false, error: "Guarda primero los datos del emisor." };
-  const ambiente = ambienteDe(config.ambiente);
-
-  const archivo = formData.get("archivo");
-  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige el archivo de folios." };
-  if (archivo.size > MAXIMO_ARCHIVO) return { ok: false, error: "Ese archivo es demasiado grande para ser de folios." };
-  // El SII entrega estos archivos en ISO-8859-1: se guardan sus bytes tal cual.
-  const bytes = Buffer.from(await archivo.arrayBuffer());
+/** Valida un archivo de folios y lo guarda cifrado como un tramo nuevo del comité. */
+async function guardarCaf(aprId: string, rutEmisor: string, ambiente: Ambiente, bytes: Buffer, nombre: string): Promise<ResultadoSii> {
   const caf = leerCaf(bytes.toString("latin1"));
   if (!caf) return { ok: false, error: "Ese archivo no es un archivo de folios (CAF) del SII." };
   if (!TIPOS_BOLETA.some((t) => t.tipo === caf.tipo)) return { ok: false, error: "Esos folios no son de boletas electrónicas (39 o 41)." };
-  if (normalizarRut(caf.rut) !== config.rutEmisor) return { ok: false, error: `Esos folios son de otro RUT (${caf.rut}).` };
+  if (normalizarRut(caf.rut) !== rutEmisor) return { ok: false, error: `Esos folios son de otro RUT (${caf.rut}).` };
   if (caf.ambiente && caf.ambiente !== ambiente)
     return { ok: false, error: caf.ambiente === "produccion" ? "Esos folios son reales y el comité está en pruebas." : "Esos folios son de pruebas y el comité está en producción." };
 
   // Un folio no puede estar en dos tramos: se emitiría dos veces.
   const cruzado = await db.query.siiFolios.findFirst({
     where: and(
-      eq(siiFolios.aprId, c.apr.id),
+      eq(siiFolios.aprId, aprId),
       eq(siiFolios.ambiente, ambiente),
       eq(siiFolios.tipo, caf.tipo),
       lte(siiFolios.desde, caf.hasta),
@@ -292,7 +281,7 @@ export async function subirFolios(_prev: ResultadoSii | null, formData: FormData
   if (cruzado) return { ok: false, error: `Ya cargaste folios que se cruzan con esos (${nombreTipoBoleta(caf.tipo)} ${cruzado.desde} a ${cruzado.hasta}).` };
 
   await db.insert(siiFolios).values({
-    aprId: c.apr.id,
+    aprId,
     ambiente,
     tipo: caf.tipo,
     desde: caf.desde,
@@ -300,10 +289,65 @@ export async function subirFolios(_prev: ResultadoSii | null, formData: FormData
     siguiente: caf.desde,
     fechaAutorizacion: caf.fecha,
     caf: cifrarSii(bytes.toString("base64")),
-    archivoNombre: archivo.name.slice(-120),
+    archivoNombre: nombre.slice(-120),
   });
   revalidatePath("/panel/sii");
   return { ok: true };
+}
+
+/** Carga un tramo de folios (CAF) del comité. */
+export async function subirFolios(_prev: ResultadoSii | null, formData: FormData): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true, ambiente: true } });
+  if (!config?.rutEmisor) return { ok: false, error: "Guarda primero los datos del emisor." };
+
+  const archivo = formData.get("archivo");
+  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige el archivo de folios." };
+  if (archivo.size > MAXIMO_ARCHIVO) return { ok: false, error: "Ese archivo es demasiado grande para ser de folios." };
+  // El SII entrega estos archivos en ISO-8859-1: se guardan sus bytes tal cual.
+  return guardarCaf(c.apr.id, config.rutEmisor, ambienteDe(config.ambiente), Buffer.from(await archivo.arrayBuffer()), archivo.name);
+}
+
+/**
+ * Pide folios al SII con el certificado del comité y los carga. Un solo intento por pedido: si algo falla después de que
+ * el SII los otorgó, se avisa para bajarlos a mano y no se vuelve a pedir.
+ */
+export async function pedirFoliosAutomatico(tipo: number, cantidad: number, autorizo: boolean): Promise<ResultadoSii> {
+  const c = await comite();
+  if (!c.ok) return c;
+  if (autorizo !== true) return { ok: false, error: "Falta la autorización." };
+  if (!TIPOS_BOLETA.some((t) => t.tipo === tipo)) return { ok: false, error: "Elige el tipo de boleta." };
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAXIMO_POR_PEDIDO) return { ok: false, error: `Pide entre 1 y ${MAXIMO_POR_PEDIDO} folios.` };
+
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true, certificado: true, certificadoClave: true, ambiente: true } });
+  if (!config?.rutEmisor) return { ok: false, error: "Guarda primero los datos del emisor." };
+  if (!config.certificado || !config.certificadoClave) return { ok: false, error: "Falta el certificado digital." };
+  const abierto = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
+  if (!abierto.ok) return abierto;
+  if (!abierto.vigente) return { ok: false, error: "El certificado digital no está vigente." };
+
+  const [rut, dv] = config.rutEmisor.split("-");
+  if (!rut || !dv) return { ok: false, error: "El RUT del emisor no es válido." };
+  const ambiente = ambienteDe(config.ambiente);
+
+  const respuesta = await pedirFoliosSii({
+    ambiente,
+    rut,
+    dv: dv.toUpperCase(),
+    tipo,
+    cantidad,
+    llave: abierto.firmante.llave,
+    certificado: abierto.firmante.certificado,
+    cadena: abierto.cadena,
+  });
+  if (!respuesta.ok) return respuesta;
+
+  const guardado = await guardarCaf(c.apr.id, config.rutEmisor, ambiente, Buffer.from(respuesta.xml, "latin1"), `folios-${respuesta.caf.tipo}-${respuesta.caf.desde}-${respuesta.caf.hasta}.xml`);
+  return guardado.ok
+    ? guardado
+    : { ok: false, error: `El SII entregó los folios ${respuesta.caf.desde} a ${respuesta.caf.hasta}, pero no se pudieron guardar: ${guardado.error} Descárgalos en sii.cl y cárgalos con el archivo.` };
 }
 
 /** Quita un tramo que no se ha usado. Uno usado se conserva: sus folios ya están en documentos emitidos. */
