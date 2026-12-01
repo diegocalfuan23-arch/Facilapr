@@ -12,13 +12,15 @@ export type BoletaPorEmitir = {
   valorM3: number | null;
   consumoM3: number | null;
   observacion: string | null;
-  socio: { nombre: string; rut: string | null; direccion: string | null; numeroCliente: string | null };
+  socio: { nombre: string; rut: string | null; direccion: string | null; numeroCliente: string | null; pideFactura: boolean };
 };
 
 /** Por qué esta boleta no se emite; null si se puede. Se revisa antes de gastar un folio. */
 export function motivoParaNoEmitir(b: BoletaPorEmitir): string | null {
   // Una deuda de antes puede tener ya su documento: emitirla la declararía dos veces.
   if (b.observacion === "Deuda anterior") return "Es una deuda anterior";
+  // A quien pide factura le corresponde ese documento: una boleta declararía la venta con el equivocado.
+  if (b.socio.pideFactura) return "Pide factura";
   // El socio no paga nada: no hay venta que declararle a él, solo la factura a la municipalidad.
   if (b.montoTotal <= 0) return b.montoSubsidio > 0 ? "El subsidio cubre todo" : "Monto en cero";
   if (!b.socio.rut || !rutSii(b.socio.rut)) return "Falta el RUT";

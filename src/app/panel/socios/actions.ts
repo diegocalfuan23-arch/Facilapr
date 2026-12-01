@@ -11,6 +11,7 @@ import { borrarArchivos, clavesDeSocios } from "@/lib/adjuntos";
 import { huellaDeClave, urlRestablecerClave } from "@/lib/invitacion-socio";
 import { normalizarRut, normalizarTelefono } from "@/lib/formato";
 import { codigoPg, mensajeError, restriccionPg, textoErrorPg } from "@/lib/db-errores";
+import { siiHabilitado } from "@/lib/sii/seguridad";
 
 const socioSchema = z.object({
   nombre: z.string().trim().min(1, "El nombre es obligatorio."),
@@ -34,11 +35,16 @@ function conValores(formData: FormData) {
   const campos = ["nombre", "rut", "telefono", "tipo", "uso", "numeroCliente", "direccion"];
   const valores: Record<string, string> = Object.fromEntries(campos.map((c) => [c, String(formData.get(c) ?? "")]));
   valores.whatsappConsentimiento = formData.get("whatsappConsentimiento") === "on" ? "on" : "";
+  valores.pideFactura = formData.get("pideFactura") === "on" ? "on" : "";
   return { valores, intento: Date.now() };
 }
 
 /** La casilla marcada llega como "on"; sin marcar, no llega. */
 const aceptaWhatsapp = (formData: FormData) => formData.get("whatsappConsentimiento") === "on";
+
+/** La casilla solo está en los comités con boletas al SII: en los demás no se toca lo guardado. */
+const pideFactura = (slug: string | null, formData: FormData) =>
+  siiHabilitado(slug) ? { pideFactura: formData.get("pideFactura") === "on" } : {};
 
 /** Vacío = sin teléfono (null); lo demás se normaliza a E.164. */
 function telefonoOpcional(valor: string | undefined) {
@@ -79,6 +85,7 @@ export async function crearSocio(
       numeroCliente: datos.numeroCliente,
       whatsappConsentimiento: aceptaWhatsapp(formData),
       whatsappConsentimientoAt: aceptaWhatsapp(formData) ? new Date() : null,
+      ...pideFactura(apr.slug, formData),
     });
   } catch (error) {
     const mensaje = textoErrorPg(error);
@@ -142,6 +149,7 @@ export async function editarSocio(
         whatsappConsentimientoAt: aceptaWhatsapp(formData)
           ? sql`coalesce(${socios.whatsappConsentimientoAt}, now())`
           : null,
+        ...pideFactura(apr.slug, formData),
         updatedAt: new Date(),
       })
       // El filtro por aprId impide editar un socio de otro comité.

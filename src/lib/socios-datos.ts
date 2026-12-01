@@ -22,6 +22,7 @@ export async function datosSocios(apr: { id: string; slug: string | null }): Pro
       activo: true,
       userId: true,
       whatsappConsentimiento: true,
+      pideFactura: true,
     },
   });
 

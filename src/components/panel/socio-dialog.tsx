@@ -30,6 +30,8 @@ export type SocioEditable = {
   numeroCliente: string | null;
   /** Aceptó recibir WhatsApp automáticos de su comité. */
   whatsappConsentimiento: boolean;
+  /** No se le emite boleta electrónica. */
+  pideFactura: boolean;
 };
 
 /** El siguiente N.º de arranque libre para cada tipo: el mayor que ya hay, más uno (1 si no hay ninguno con número). */
@@ -46,12 +48,15 @@ export function SocioDialog({
   onAbiertoChange,
   socio,
   siguientes,
+  conSii,
 }: {
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
   socio?: SocioEditable;
   /** Solo al crear: el N.º que se sugiere para cada tipo. Se puede cambiar o borrar. */
   siguientes?: Record<"SOCIO" | "USUARIO", string>;
+  /** El comité emite boletas al SII: se puede marcar quién pide factura. */
+  conSii: boolean;
 }) {
   const editando = Boolean(socio);
   // Al crear, el N.º de arranque parte con el siguiente libre de su tipo; si la persona lo toca, deja de cambiar solo.
@@ -163,6 +168,18 @@ export function SocioDialog({
               <option value="COMERCIAL">Comercial</option>
             </select>
           </div>
+
+          {conSii && (
+            <label className="flex items-center gap-2.5 text-[0.88rem] font-medium">
+              <input
+                type="checkbox"
+                name="pideFactura"
+                defaultChecked={v ? v.pideFactura === "on" : (socio?.pideFactura ?? false)}
+                className="size-4 shrink-0 accent-primary"
+              />
+              Pide factura
+            </label>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">

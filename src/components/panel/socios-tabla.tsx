@@ -203,8 +203,10 @@ export function SociosTabla({
   socios: delServidor,
   comite,
   urlSolicitud,
+  conSii,
 }: {
   socios: SocioFila[];
+  conSii: boolean;
   comite: { nombre: string; slug: string | null };
   urlSolicitud: string | null;
 }) {
@@ -1096,13 +1098,14 @@ export function SociosTabla({
       {/* Con la clave, cada vez que se abre el formulario parte de cero y sugiere el N.º que corresponde en ese momento. */}
       {ficha && <FichaSocioDialog socio={ficha} onCerrar={() => setFicha(null)} />}
 
-      <SocioDialog key={creando ? "nuevo" : "cerrado"} abierto={creando} onAbiertoChange={setCreando} siguientes={siguientesNumeros(socios)} />
+      <SocioDialog key={creando ? "nuevo" : "cerrado"} abierto={creando} onAbiertoChange={setCreando} siguientes={siguientesNumeros(socios)} conSii={conSii} />
 
       {editando && (
         <SocioDialog
           abierto
           onAbiertoChange={(v) => !v && setEditando(null)}
           socio={editando}
+          conSii={conSii}
         />
       )}
 

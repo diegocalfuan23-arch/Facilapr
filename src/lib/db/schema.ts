@@ -207,6 +207,8 @@ export const socios = pgTable(
      */
     whatsappConsentimiento: boolean("whatsappConsentimiento").notNull().default(false),
     whatsappConsentimientoAt: timestamp("whatsappConsentimientoAt", { precision: 3 }),
+    /** Pide factura: no se le emite boleta electrónica. */
+    pideFactura: boolean("pideFactura").notNull().default(false),
     /**
      * La cuenta de Better Auth del socio, si tiene panel propio. Sin FK
      * formal a propósito: `user` vive en auth-schema.ts, un módulo aparte

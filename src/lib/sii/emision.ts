@@ -40,6 +40,7 @@ export async function boletasSinEmitir(aprId: string, cuales: string | string[],
       rut: socios.rut,
       direccion: socios.direccion,
       numeroCliente: socios.numeroCliente,
+      pideFactura: socios.pideFactura,
     })
     .from(boletas)
     .innerJoin(socios, eq(boletas.socioId, socios.id))
@@ -54,7 +55,7 @@ export async function boletasSinEmitir(aprId: string, cuales: string | string[],
     )
     .orderBy(asc(socios.nombre), asc(boletas.id));
 
-  return filas.map(({ nombre, rut, direccion, numeroCliente, ...b }) => ({ ...b, socio: { nombre, rut, direccion, numeroCliente } }));
+  return filas.map(({ nombre, rut, direccion, numeroCliente, pideFactura, ...b }) => ({ ...b, socio: { nombre, rut, direccion, numeroCliente, pideFactura } }));
 }
 
 /** Los meses que tienen boletas, del más nuevo al más antiguo. */
@@ -236,14 +237,15 @@ export async function reemitir(aprId: string, documentoId: string): Promise<{ ok
           rut: socios.rut,
           direccion: socios.direccion,
           numeroCliente: socios.numeroCliente,
+          pideFactura: socios.pideFactura,
         })
         .from(boletas)
         .innerJoin(socios, eq(boletas.socioId, socios.id))
         .where(and(eq(boletas.id, documento.boletaId), eq(socios.aprId, aprId), ne(boletas.estado, "ANULADA")))
     : [];
   if (!boleta) return { ok: false, error: "Su boleta ya no existe: descártala." };
-  const { nombre, rut, direccion, numeroCliente, ...resto } = boleta;
-  const b: PorEmitir = { ...resto, socio: { nombre, rut, direccion, numeroCliente } };
+  const { nombre, rut, direccion, numeroCliente, pideFactura, ...resto } = boleta;
+  const b: PorEmitir = { ...resto, socio: { nombre, rut, direccion, numeroCliente, pideFactura } };
   const motivo = motivoParaNoEmitir(b);
   if (motivo) return { ok: false, error: `No se puede emitir: ${motivo.toLowerCase()}.` };
 
