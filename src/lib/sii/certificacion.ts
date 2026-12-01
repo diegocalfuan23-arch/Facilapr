@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { siiDocumentos, siiFolios } from "@/lib/db/schema";
 import { generarBoleta, totales, type DatosBoleta } from "@/lib/sii/dte/boleta";
@@ -87,7 +87,16 @@ export async function ultimoSet(aprId: string) {
   return filas.filter((f) => f.creado.getTime() === filas[0].creado.getTime());
 }
 
-/** El XML del consumo de folios del último set. */
+/** Lo emitido en pruebas en los mismos días que el set: el reporte es diario e informa todos los folios usados. */
+async function emitidasEsosDias(aprId: string, fechas: Set<string>) {
+  const filas = await db
+    .select({ tipo: siiDocumentos.tipo, folio: siiDocumentos.folio, datos: siiDocumentos.datos })
+    .from(siiDocumentos)
+    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, "certificacion"), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA"])));
+  return filas.filter((f) => fechas.has((f.datos as FotoDocumento).boleta.fecha));
+}
+
+/** El XML del consumo de folios de los días del último set. */
 export async function consumoDelSet(aprId: string, secuencia: number) {
   const f = await prepararFirma(aprId);
   if (!f.ok) return f;
@@ -96,8 +105,9 @@ export async function consumoDelSet(aprId: string, secuencia: number) {
   if (!f.resolucionPuesta) return { ok: false as const, error: "Falta la fecha de resolución (en Datos del emisor)." };
   if (!f.rutEnvia) return { ok: false as const, error: "Falta el RUT del dueño del certificado." };
 
+  const informadas = await emitidasEsosDias(aprId, new Set(set.map((d) => (d.datos as FotoDocumento).boleta.fecha)));
   const { bytes } = armarConsumo(
-    set.map((d) => {
+    informadas.map((d) => {
       const boleta = (d.datos as FotoDocumento).boleta;
       const { neto, iva, exento, total } = totales(boleta);
       return { tipo: d.tipo as 39 | 41, folio: d.folio, fecha: boleta.fecha, neto, iva, exento, total };
