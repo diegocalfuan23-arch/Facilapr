@@ -36,8 +36,8 @@ export type DatosBoleta = {
   /** El caso del set de pruebas al que responde («CASO-1»). Las boletas reales no lo llevan. */
   referencia?: string;
   /**
-   * La parte que paga la municipalidad (Ley 18.778): las líneas van con el precio completo, esto se descuenta y el
-   * total queda en lo que paga el socio. El subsidio se le factura aparte a la municipalidad.
+   * La parte que paga la municipalidad (Ley 18.778): se descuenta de las líneas y el total queda en lo que paga el
+   * socio. El impreso muestra el total, el subsidio y lo que se paga. El subsidio se le factura aparte a la municipalidad.
    */
   subsidio?: number;
 };
@@ -58,12 +58,32 @@ const entero = (n: number) => Number.isInteger(n) && n >= 0;
 
 type Totales = { servicio: number; total: number; neto?: number; iva?: number; exento?: number };
 
+/**
+ * Cuánto del subsidio se rebaja en cada línea: en proporción a su precio y sin dejar ninguna bajo cero. Va por línea
+ * porque el SII suma el detalle de la boleta sin mirar un descuento global, y la acepta «con reparos».
+ */
+export function rebajas(items: Pick<DatosBoleta["items"][number], "monto">[], subsidio = 0) {
+  const servicio = items.reduce((s, i) => s + i.monto, 0);
+  if (subsidio <= 0 || servicio <= 0) return items.map(() => 0);
+  const partes = items.map((i) => Math.min(i.monto, Math.floor((subsidio * i.monto) / servicio)));
+  // Los pesos que quedaron por el redondeo, de a uno donde quepan.
+  let resto = Math.min(subsidio, servicio) - partes.reduce((s, p) => s + p, 0);
+  for (let n = 0; resto > 0; n = (n + 1) % items.length) {
+    if (partes[n] < items[n].monto) {
+      partes[n]++;
+      resto--;
+    }
+  }
+  return partes;
+}
+
 /** `servicio` es el precio completo; `total`, lo que paga el socio, y sobre eso van el neto, el IVA o lo exento. */
 export function totales({ tipo, items, subsidio = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio">): Totales {
   const servicio = items.reduce((s, i) => s + i.monto, 0);
   const total = servicio - subsidio;
   if (tipo === 41) return { servicio, exento: total, total };
-  const exento = items.reduce((s, i) => s + (i.exento ? i.monto : 0), 0);
+  const rebaja = rebajas(items, subsidio);
+  const exento = items.reduce((s, i, n) => s + (i.exento ? i.monto - rebaja[n] : 0), 0);
   const afecto = total - exento;
   const neto = Math.round(afecto / (1 + IVA));
   return { servicio, neto, iva: afecto - neto, ...(exento ? { exento } : {}), total };
@@ -124,28 +144,24 @@ export function generarBoleta(
     texto(d.receptor.comuna ?? "", 20)
   )}</Receptor><Totales>${el("MntNeto", t.neto)}${el("MntExe", t.exento)}${el("IVA", t.iva)}${el("MntTotal", t.total)}</Totales></Encabezado>`;
 
+  const rebaja = rebajas(d.items, d.subsidio);
   const detalle = d.items
-    .map(
-      (i, n) =>
-        `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 41 || i.exento ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${el(
-          "QtyItem",
-          i.cantidad
-        )}${el("UnmdItem", texto(i.unidad ?? "", 4))}${el("PrcItem", i.precio)}${el("MontoItem", i.monto)}</Detalle>`
-    )
+    .map((i, n) => {
+      // Una línea con rebaja dice de dónde sale su valor: cantidad por precio, menos el descuento.
+      const cantidad = i.cantidad ?? (rebaja[n] ? 1 : undefined);
+      const precio = i.precio ?? (rebaja[n] ? i.monto : undefined);
+      return `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 41 || i.exento ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${el(
+        "QtyItem",
+        cantidad
+      )}${el("UnmdItem", texto(i.unidad ?? "", 4))}${el("PrcItem", precio)}${el("DescuentoMonto", rebaja[n] || null)}${el("MontoItem", i.monto - rebaja[n])}</Detalle>`;
+    })
     .join("\n");
-
-  const descuento = d.subsidio
-    ? `\n<DscRcgGlobal>${el("NroLinDR", 1)}${el("TpoMov", "D")}${el("GlosaDR", "Subsidio municipal")}${el("TpoValor", "$")}${el(
-        "ValorDR",
-        d.subsidio
-      )}${el("IndExeDR", d.tipo === 41 ? 1 : null)}</DscRcgGlobal>`
-    : "";
 
   const referencia = d.referencia
     ? `\n<Referencia>${el("NroLinRef", 1)}${el("CodRef", "SET")}${el("RazonRef", texto(d.referencia, 90))}</Referencia>`
     : "";
 
-  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${descuento}${referencia}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
+  const documento = `<Documento ID="${id}">\n${encabezado}\n${detalle}${referencia}\n${timbre}\n${el("TmstFirma", ahoraSii)}\n</Documento>`;
   // La boleta se firma sin ningún espacio de nombres: el SII la revisa como el texto `<DTE>` sacado del sobre, que no
   // declara ninguno. Con el del SII rechaza con «Firma DTE Incorrecta».
   const firma = firmar(documento, id, firmante, []);
