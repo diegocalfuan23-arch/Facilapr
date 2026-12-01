@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/apr-session";
 import { siiHabilitado } from "@/lib/sii/seguridad";
 import { boletaPdf } from "@/lib/sii/dte/impreso";
 import type { FotoDocumento } from "@/lib/sii/emision";
+import { reciboDeComite } from "@/lib/recibo";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,8 @@ export async function GET(_peticion: Request, { params }: { params: Promise<{ id
     emisor: foto.emisor,
     timbre,
     resolucion: foto.resolucion,
+    // Lecturas, deuda y formas de pago son de hoy; las del set de pruebas no tienen cobro detrás.
+    cobro: documento.boletaId ? await reciboDeComite(apr.id, documento.boletaId) : null,
     // Lo de pruebas no vale nunca; lo real, mientras el SII no lo reciba, tampoco.
     prueba:
       documento.ambiente !== "produccion"

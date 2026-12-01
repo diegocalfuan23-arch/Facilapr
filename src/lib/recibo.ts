@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aprs, boletas, socios } from "@/lib/db/schema";
+import { aprs, boletas, rutaParadas, rutas, socios } from "@/lib/db/schema";
+import { cortadosActuales, ordenesDeSocios } from "@/lib/ordenes-datos";
 import { puede, type Plan } from "@/lib/planes";
 import { qrComoImagen } from "@/lib/qr";
 import { formatearPeriodo, saldo } from "@/lib/boletas";
@@ -28,7 +29,15 @@ export type ReciboDatos = {
     rut: string | null;
     numeroCliente: string | null;
     direccion: string | null;
+    tipo: "SOCIO" | "USUARIO";
+    uso: "RESIDENCIAL" | "COMERCIAL";
   };
+  /** La ruta de lectura en que está el arranque. */
+  ruta: string | null;
+  /** El consumo de hasta seis meses, del más antiguo a este. */
+  historial: { periodo: string; m3: number }[];
+  /** Si hay un corte hecho o en trámite. */
+  avisoCorte: string | null;
   periodo: string;
   fechaEmision: Date;
   fechaVencimiento: Date;
@@ -89,6 +98,8 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
       socioRut: socios.rut,
       socioNumero: socios.numeroCliente,
       socioDireccion: socios.direccion,
+      socioTipo: socios.tipo,
+      socioUso: socios.uso,
       comiteNombre: aprs.nombre,
       comiteRazonSocial: aprs.razonSocial,
       comiteRut: aprs.rut,
@@ -116,6 +127,27 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
         .where(and(inArray(boletas.socioId, idsSocio), ne(boletas.estado, "ANULADA"), sql`${boletas.montoTotal} > ${boletas.montoPagado}`))
         .orderBy(asc(boletas.periodo))
     : [];
+
+  const consumos = idsSocio.length
+    ? await db
+        .select({ socioId: boletas.socioId, periodo: boletas.periodo, m3: boletas.consumoM3 })
+        .from(boletas)
+        .where(and(inArray(boletas.socioId, idsSocio), ne(boletas.estado, "ANULADA"), isNotNull(boletas.consumoM3)))
+        .orderBy(asc(boletas.periodo))
+    : [];
+  const paradas = idsSocio.length
+    ? await db
+        .select({ socioId: rutaParadas.socioId, nombre: rutas.nombre })
+        .from(rutaParadas)
+        .innerJoin(rutas, eq(rutas.id, rutaParadas.rutaId))
+        .where(and(inArray(rutaParadas.socioId, idsSocio), eq(rutas.aprobada, true), eq(rutas.archivada, false), eq(rutas.labor, "LECTURAS")))
+        .orderBy(asc(rutas.nombre))
+    : [];
+  const ordenesSocios = await ordenesDeSocios(idsSocio);
+  const cortados = new Set(cortadosActuales(ordenesSocios).map((o) => o.socioId));
+  const porCortar = new Set(
+    ordenesSocios.filter((o) => o.tipo === "CORTE" && ["SOLICITADA", "EN_TRAMITE", "POR_CONFIRMAR"].includes(o.estado)).map((o) => o.socioId)
+  );
 
   const dominio = process.env.NEXT_PUBLIC_DOMINIO_RAIZ ?? "facilapr.cl";
   const portales = new Map<string, ReciboDatos["portal"]>();
@@ -146,7 +178,15 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
       rut: f.socioRut,
       numeroCliente: f.socioNumero,
       direccion: f.socioDireccion,
+      tipo: f.socioTipo,
+      uso: f.socioUso,
     },
+    ruta: paradas.find((p) => p.socioId === f.socioId)?.nombre ?? null,
+    historial: consumos
+      .filter((c) => c.socioId === f.socioId && c.periodo <= f.periodo)
+      .slice(-6)
+      .map((c) => ({ periodo: c.periodo, m3: c.m3! })),
+    avisoCorte: cortados.has(f.socioId) ? "SERVICIO CORTADO" : porCortar.has(f.socioId) ? "CORTE EN TRÁMITE" : null,
     periodo: f.periodo,
     fechaEmision: f.fechaEmision,
     fechaVencimiento: f.fechaVencimiento,

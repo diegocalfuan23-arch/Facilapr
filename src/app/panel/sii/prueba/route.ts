@@ -6,6 +6,7 @@ import { cifradoListo, descifrarSii, siiHabilitado } from "@/lib/sii/seguridad";
 import { generarBoleta, type DatosBoleta, type Emisor } from "@/lib/sii/dte/boleta";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { boletaPdf } from "@/lib/sii/dte/impreso";
+import type { ReciboDatos } from "@/lib/recibo";
 import { certificadoDePrueba, foliosDePrueba } from "@/lib/sii/dte/prueba";
 import { armarSobre } from "@/lib/sii/dte/sobre";
 import { rutSii } from "@/lib/sii/dte/xml";
@@ -67,7 +68,31 @@ export async function GET() {
     const boleta = generarBoleta(datos, { emisor, caf: foliosDePrueba(rut, tipo), firmante });
     // El sobre se arma para comprobar que se puede; no se guarda ni se envía.
     armarSobre([boleta], { rutEmisor: rut, rutEnvia: config?.representanteRut ?? rut, resolucion, firmante });
-    const pdf = await boletaPdf(datos, { emisor, timbre: boleta.timbre, resolucion, prueba: nota });
+    // El resto de la hoja con consumos inventados, para ver cómo queda completa.
+    const mes = (atras: number) => new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1 - atras, 1)).toISOString().slice(0, 7);
+    const cobro: ReciboDatos = {
+      id: "muestra",
+      comite: { nombre: apr.nombre, razonSocial: apr.razonSocial, rut: apr.rut, direccion: apr.direccion, comuna: apr.comuna ?? "", telefono: apr.telefono, infoPago: apr.infoPago, logo: apr.logoUrl },
+      socio: { nombre: datos.receptor.nombre, rut: datos.receptor.rut, numeroCliente: "100", direccion: datos.receptor.direccion, tipo: "SOCIO", uso: "RESIDENCIAL" },
+      ruta: null,
+      historial: [9, 14, 11, 8, 10, 12].map((m3, i) => ({ periodo: mes(5 - i), m3 })),
+      avisoCorte: null,
+      periodo: mes(0),
+      fechaEmision: new Date(),
+      fechaVencimiento: new Date(`${enQuinceDias}T12:00:00Z`),
+      lecturaAnterior: 450,
+      lecturaActual: 462,
+      consumoM3: 12,
+      cargoFijo: null,
+      valorM3: null,
+      montoSubsidio: 0,
+      montoTotal: datos.items.reduce((s, i) => s + i.monto, 0),
+      montoPagado: 0,
+      estado: "PENDIENTE",
+      portal: null,
+      deudaAnterior: [],
+    };
+    const pdf = await boletaPdf(datos, { emisor, timbre: boleta.timbre, resolucion, prueba: nota, cobro });
     return new Response(Buffer.from(pdf), {
       headers: {
         "content-type": "application/pdf",
