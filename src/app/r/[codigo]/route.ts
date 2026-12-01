@@ -2,11 +2,13 @@ import { NextRequest } from "next/server";
 import { boletaIdDeCodigo } from "@/lib/recibo-enlace";
 import { generarReciboPdf } from "@/lib/recibo-pdf";
 import { reciboPorId } from "@/lib/recibo";
+import { boletaElectronicaDe } from "@/lib/sii/entrega";
 
 /**
- * Recibo en PDF a partir del enlace firmado que va en el WhatsApp. Sin sesión:
- * lo que protege el recibo es que el código es imposible de adivinar. Un código
- * alterado, o una boleta anulada, responde 404 sin dar pistas.
+ * El PDF de un cobro a partir del enlace firmado que va en el WhatsApp: la boleta
+ * electrónica si el comité ya la emitió y, si no, su recibo. Sin sesión: lo que
+ * lo protege es que el código es imposible de adivinar. Un código alterado, o una
+ * boleta anulada, responde 404 sin dar pistas.
  */
 export async function GET(
   _req: NextRequest,
@@ -22,8 +24,9 @@ export async function GET(
     return new Response("No encontrado.", { status: 404 });
   }
 
-  const pdf = await generarReciboPdf(recibo);
-  const nombre = `Recibo ${recibo.periodo} ${recibo.socio.nombre}`
+  const electronica = await boletaElectronicaDe(recibo);
+  const pdf = electronica?.pdf ?? (await generarReciboPdf(recibo));
+  const nombre = `${electronica ? `Boleta ${electronica.folio}` : "Recibo"} ${recibo.periodo} ${recibo.socio.nombre}`
     .replace(/[^\w\s.-]/g, "")
     .trim()
     .replace(/\s+/g, "-");
