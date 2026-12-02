@@ -1,9 +1,8 @@
-import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aprs, boletas, invitaciones, lecturas, siiDocumentos, socios } from "@/lib/db/schema";
-import { user } from "@/lib/db/auth-schema";
+import { aprs } from "@/lib/db/schema";
 import { DIAS_HASTA_BORRADO } from "@/lib/retencion";
-import { borrarArchivos, clavesDeSocios } from "@/lib/adjuntos";
+import { borrarComite } from "@/lib/borrar-comite";
 
 /**
  * Elimina las cuentas cuyo cierre se solicitó hace más de 90 días, que es lo
@@ -45,44 +44,9 @@ async function ejecutar(request: Request) {
   const borradas: string[] = [];
 
   for (const apr of vencidas) {
-    // Las boletas electrónicas que llegaron al SII se conservan 6 años: ese comité no se borra solo.
-    const [conservar] = await db
-      .select({ id: siiDocumentos.id })
-      .from(siiDocumentos)
-      .where(
-        and(eq(siiDocumentos.aprId, apr.id), eq(siiDocumentos.ambiente, "produccion"), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA", "ANULADA"]))
-      )
-      .limit(1);
-    if (conservar) {
-      console.warn("Mantenimiento: no se borra un comité con boletas electrónicas que conservar", apr.id);
-      continue;
-    }
-
-    const idsSocios = (
-      await db.query.socios.findMany({
-        where: eq(socios.aprId, apr.id),
-        columns: { id: true },
-      })
-    ).map((s) => s.id);
-
-    if (idsSocios.length > 0) {
-      await db.delete(lecturas).where(inArray(lecturas.socioId, idsSocios));
-      await db.delete(boletas).where(inArray(boletas.socioId, idsSocios));
-    }
-
-    await db.delete(invitaciones).where(eq(invitaciones.aprId, apr.id));
-    // Las solicitudes de acceso de sus socios caen en cascada al borrar
-    // socios: SolicitudAcceso.socioId tiene onDelete: "cascade".
-    const archivos = await clavesDeSocios(idsSocios);
-    await db.delete(socios).where(eq(socios.aprId, apr.id));
-    await borrarArchivos(archivos);
-
-    // Las cuentas de acceso del comité: sin ellas nadie podría entrar a un
-    // APR que ya no existe, y quedarían huérfanas.
-    await db.delete(user).where(eq(user.aprId, apr.id));
-    await db.delete(aprs).where(eq(aprs.id, apr.id));
-
-    borradas.push(apr.nombre);
+    const r = await borrarComite(apr.id);
+    if (r.ok) borradas.push(r.nombre);
+    else console.warn("Mantenimiento: no se borró un comité", apr.id, r.error);
   }
 
   return Response.json({
