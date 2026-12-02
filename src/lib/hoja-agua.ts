@@ -231,7 +231,7 @@ export async function hojaAguaPdf(d: HojaAgua): Promise<Uint8Array> {
     escribir(d.vencimiento, derecha - 10, ys, 10, { fuente: negrita, alinear: "derecha" });
     ys -= 18;
   }
-  if (d.estado) escribir(d.estado.toUpperCase(), derecha - 10, ys, 9, { fuente: negrita, color: GRIS, alinear: "derecha" });
+  if (d.estado) escribir(d.estado.toUpperCase(), derecha - 10, ys, 9, { fuente: negrita, color: /^vencida/i.test(d.estado) ? ROJO : GRIS, alinear: "derecha" });
 
   if (d.timbre) {
     // Manual de muestras impresas del SII: a 2 cm o más del borde izquierdo, entre 2×5 y 4×9 cm, con margen en blanco.

@@ -108,9 +108,10 @@ export async function boletaPdf(
     comoPagar: cobro?.comite.infoPago?.trim() || null,
     aviso: cobro?.avisoCorte ?? null,
     totales: montos,
-    totalAPagar: ["TOTAL A PAGAR", clp(aPagar)],
+    // Pagada, en vez de $0; vencida, con la salida que tiene el socio.
+    totalAPagar: ["TOTAL A PAGAR", cobro?.estado === "PAGADA" && aPagar === 0 ? "PAGADA" : clp(aPagar)],
     vencimiento: boleta.servicio === 3 ? null : fecha(boleta.vencimiento),
-    estado: null,
+    estado: cobro?.estado === "VENCIDA" ? "Vencida · puede repactar" : null,
     timbre: {
       png: await codigoDelTimbre(timbre),
       leyendas: ["Timbre Electrónico SII", `Res. ${resolucion.numero} de ${resolucion.fecha.slice(0, 4)} - Verifique documento: www.sii.cl`],
