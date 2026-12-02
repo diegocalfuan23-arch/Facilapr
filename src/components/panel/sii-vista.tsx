@@ -281,7 +281,7 @@ export function SiiVista({
                     Quedan {foliosDisponibles(f)} · autorizados el {f.fechaAutorizacion}
                   </p>
                 </div>
-                {f.siguiente === f.desde && (
+                {(f.siguiente === f.desde || !real) && (
                   <Button variant="ghost" size="icon" aria-label={`Quitar los folios ${f.desde} a ${f.hasta}`} onClick={() => setQuitando(f)}>
                     <Trash2 />
                   </Button>

@@ -350,13 +350,13 @@ export async function pedirFoliosAutomatico(tipo: number, cantidad: number, auto
     : { ok: false, error: `El SII entregó los folios ${respuesta.caf.desde} a ${respuesta.caf.hasta}, pero no se pudieron guardar: ${guardado.error} Descárgalos en sii.cl y cárgalos con el archivo.` };
 }
 
-/** Quita un tramo que no se ha usado. Uno usado se conserva: sus folios ya están en documentos emitidos. */
+/** Quita un tramo. En producción uno usado se conserva: sus folios ya están en documentos reales. En pruebas se puede quitar siempre. */
 export async function quitarFolios(id: string): Promise<ResultadoSii> {
   const c = await comite();
   if (!c.ok) return c;
-  const fila = await db.query.siiFolios.findFirst({ where: and(eq(siiFolios.id, id), eq(siiFolios.aprId, c.apr.id)), columns: { desde: true, siguiente: true } });
+  const fila = await db.query.siiFolios.findFirst({ where: and(eq(siiFolios.id, id), eq(siiFolios.aprId, c.apr.id)), columns: { desde: true, siguiente: true, ambiente: true } });
   if (!fila) return { ok: false, error: "No encontramos esos folios." };
-  if (fila.siguiente !== fila.desde) return { ok: false, error: "Ya se usaron folios de ese archivo: no se puede quitar." };
+  if (fila.siguiente !== fila.desde && fila.ambiente !== "certificacion") return { ok: false, error: "Ya se usaron folios de ese archivo: no se puede quitar." };
   await db.delete(siiFolios).where(eq(siiFolios.id, id));
   revalidatePath("/panel/sii");
   return { ok: true };
