@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { foliosDisponibles, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
+import { FOLIOS_BAJOS, foliosDisponibles, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
 import { MAXIMO_POR_PEDIDO } from "@/lib/sii/pedido-folios";
 import { formatearRut } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -33,8 +33,6 @@ type Folio = { id: string; tipo: number; desde: number; hasta: number; siguiente
 
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 const GRIS = "text-[#5B5970]";
-/** Desde aquí se avisa que quedan pocos folios. */
-const FOLIOS_BAJOS = 20;
 const dia = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Santiago" });
 
 /** Una acción de formulario que avisa cuando salió bien. */

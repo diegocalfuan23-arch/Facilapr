@@ -40,3 +40,6 @@ export function leerCaf(xml: string): Caf | null {
 
 /** Folios que quedan por usar de un tramo. */
 export const foliosDisponibles = (f: { hasta: number; siguiente: number }) => Math.max(0, f.hasta - f.siguiente + 1);
+
+/** Cuando quedan tantos folios o menos, se avisa para pedir más. */
+export const FOLIOS_BAJOS = 20;
