@@ -125,6 +125,12 @@ export function SiiVista({
   const conEmisor = Boolean(emisor?.rutEmisor);
   const conCertificado = Boolean(emisor?.certificadoNombre);
   const disponibles = folios.filter((f) => f.tipo === emisor?.tipoBoleta).reduce((s, f) => s + foliosDisponibles(f), 0);
+  // Se avisa por cada tipo que el comité usa: el configurado y los que ya tiene cargados.
+  const bajos = TIPOS_BOLETA.map((t) => ({
+    nombre: t.nombre,
+    quedan: folios.filter((f) => f.tipo === t.tipo).reduce((s, f) => s + foliosDisponibles(f), 0),
+    usa: t.tipo === emisor?.tipoBoleta || folios.some((f) => f.tipo === t.tipo),
+  })).filter((t) => t.usa && t.quedan <= FOLIOS_BAJOS);
 
   const campo = (name: keyof Emisor | "rutEmisor", etiqueta: string, inicial: string, props: React.ComponentProps<typeof Input> = {}) => (
     <div className="flex flex-col gap-1">
@@ -284,11 +290,12 @@ export function SiiVista({
             ))}
           </ul>
         )}
-        {conCertificado && disponibles <= FOLIOS_BAJOS && (
-          <p className="rounded-lg bg-[#FFF3E0] px-3 py-2 text-sm font-medium text-[#8A4B00]">
-            {disponibles === 0 ? "No quedan folios." : `Quedan ${disponibles} folios.`}
-          </p>
-        )}
+        {conCertificado &&
+          bajos.map((t) => (
+            <p key={t.nombre} className="rounded-lg bg-[#FFF3E0] px-3 py-2 text-sm font-medium text-[#8A4B00]">
+              {t.quedan === 0 ? `No quedan folios de ${t.nombre.toLowerCase()}.` : `Quedan ${t.quedan} folios de ${t.nombre.toLowerCase()}.`}
+            </p>
+          ))}
         {conCertificado && (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-end gap-2">
