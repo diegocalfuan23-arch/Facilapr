@@ -101,6 +101,7 @@ export function NuevoPagoDialog({
   costoReconexion,
   boletas,
   comite,
+  socioInicial = null,
   onCerrar,
 }: {
   /** Los que tienen boletas con saldo: solo ellos pueden pagar una boleta. */
@@ -110,6 +111,8 @@ export function NuevoPagoDialog({
   costoReconexion: number | null;
   boletas: BoletaPendiente[];
   comite: DatosComiteWhatsApp;
+  /** Abre ya puesto en este socio, con sus boletas por pagar marcadas y pago por transferencia (viene de su comprobante en el chat). */
+  socioInicial?: string | null;
   onCerrar: () => void;
 }) {
   const [hoyFecha] = useState(() => new Date());
@@ -118,10 +121,10 @@ export function NuevoPagoDialog({
   const [tipo, setTipo] = useState<Tipo>("BOLETA");
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("deuda");
-  const [socioId, setSocioId] = useState<string | null>(null);
-  const [marcadas, setMarcadas] = useState<string[]>([]);
+  const [socioId, setSocioId] = useState<string | null>(() => (socioInicial && todosLosSocios.some((s) => s.id === socioInicial) ? socioInicial : null));
+  const [marcadas, setMarcadas] = useState<string[]>(() => (socioInicial ? boletas.filter((b) => b.socioId === socioInicial).map((b) => b.id) : []));
   const [fecha, setFecha] = useState(hoy);
-  const [medio, setMedio] = useState<string>("EFECTIVO");
+  const [medio, setMedio] = useState<string>(socioInicial ? "TRANSFERENCIA" : "EFECTIVO");
   const [referencia, setReferencia] = useState("");
   const [monto, setMonto] = useState("");
   const [detalle, setDetalle] = useState("");

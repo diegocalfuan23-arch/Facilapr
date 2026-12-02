@@ -179,6 +179,7 @@ function Comprobante({ p, onCerrar, onCorregir, onEliminar, onVerSocio, onEnviar
 /** Todos los pagos que ha registrado el comité, con búsqueda y filtro por medio. */
 export function PagosTabla({
   datos,
+  registrarDe = null,
   costoReconexion,
   comite,
   mpConectado = false,
@@ -188,6 +189,8 @@ export function PagosTabla({
 }: {
   /** Pagos, socios, boletas por pagar y mensajes del mes: parte con lo que trajo el servidor y se actualiza sola. */
   datos: DatosPagos;
+  /** Viene del chat («Registrar pago» junto al comprobante de un socio): abre el pago ya puesto en ese socio. */
+  registrarDe?: string | null;
   costoReconexion: number | null;
   comite: DatosComiteWhatsApp;
   /** El comité conectó su cuenta de Mercado Pago: se puede cobrar con link de pago. */
@@ -204,7 +207,8 @@ export function PagosTabla({
   const { pagos, resumen, socios, todosLosSocios, boletasPendientes, cupoWhatsapp } = data;
   /** Después de cualquier cambio, la lista se vuelve a pedir enseguida. */
   const volverAPedir = useCallback(() => void cliente.invalidateQueries({ queryKey: ["pagos"] }), [cliente]);
-  const [registrando, setRegistrando] = useState(false);
+  const [registrando, setRegistrando] = useState(Boolean(registrarDe));
+  const [socioInicial, setSocioInicial] = useState(registrarDe);
   const [corrigiendo, setCorrigiendo] = useState<PagoFila | null>(null);
   const [conLink, setConLink] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -701,8 +705,14 @@ export function PagosTabla({
           costoReconexion={costoReconexion}
           boletas={boletasPendientes}
           comite={comite}
+          socioInicial={socioInicial}
           onCerrar={() => {
             setRegistrando(false);
+            // Lo que venía del chat se usa una vez: la próxima vez parte de cero, y recargar no lo vuelve a abrir.
+            if (socioInicial) {
+              setSocioInicial(null);
+              window.history.replaceState(null, "", "/panel/pagos");
+            }
             volverAPedir();
           }}
         />

@@ -338,7 +338,7 @@ function BotonAsistente({ estado, onClick }: { estado: { activa: boolean; texto:
 }
 
 /** Un mensaje: a la izquierda lo del socio; a la derecha lo de la IA (lila) y lo de la directiva (morado). */
-function Burbuja({ m, primero, acciones }: { m: MensajeChat; primero: boolean; acciones?: React.ReactNode }) {
+function Burbuja({ m, primero, acciones, registrarPago }: { m: MensajeChat; primero: boolean; acciones?: React.ReactNode; registrarPago?: string }) {
   const mio = m.remitente !== "SOCIO";
   const ia = m.remitente === "IA";
   const f = new Date(m.createdAt);
@@ -375,6 +375,12 @@ function Burbuja({ m, primero, acciones }: { m: MensajeChat; primero: boolean; a
             </span>
           </div>
         </div>
+        {registrarPago && m.remitente === "SOCIO" && m.adjunto ? (
+          <Link href={registrarPago} className="mt-1 inline-flex items-center gap-1 px-1 text-[12px] font-semibold text-[#2A07A8] hover:underline">
+            <CreditCard className="size-3.5" aria-hidden />
+            Registrar pago
+          </Link>
+        ) : null}
         {m.entrega ? (
           <span className="mt-1 max-w-full px-1 text-[11px] font-medium text-[#A32020]">
             {m.entrega === "FUERA_DE_VENTANA" ? "No salió por WhatsApp: pasaron más de 24 h desde su último mensaje." : "No se pudo entregar por WhatsApp."}
@@ -757,6 +763,7 @@ function ChatConSocio({
                   key={f.m.id}
                   m={f.m}
                   primero={f.primero}
+                  registrarPago={`/panel/pagos?registrar=${encodeURIComponent(socioId)}`}
                   acciones={
                     f.m.remitente === "DIRECTIVA" ? (
                       <DropdownMenu>

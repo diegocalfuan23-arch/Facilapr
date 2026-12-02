@@ -11,9 +11,9 @@ export const metadata: Metadata = {
   title: "Pagos",
 };
 
-export default async function PagosPage({ searchParams }: { searchParams: Promise<{ mp?: string; detalle?: string }> }) {
+export default async function PagosPage({ searchParams }: { searchParams: Promise<{ mp?: string; detalle?: string; registrar?: string }> }) {
   const { apr } = await requireFinanzas();
-  const { mp, detalle } = await searchParams;
+  const { mp, detalle, registrar } = await searchParams;
   const conexionMp = apr.mercadoPagoHabilitado ? await estadoConexion(apr.id) : null;
   const datos = await datosPagos(apr);
 
@@ -21,6 +21,7 @@ export default async function PagosPage({ searchParams }: { searchParams: Promis
     <ConsultasProvider>
       <PagosTabla
         datos={datos}
+        registrarDe={registrar?.slice(0, 64) || null}
         costoReconexion={apr.costoReconexion || null}
         comite={{
           nombre: apr.nombre,
