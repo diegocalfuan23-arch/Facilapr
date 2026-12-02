@@ -1,6 +1,6 @@
 /** Qué lleva en la boleta electrónica cada boleta del comité, y cuáles todavía no se pueden emitir. Sin base de datos. */
 
-import { formatearPeriodo } from "@/lib/boletas";
+import { formatearPeriodo, OBSERVACION_CORTADO } from "@/lib/boletas";
 import type { DatosBoleta } from "@/lib/sii/dte/boleta";
 import { rutSii, texto } from "@/lib/sii/dte/xml";
 
@@ -19,6 +19,8 @@ export type BoletaPorEmitir = {
 export function motivoParaNoEmitir(b: BoletaPorEmitir): string | null {
   // Una deuda de antes puede tener ya su documento: emitirla la declararía dos veces.
   if (b.observacion === "Deuda anterior") return "Es una deuda anterior";
+  // El cargo fijo de un socio cortado queda como deuda: emitirlo al SII lo decide el comité con su contador.
+  if (b.observacion === OBSERVACION_CORTADO) return "Servicio cortado";
   // A quien pide factura le corresponde ese documento: una boleta declararía la venta con el equivocado.
   if (b.socio.pideFactura) return "Pide factura";
   // El socio no paga nada: no hay venta que declararle a él, solo la factura a la municipalidad.

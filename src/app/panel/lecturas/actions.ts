@@ -14,7 +14,9 @@ import { crearInvitacion } from "@/lib/invitaciones";
 import {
   calcularDesdeLecturas,
   estadoQueCorresponde,
+  montoDeSubsidio,
   normalizarPeriodo,
+  OBSERVACION_CORTADO,
   tarifasPara,
   type EstadoBoleta,
 } from "@/lib/boletas";
@@ -22,6 +24,7 @@ import { usoDeSocio } from "@/lib/tarifas";
 import { subsidioDe } from "@/lib/subsidios";
 import { bloqueoSii } from "@/lib/sii/bloqueo";
 import { emitirAlAprobarLecturas } from "@/lib/sii/automatico";
+import { cortadosActuales, ordenesDelComite } from "@/lib/ordenes-datos";
 
 export type ResultadoAccion = { ok: true } | { ok: false; error: string };
 
@@ -699,4 +702,60 @@ export async function generarInvitacionOperador(rol: "OPERADOR" | "TESORERO" = "
 
   const dominio = process.env.NEXT_PUBLIC_DOMINIO_RAIZ ?? "facilapr.cl";
   return { ok: true, url: `https://${dominio}/invitacion/${invitacion.codigo}`, comite: apr.nombre };
+}
+
+export type ResultadoCargoFijo = { ok: true; creadas: number; yaTenian: number } | { ok: false; error: string };
+
+/**
+ * Crea la boleta del mes, solo con el cargo fijo, a cada socio con el servicio cortado (corte completado y sin reposición).
+ * Sin consumo ni lecturas; el subsidio, si lo tiene, se aplica igual. Quien ya tiene boleta ese mes no se toca, así que
+ * repetirlo no duplica nada. No se emite al SII: queda como deuda.
+ */
+export async function generarCargoFijoCortados(periodoCrudo: string): Promise<ResultadoCargoFijo> {
+  const { apr } = await requireAdmin();
+  const periodo = normalizarPeriodo(String(periodoCrudo ?? ""));
+  if (!periodo) return { ok: false, error: "El mes no es válido." };
+
+  const cortados = cortadosActuales(await ordenesDelComite(apr.id));
+  if (cortados.length === 0) return { ok: true, creadas: 0, yaTenian: 0 };
+
+  const fechaEmision = new Date();
+  const fechaVencimiento = new Date(fechaEmision.getTime() + apr.diasVencimiento * 86_400_000);
+  let creadas = 0;
+  let yaTenian = 0;
+
+  for (const corte of cortados) {
+    const tarifas = tarifasPara(apr, await usoDeSocio(corte.socioId));
+    if (tarifas.cargoFijo === null || tarifas.valorM3 === null) {
+      return { ok: false, error: "Define el cargo fijo y el valor del m³ en Configuración → Facturación." };
+    }
+    const existente = await db.query.boletas.findFirst({
+      where: and(eq(boletas.socioId, corte.socioId), eq(boletas.periodo, periodo)),
+      columns: { id: true },
+    });
+    if (existente) {
+      yaTenian++;
+      continue;
+    }
+    const montoSubsidio = montoDeSubsidio(tarifas.cargoFijo, tarifas.valorM3, 0, await subsidioDe(corte.socioId, periodo));
+    const montoTotal = tarifas.cargoFijo - montoSubsidio;
+    await db.insert(boletas).values({
+      socioId: corte.socioId,
+      periodo,
+      montoTotal,
+      montoPagado: 0,
+      estado: estadoQueCorresponde(montoTotal, 0, fechaVencimiento, "PENDIENTE"),
+      fechaEmision,
+      fechaVencimiento,
+      consumoM3: 0,
+      cargoFijo: tarifas.cargoFijo,
+      valorM3: tarifas.valorM3,
+      montoSubsidio,
+      observacion: OBSERVACION_CORTADO,
+    });
+    creadas++;
+  }
+  refrescarPantallas();
+  revalidatePath("/panel/lecturas");
+  return { ok: true, creadas, yaTenian };
 }

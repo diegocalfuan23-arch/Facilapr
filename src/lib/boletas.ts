@@ -6,6 +6,9 @@
 
 export type EstadoBoleta = "PENDIENTE" | "PAGADA" | "VENCIDA" | "ANULADA";
 
+/** Lo que lleva la boleta de un socio con el servicio cortado: solo el cargo fijo. */
+export const OBSERVACION_CORTADO = "Cargo fijo, servicio cortado";
+
 export type Tarifas = {
   cargoFijo: number | null;
   valorM3: number | null;

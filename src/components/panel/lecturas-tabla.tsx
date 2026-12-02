@@ -14,6 +14,7 @@ import {
   Droplets,
   FileUp,
   Loader2,
+  Lock,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -30,6 +31,7 @@ import {
   aprobarLecturasListas,
   editarLectura,
   eliminarLectura,
+  generarCargoFijoCortados,
   rechazarLectura,
   registrarLectura,
   type ResultadoAccion,
@@ -255,6 +257,7 @@ export function LecturasTabla({ datos }: { datos: DatosLecturas }) {
   const [rechazando, setRechazando] = useState<LecturaFila | null>(null);
   const [iniciales, setIniciales] = useState(false);
   const [aprobandoListas, setAprobandoListas] = useState(false);
+  const [cargoFijo, setCargoFijo] = useState(false);
   const [editando, setEditando] = useState<LecturaFila | null>(null);
   const [eliminando, setEliminando] = useState<LecturaFila | null>(null);
   const [confirmando, setConfirmando] = useState<{
@@ -388,6 +391,10 @@ export function LecturasTabla({ datos }: { datos: DatosLecturas }) {
           <Button variant="outline" data-tour="lec-archivo" onClick={() => setIniciales(true)} className="h-10 rounded-lg border-[#E4E1F0] bg-white font-semibold">
             <FileUp />
             Cargar desde archivo
+          </Button>
+          <Button variant="outline" onClick={() => setCargoFijo(true)} className="h-10 rounded-lg border-[#E4E1F0] bg-white font-semibold">
+            <Lock />
+            Cargo fijo a cortados
           </Button>
           <Button data-tour="lec-nueva" onClick={abrirPanel} disabled={socios.length === 0} className="h-10 rounded-lg px-4 font-semibold">
             <Plus />
@@ -561,6 +568,8 @@ export function LecturasTabla({ datos }: { datos: DatosLecturas }) {
 
       <LecturasMasivasDialog abierto={iniciales} onAbiertoChange={setIniciales} />
 
+      <CargoFijoCortadosDialog abierto={cargoFijo} onAbiertoChange={setCargoFijo} periodo={actual} onHecho={() => volverAPedir()} />
+
       <AprobarListasDialog abierto={aprobandoListas} onAbiertoChange={setAprobandoListas} listas={listas} onHecho={() => volverAPedir()} />
 
       <EditarLecturaDialog
@@ -629,6 +638,62 @@ function useAprobarLectura(
  * retroceden): genera de una vez sus boletas. Las dudosas (primera lectura,
  * menor que la anterior) no entran: se resuelven de a una.
  */
+function CargoFijoCortadosDialog({
+  abierto,
+  onAbiertoChange,
+  periodo,
+  onHecho,
+}: {
+  abierto: boolean;
+  onAbiertoChange: (v: boolean) => void;
+  periodo: string;
+  onHecho: () => void;
+}) {
+  const [trabajando, iniciar] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function generar() {
+    setError(null);
+    iniciar(async () => {
+      const r = await generarCargoFijoCortados(periodo);
+      if (!r.ok) return setError(r.error);
+      onAbiertoChange(false);
+      onHecho();
+      toast.success(
+        r.creadas === 0
+          ? r.yaTenian > 0
+            ? "Todos ya tenían su boleta de este mes"
+            : "No hay socios con el servicio cortado"
+          : `${r.creadas} ${r.creadas === 1 ? "boleta creada" : "boletas creadas"}`
+      );
+    });
+  }
+
+  return (
+    <Dialog open={abierto} onOpenChange={(v) => { onAbiertoChange(v); if (!v) setError(null); }}>
+      <DialogContent className="rounded-2xl p-6 sm:max-w-110">
+        <DialogHeader>
+          <DialogTitle className="text-lg font-semibold">Cargo fijo a cortados</DialogTitle>
+          <DialogDescription>{formatearPeriodo(periodo)}</DialogDescription>
+        </DialogHeader>
+        <p className="text-[0.9rem] leading-relaxed">
+          Se crea la boleta del mes, solo con el cargo fijo, a cada socio con el servicio cortado. Quien ya tiene boleta este mes no se toca.
+        </p>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onAbiertoChange(false)} disabled={trabajando}>
+            Cancelar
+          </Button>
+          <Button onClick={generar} disabled={trabajando}>
+            {trabajando && <Loader2 className="animate-spin" />}
+            Crear boletas
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function AprobarListasDialog({
   abierto,
   onAbiertoChange,
