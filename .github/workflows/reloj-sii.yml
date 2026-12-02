@@ -1,0 +1,30 @@
+# El SII pide mandar cada boleta en máximo una hora. Esto reintenta lo que no salió y recoge las respuestas.
+name: Reloj SII
+
+on:
+  schedule:
+    # Cada 15 minutos de 08:00 a 24:00 en Chile (hora de verano; de noche no se aprueban lecturas y la base descansa).
+    # GitHub puede atrasarlo unos minutos cuando está cargado.
+    - cron: "7,22,37,52 11-23,0-2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: reloj-sii
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Reintentar envíos y recoger respuestas
+        env:
+          SECRETO: ${{ secrets.SII_RELOJ_SECRET }}
+        # La respuesta no se imprime: los registros de un repositorio público los ve cualquiera.
+        run: |
+          curl --fail --silent --show-error --max-time 320 --retry 2 --retry-delay 20 \
+            --request POST --header "Authorization: Bearer $SECRETO" \
+            --output /dev/null --write-out "Respuesta %{http_code}\n" \
+            https://facilapr.cl/api/cron/sii
