@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { mensajesWhatsapp, type TipoMensajeWhatsapp } from "@/lib/db/schema";
+import { mensajesWhatsapp } from "@/lib/db/schema";
 import type { Plan } from "@/lib/planes";
 import { MENSAJES_WHATSAPP_PRUEBA, pruebaActiva } from "@/lib/prueba";
 import { credencialesDelComite } from "@/lib/whatsapp-conexion";
@@ -17,15 +17,7 @@ export async function cupoWhatsapp(aprId: string, plan: Plan): Promise<CupoWhats
   return calcularCupo(aprId, plan);
 }
 
-/**
- * El cupo para reabrir conversaciones del chat. Esas plantillas siempre se descuentan del tope del plan, también
- * cuando el comité manda por su propio número: ahí solo cuentan las de reabrir, porque sus avisos no gastan cupo.
- */
-export async function cupoRetomar(aprId: string, plan: Plan): Promise<CupoWhatsapp> {
-  return calcularCupo(aprId, plan, (await credencialesDelComite(aprId)) ? "RETOMAR" : undefined);
-}
-
-async function calcularCupo(aprId: string, plan: Plan, soloTipo?: TipoMensajeWhatsapp): Promise<CupoWhatsapp> {
+async function calcularCupo(aprId: string, plan: Plan): Promise<CupoWhatsapp> {
   // En la prueba gratuita no se gasta cupo de Meta: el envío cae al manual con wa.me.
   const limite = (await pruebaActiva(aprId)) ? MENSAJES_WHATSAPP_PRUEBA : (MENSAJES_WHATSAPP_POR_PLAN[plan] ?? MENSAJES_WHATSAPP_POR_PLAN.BASICO);
   const [f] = await db
@@ -35,7 +27,6 @@ async function calcularCupo(aprId: string, plan: Plan, soloTipo?: TipoMensajeWha
       and(
         eq(mensajesWhatsapp.aprId, aprId),
         ne(mensajesWhatsapp.estado, "FALLIDO"),
-        soloTipo ? eq(mensajesWhatsapp.tipo, soloTipo) : undefined,
         sql`${mensajesWhatsapp.createdAt} >= (date_trunc('month', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago') AT TIME ZONE 'UTC'`
       )
     )

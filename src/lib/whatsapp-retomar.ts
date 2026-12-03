@@ -4,8 +4,6 @@ import { aprs, mensajesWhatsapp, socios } from "@/lib/db/schema";
 import { primerNombre } from "@/lib/whatsapp";
 import { enviarPlantilla } from "@/lib/whatsapp-api";
 import { PLANTILLA_RETOMAR, credencialesDelComite, crearPlantillaFaltante } from "@/lib/whatsapp-conexion";
-import { cupoRetomar } from "@/lib/whatsapp-cupo";
-import type { Plan } from "@/lib/planes";
 
 const DIA = 24 * 60 * 60_000;
 
@@ -13,13 +11,13 @@ export type ResultadoRetomar = { ok: true; restantes: number | null } | { ok: fa
 
 /**
  * Pasadas las 24 h, el chat no llega por WhatsApp. Esto le manda al socio la plantilla «retomar_conversacion» desde el
- * número del comité: cuando responde, la conversación queda abierta otras 24 h. Se descuenta del cupo mensual del plan
- * y sale una sola vez al día por socio. Nunca lanza.
+ * número del comité: cuando responde, la conversación queda abierta otras 24 h. Meta se la cobra al comité, así que no
+ * gasta el cupo del plan. Sale una sola vez al día por socio. Nunca lanza.
  */
 export async function pedirRespuestaPorWhatsapp(aprId: string, socioId: string): Promise<ResultadoRetomar> {
   try {
     const [f] = await db
-      .select({ nombre: socios.nombre, telefono: socios.telefono, comite: aprs.nombre, plan: aprs.plan })
+      .select({ nombre: socios.nombre, telefono: socios.telefono, comite: aprs.nombre })
       .from(socios)
       .innerJoin(aprs, eq(aprs.id, socios.aprId))
       .where(and(eq(socios.id, socioId), eq(socios.aprId, aprId)))
@@ -36,11 +34,7 @@ export async function pedirRespuestaPorWhatsapp(aprId: string, socioId: string):
     });
     if (reciente) return { ok: false, error: "Ya se le avisó hoy. Espera a que responda." };
 
-    const cupo = await cupoRetomar(aprId, f.plan as Plan);
-    if (cupo.limite === 0) return { ok: false, error: "Tu plan no incluye mensajes automáticos de WhatsApp." };
-    if (!cupo.disponible) return { ok: false, error: "Se acabaron los mensajes de WhatsApp de este mes." };
-
-    // Se anota antes de enviar: así cuenta en el cupo aunque dos personas aprieten a la vez.
+    // Se anota antes de enviar: así no sale dos veces si dos personas aprietan a la vez.
     const [reserva] = await db
       .insert(mensajesWhatsapp)
       .values({ aprId, socioId, tipo: "RETOMAR", plantilla: PLANTILLA_RETOMAR })
@@ -61,7 +55,7 @@ export async function pedirRespuestaPorWhatsapp(aprId: string, socioId: string):
       }
       return { ok: false, error: "WhatsApp no pudo enviar el aviso. Prueba de nuevo." };
     }
-    return { ok: true, restantes: cupo.restantes === null ? null : cupo.restantes - 1 };
+    return { ok: true, restantes: null };
   } catch (e) {
     console.error("WhatsApp retomar:", e instanceof Error ? e.message : "error");
     return { ok: false, error: "No pudimos enviar el aviso. Vuelve a intentarlo." };
