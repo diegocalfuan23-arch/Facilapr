@@ -9,7 +9,7 @@ import { LIMITE_SOCIOS, LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@
 import { resumenDatos } from "@/app/panel/configuracion/datos-actions";
 import { ConfiguracionForm } from "@/components/panel/configuracion-form";
 import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { cupoWhatsapp } from "@/lib/whatsapp-cupo";
+import { cupoRetomar, cupoWhatsapp } from "@/lib/whatsapp-cupo";
 import { conexionDeComitesActiva, conexionDelComite } from "@/lib/whatsapp-conexion";
 
 export const metadata: Metadata = {
@@ -81,7 +81,8 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
         costoReconexion: apr.costoReconexion,
         apareceEnBuscador: apr.apareceEnBuscador,
         whatsappDisponible: envioAutomaticoActivo(),
-        cupoWhatsapp: envioAutomaticoActivo() ? await cupoWhatsapp(apr.id, apr.plan as Plan) : null,
+        // Con número propio, lo único que gasta el cupo del plan son los avisos para reabrir el chat.
+        cupoWhatsapp: conexion?.estado === "CONECTADA" ? await cupoRetomar(apr.id, plan) : envioAutomaticoActivo() ? await cupoWhatsapp(apr.id, plan) : null,
         whatsappComprobanteAuto: apr.whatsappComprobanteAuto,
         conexionWhatsappDisponible: conexionDeComitesActiva() && (puede(plan, "chat") || conexion !== null),
         conexionWhatsapp: conexion,

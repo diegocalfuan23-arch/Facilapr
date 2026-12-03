@@ -1093,7 +1093,8 @@ export const avisosCorte = pgTable(
 );
 
 /** Qué mensaje automático de WhatsApp es. */
-export type TipoMensajeWhatsapp = "BOLETA" | "COMPROBANTE" | "AVISO_CORTE";
+/** RETOMAR: la plantilla que reabre una conversación del chat pasadas las 24 h. */
+export type TipoMensajeWhatsapp = "BOLETA" | "COMPROBANTE" | "AVISO_CORTE" | "RETOMAR";
 
 /** Cómo va un mensaje: lo que Meta avisa por el webhook. */
 export type EstadoMensajeWhatsapp = "ENVIADO" | "ENTREGADO" | "LEIDO" | "FALLIDO";

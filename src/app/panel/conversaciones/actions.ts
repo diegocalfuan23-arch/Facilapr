@@ -12,6 +12,7 @@ import { motivoIaCallada } from "@/lib/ia-chat";
 import { borrarArchivo, subirArchivoDelChat } from "@/lib/adjuntos";
 import { textoDeAdjunto } from "@/lib/adjuntos-comun";
 import type { ConversacionResumen } from "@/lib/conversaciones-comun";
+import { pedirRespuestaPorWhatsapp, type ResultadoRetomar } from "@/lib/whatsapp-retomar";
 
 const mensajeSchema = z.string().trim().min(1).max(1000);
 
@@ -85,6 +86,13 @@ export async function enviarAdjuntoDirectiva(formData: FormData): Promise<Result
     await borrarArchivo(subido.archivo.clave);
     throw e;
   }
+}
+
+/** Pasadas las 24 h: manda la plantilla que le pide al socio responder, para reabrir la conversación por WhatsApp. */
+export async function avisarPorWhatsapp(socioId: string): Promise<ResultadoRetomar> {
+  const { apr } = await requireAdmin();
+  if (!puede(apr.plan as Plan, "chat")) return { ok: false, error: "El chat en tiempo real es del plan Estándar o superior." };
+  return pedirRespuestaPorWhatsapp(apr.id, socioId);
 }
 
 /** Marca como leídos, del lado de la directiva, todos los mensajes de un socio. */

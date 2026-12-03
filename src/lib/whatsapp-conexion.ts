@@ -88,12 +88,21 @@ const PLANTILLAS: {
       "Hola {{1}}, te escribe {{2}}. Tu cuenta de agua tiene {{3}} vencidos. Para evitar el corte del servicio, regulariza tu deuda dentro de los próximos {{4}} días. Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
     ejemplos: ["Juan", "APR Los Aromos", "$25.000", "10"],
   },
+  {
+    // Pasadas las 24 h del último mensaje del socio, Meta solo deja escribirle con una plantilla: esta reabre la conversación.
+    name: "retomar_conversacion",
+    texto:
+      "Hola {{1}}, te escribe {{2}}. Tienes un mensaje nuevo del comité sobre tu servicio de agua. Responde este mensaje para leerlo y seguir la conversación.",
+    ejemplos: ["Juan", "APR Los Aromos"],
+  },
 ];
 
+export const PLANTILLA_RETOMAR = "retomar_conversacion";
+
 /** Crea las plantillas de utilidad en la cuenta del comité. Las que ya existen se saltan. */
-async function crearPlantillas(wabaId: string, token: string) {
+async function crearPlantillas(wabaId: string, token: string, solo?: string) {
   const avisos: string[] = [];
-  for (const p of PLANTILLAS) {
+  for (const p of PLANTILLAS.filter((x) => !solo || x.name === solo)) {
     const r = await llamar(
       graph(`${wabaId}/message_templates`),
       enJson(token, {
@@ -212,6 +221,24 @@ export async function conectarComite(datos: {
   const avisos = await crearPlantillas(wabaId, accessToken);
   if (coexistencia) avisos.push(...(await sincronizarCoexistencia(phoneNumberId, accessToken)));
   return { ok: true, numero, avisos };
+}
+
+/**
+ * Crea en la cuenta del comité una plantilla que agregamos después de que se conectó. Meta la revisa: queda lista en
+ * minutos u horas. Devuelve el error, o null si quedó pedida.
+ */
+export async function crearPlantillaFaltante(aprId: string, nombre: string): Promise<string | null> {
+  const fila = await db.query.whatsappConexiones.findFirst({
+    where: eq(whatsappConexiones.aprId, aprId),
+    columns: { wabaId: true, accessToken: true, estado: true },
+  });
+  if (!fila || fila.estado !== "CONECTADA") return "El WhatsApp del comité no está conectado.";
+  try {
+    const [error] = await crearPlantillas(fila.wabaId, descifrar(fila.accessToken), nombre);
+    return error ?? null;
+  } catch {
+    return "No se pudo pedir la plantilla a Meta.";
+  }
 }
 
 export async function desconectarComite(aprId: string) {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, CreditCard, Hand, Info, Loader2, MessageCircle, MoreVertical, Paperclip, Pencil, Phone, Search, SendHorizontal, Sparkles, Trash2, X, Zap } from "lucide-react";
-import { editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa } from "@/app/panel/conversaciones/actions";
+import { avisarPorWhatsapp, editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa } from "@/app/panel/conversaciones/actions";
 import { fichaDelSocio, type FichaSocio } from "@/app/panel/conversaciones/ficha-actions";
 import { escucharChat, escucharComite } from "@/lib/chat/cliente";
 import type { MensajeChat } from "@/lib/chat-socio";
@@ -338,7 +338,7 @@ function BotonAsistente({ estado, onClick }: { estado: { activa: boolean; texto:
 }
 
 /** Un mensaje: a la izquierda lo del socio; a la derecha lo de la IA (lila) y lo de la directiva (morado). */
-function Burbuja({ m, primero, acciones, registrarPago }: { m: MensajeChat; primero: boolean; acciones?: React.ReactNode; registrarPago?: string }) {
+function Burbuja({ m, primero, acciones, registrarPago, avisar }: { m: MensajeChat; primero: boolean; acciones?: React.ReactNode; registrarPago?: string; avisar?: { enviar: () => void; enviando: boolean } }) {
   const mio = m.remitente !== "SOCIO";
   const ia = m.remitente === "IA";
   const f = new Date(m.createdAt);
@@ -385,6 +385,12 @@ function Burbuja({ m, primero, acciones, registrarPago }: { m: MensajeChat; prim
           <span className="mt-1 max-w-full px-1 text-[11px] font-medium text-[#A32020]">
             {m.entrega === "FUERA_DE_VENTANA" ? "No salió por WhatsApp: pasaron más de 24 h desde su último mensaje." : "No se pudo entregar por WhatsApp."}
           </span>
+        ) : null}
+        {avisar && m.entrega === "FUERA_DE_VENTANA" ? (
+          <button type="button" onClick={avisar.enviar} disabled={avisar.enviando} className="mt-1 inline-flex items-center gap-1 px-1 text-[12px] font-semibold text-[#2A07A8] hover:underline disabled:opacity-50">
+            {avisar.enviando ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Phone className="size-3.5" aria-hidden />}
+            Pedirle que responda
+          </button>
         ) : null}
       </div>
     </li>
@@ -602,6 +608,17 @@ function ChatConSocio({
     });
   }
 
+  // El botón para reabrir la conversación va solo en el último mensaje que no salió por las 24 h.
+  const ultimoSinEntregar = [...mensajes].reverse().find((m) => m.entrega === "FUERA_DE_VENTANA")?.id ?? null;
+  const [avisando, iniciarAviso] = useTransition();
+  function avisarSocio() {
+    iniciarAviso(async () => {
+      const r = await avisarPorWhatsapp(socioId).catch(() => ({ ok: false as const, error: "No pudimos enviar el aviso." }));
+      if (!r.ok) toast.error(r.error);
+      else toast.success(r.restantes === null ? "Aviso enviado. Cuando responda, le llega lo que escribas." : `Aviso enviado. Quedan ${r.restantes} mensajes este mes.`);
+    });
+  }
+
   function empezarEdicion(m: MensajeChat) {
     setEditando(m);
     setEntrada(m.contenido);
@@ -764,6 +781,7 @@ function ChatConSocio({
                   m={f.m}
                   primero={f.primero}
                   registrarPago={`/panel/pagos?registrar=${encodeURIComponent(socioId)}`}
+                  avisar={f.m.id === ultimoSinEntregar ? { enviar: avisarSocio, enviando: avisando } : undefined}
                   acciones={
                     f.m.remitente === "DIRECTIVA" ? (
                       <DropdownMenu>
