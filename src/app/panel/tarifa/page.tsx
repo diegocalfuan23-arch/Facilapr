@@ -5,6 +5,7 @@ import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 import { datosTarifa } from "@/lib/tarifa";
 import { anioPedido, aniosDisponibles } from "@/lib/tarifa-comun";
+import { ConsultasProvider } from "@/components/panel/consultas-provider";
 import { TarifaVista } from "@/components/panel/tarifa-vista";
 
 export const metadata: Metadata = {
@@ -18,23 +19,23 @@ export default async function TarifaPage({ searchParams }: { searchParams: Promi
 
   const hoy = hoyEnChile();
   const anio = anioPedido((await searchParams).anio, hoy);
-  const datos = await datosTarifa(apr.id, anio, hoy, { activos: false });
+  const d = await datosTarifa(apr.id, anio, hoy, { activos: false });
 
   return (
-    <TarifaVista
-      // Al cambiar de año, los campos parten con lo de ese año.
-      key={anio}
-      anio={anio}
-      limites={aniosDisponibles(hoy)}
-      datos={datos}
-      tarifa={{
-        cargoFijo: apr.tarifaCargoFijo,
-        valorM3: apr.tarifaMetroCubico,
-        cargoFijoComercial: apr.tarifaCargoFijoComercial,
-        valorM3Comercial: apr.tarifaMetroCubicoComercial,
-      }}
-      // La configuración es solo del administrador.
-      puedeCambiarTarifa={user.rol === "ADMIN"}
-    />
+    <ConsultasProvider>
+      <TarifaVista
+        anioInicial={anio}
+        limites={aniosDisponibles(hoy)}
+        iniciales={{ meses: d.meses, consumo: d.consumo, ingresos: d.ingresos, egresos: d.egresos, totalIngresos: d.totalIngresos, totalEgresos: d.totalEgresos }}
+        tarifa={{
+          cargoFijo: apr.tarifaCargoFijo,
+          valorM3: apr.tarifaMetroCubico,
+          cargoFijoComercial: apr.tarifaCargoFijoComercial,
+          valorM3Comercial: apr.tarifaMetroCubicoComercial,
+        }}
+        // La configuración es solo del administrador.
+        puedeCambiarTarifa={user.rol === "ADMIN"}
+      />
+    </ConsultasProvider>
   );
 }

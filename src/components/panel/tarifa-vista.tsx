@@ -2,10 +2,10 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Download, FileSpreadsheet, FileText, Gauge, Loader2, Pencil, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { guardarProduccion } from "@/app/panel/tarifa/actions";
+import { consultarTarifa, guardarProduccion, type DatosPantallaTarifa } from "@/app/panel/tarifa/actions";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { DatosTarifa } from "@/lib/tarifa";
 import { MESES_CORTOS, metros, porcentaje, promedio, totalesDeAgua, type MesTarifa } from "@/lib/tarifa-comun";
@@ -26,21 +26,50 @@ const numero = (n: number, d = 0) => n.toLocaleString("es-CL", { minimumFraction
 const indiceMes = (mes: string) => Number(mes.slice(5, 7)) - 1;
 
 export function TarifaVista({
-  anio,
+  anioInicial,
   limites,
-  datos,
+  iniciales,
   tarifa,
   puedeCambiarTarifa,
 }: {
-  anio: number;
+  anioInicial: number;
   limites: { desde: number; hasta: number };
-  datos: Pick<DatosTarifa, "meses" | "consumo" | "ingresos" | "egresos" | "totalIngresos" | "totalEgresos">;
+  iniciales: DatosPantallaTarifa;
   tarifa: TarifaVigente;
   puedeCambiarTarifa: boolean;
 }) {
-  const router = useRouter();
+  const cliente = useQueryClient();
+  const [anio, setAnio] = useState(anioInicial);
+  // Al cambiar de año se queda lo anterior a la vista hasta que llega lo nuevo: sin pantallazos.
+  const { data: datos, isFetching } = useQuery({
+    queryKey: ["tarifa", anio],
+    queryFn: () => consultarTarifa(anio),
+    initialData: anio === anioInicial ? iniciales : undefined,
+    placeholderData: keepPreviousData,
+  });
   const [exportar, setExportar] = useState(false);
   const [registrando, setRegistrando] = useState(false);
+
+  function cambiarAnio(a: number) {
+    setAnio(a);
+    // La dirección guarda el año, para volver al mismo al recargar.
+    window.history.replaceState(null, "", `/panel/tarifa?anio=${a}`);
+  }
+
+  /** Muestra la lectura al instante; si el servidor la rechaza, vuelve a lo que había. */
+  async function guardarLectura(mes: string, texto: string) {
+    const clave = ["tarifa", anio];
+    await cliente.cancelQueries({ queryKey: clave });
+    const antes = cliente.getQueryData<DatosPantallaTarifa>(clave);
+    const limpio = texto.replace(/[.\s]/g, "");
+    if (/^\d*$/.test(limpio)) {
+      cliente.setQueryData<DatosPantallaTarifa>(clave, (d) => d && { ...d, meses: d.meses.map((m) => (m.mes === mes ? { ...m, producido: limpio ? Number(limpio) : null } : m)) });
+    }
+    const r = await guardarProduccion({ [mes]: texto });
+    if (!r.ok) cliente.setQueryData(clave, antes);
+    void cliente.invalidateQueries({ queryKey: clave });
+    return r;
+  }
 
   // Cierra el menú de exportar al tocar fuera.
   useEffect(() => {
@@ -49,6 +78,8 @@ export function TarifaVista({
     window.addEventListener("click", cerrar);
     return () => window.removeEventListener("click", cerrar);
   }, [exportar]);
+
+  if (!datos) return null;
 
   const anios = [limites.hasta - 2, limites.hasta - 1, limites.hasta].filter((a) => a >= limites.desde);
   const conDatos = datos.meses.filter((m) => m.facturado > 0);
@@ -70,7 +101,7 @@ export function TarifaVista({
               <button
                 key={a}
                 type="button"
-                onClick={() => a !== anio && router.push(`/panel/tarifa?anio=${a}`)}
+                onClick={() => a !== anio && cambiarAnio(a)}
                 aria-pressed={anio === a}
                 className={cn("h-8 rounded-full px-3.5 text-[13.5px] font-medium tabular-nums transition", anio === a ? "bg-[#110C2E] text-white" : "text-[#5B5970] hover:text-[#15132B]")}
               >
@@ -106,7 +137,7 @@ export function TarifaVista({
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className={cn("mt-6 grid grid-cols-1 gap-4 transition-opacity lg:grid-cols-12", isFetching && datos !== iniciales && "opacity-70")}>
         {/* Agua del año */}
         <section className={cn(CARD, "min-w-0 p-5 sm:p-7 lg:col-span-8")}>
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
@@ -138,7 +169,7 @@ export function TarifaVista({
             )}
           </div>
           <div className="mt-7">
-            {conDatos.length ? <Curva anio={anio} meses={datos.meses} promedio={promedioMensual!} /> : <p className="py-16 text-center text-[14px] text-[#8D89A6]">Sin boletas este año</p>}
+            {conDatos.length ? <Curva key={anio} anio={anio} meses={datos.meses} promedio={promedioMensual!} /> :<p className="py-16 text-center text-[14px] text-[#8D89A6]">Sin boletas este año</p>}
           </div>
         </section>
 
@@ -194,14 +225,7 @@ export function TarifaVista({
       </div>
 
       {registrando && (
-        <RegistrarMacromedidor
-          meses={datos.meses}
-          onCerrar={() => setRegistrando(false)}
-          onGuardado={() => {
-            setRegistrando(false);
-            router.refresh();
-          }}
-        />
+        <RegistrarMacromedidor meses={datos.meses} guardar={guardarLectura} onCerrar={() => setRegistrando(false)} />
       )}
     </div>
   );
@@ -458,7 +482,15 @@ function Resultado({ datos }: { datos: Pick<DatosTarifa, "ingresos" | "egresos" 
 }
 
 /** Anota lo que marcó el macromedidor en un mes del año. En blanco borra la lectura. */
-function RegistrarMacromedidor({ meses, onCerrar, onGuardado }: { meses: MesTarifa[]; onCerrar: () => void; onGuardado: () => void }) {
+function RegistrarMacromedidor({
+  meses,
+  guardar: guardarLectura,
+  onCerrar,
+}: {
+  meses: MesTarifa[];
+  guardar: (mes: string, texto: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onCerrar: () => void;
+}) {
   const inicial = [...meses].reverse().find((m) => m.producido === null) ?? meses.at(-1);
   const [mes, setMes] = useState(inicial?.mes ?? "");
   const [textos, setTextos] = useState<Record<string, string>>({});
@@ -469,13 +501,12 @@ function RegistrarMacromedidor({ meses, onCerrar, onGuardado }: { meses: MesTari
   function guardar(e: React.FormEvent) {
     e.preventDefault();
     iniciar(async () => {
-      const r = await guardarProduccion({ [mes]: texto });
+      const r = await guardarLectura(mes, texto);
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      toast.success("Guardado");
-      onGuardado();
+      onCerrar();
     });
   }
 

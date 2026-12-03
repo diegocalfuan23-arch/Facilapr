@@ -1,15 +1,26 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { produccionAgua } from "@/lib/db/schema";
 import { requireFinanzas } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
-import { aniosDisponibles, mesCortoDe } from "@/lib/tarifa-comun";
+import { anioPedido, aniosDisponibles, mesCortoDe } from "@/lib/tarifa-comun";
+import { datosTarifa } from "@/lib/tarifa";
 
 export type ResultadoProduccion = { ok: true } | { ok: false; error: string };
+
+/** Lo que muestra la pantalla de un año: la consulta de TanStack la vuelve a pedir al cambiar de año o guardar. */
+export async function consultarTarifa(anio: number) {
+  const { apr } = await requireFinanzas();
+  if (!puede(apr.plan as Plan, "finanzas")) throw new Error("No disponible en tu plan.");
+  const hoy = hoyEnChile();
+  const d = await datosTarifa(apr.id, anioPedido(String(anio), hoy), hoy, { activos: false });
+  return { meses: d.meses, consumo: d.consumo, ingresos: d.ingresos, egresos: d.egresos, totalIngresos: d.totalIngresos, totalEgresos: d.totalEgresos };
+}
+
+export type DatosPantallaTarifa = Awaited<ReturnType<typeof consultarTarifa>>;
 
 /** Guarda lo producido en uno o varios meses. Un mes en blanco queda sin registro. */
 export async function guardarProduccion(valores: Record<string, string>): Promise<ResultadoProduccion> {
@@ -40,6 +51,6 @@ export async function guardarProduccion(valores: Record<string, string>): Promis
   }
   if (borrar.length > 0) await db.delete(produccionAgua).where(and(eq(produccionAgua.aprId, apr.id), inArray(produccionAgua.periodo, borrar)));
 
-  revalidatePath("/panel/tarifa");
+  // La pantalla se pone al día sola con su consulta de TanStack.
   return { ok: true };
 }
