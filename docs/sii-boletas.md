@@ -1,0 +1,51 @@
+# Boletas electrónicas al SII: estado y pasos
+
+Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarlo al terminar cada paso.
+Última actualización: 03-12-2026.
+
+## Hecho y probado contra el SII de pruebas (certificación)
+
+| Qué | Dónde / commit | Probado |
+|---|---|---|
+| Documento boleta 39 (afecta) y 41 (exenta), timbre con CAF, firma, sobre | `src/lib/sii/dte/` | Aceptadas por el SII (30-11) |
+| Firma sin espacios de nombres en cada `<Documento>` | bf67089 | Arregló «Firma DTE Incorrecta» |
+| Certificado .pfx del comité (cifrado, nunca al navegador) | `dte/certificado.ts` | Con .pfx real |
+| PDF con PDF417 y hoja de cobro nueva | `dte/impreso.ts`, `lib/hoja-agua.ts`, 4dc2692 | PDF revisado |
+| Conexión: semilla y token | `conexion.ts` | Token entregado por el SII |
+| Envío y consulta de respuesta | `envio.ts` | 5 boletas del set aceptadas; 20 exentas de agua aceptadas |
+| Emitir por mes y «Emitir al aprobar lecturas» | `emision.ts`, `automatico.ts` | En el demo |
+| Subsidio como `DescuentoMonto` por línea | ff72f24 | Aceptadas sin reparos (01-12) |
+| Bloqueo de boletas emitidas, «Anular», «Volver a emitir» rechazadas | `bloqueo.ts` | Con PGlite |
+| No borrar comités con boletas enviadas (guardar 6 años) | grupo 2 | Con PGlite |
+| Ambiente pruebas / producción con folios separados | 7d59962 | Con PGlite |
+| Set de certificación: pegar set, enviar, reporte de consumo de folios | `set.ts`, `certificacion.ts`, `dte/consumo.ts` | Set aceptado |
+| «Pide factura» en la ficha del socio (no se le emite boleta) | 43a51f0 | — |
+| El socio recibe la boleta electrónica (o el recibo si no hay) | cb27e24, `entrega.ts` | — |
+| **Pedido automático de folios** con el certificado del comité | 27e3a92, `pedido-folios.ts` | Folios reales de pruebas (01-12) |
+| Aviso por correo cuando quedan pocos folios | e7145b4, 2a20c7e | — |
+| Quitar tramos de folios usados (solo pruebas) | 62450ef | — |
+| Boleta impresa dice PAGADA / VENCIDA | 53c99f6 | — |
+| Reintento diario en Vercel (`/api/cron/sii`) y al abrir Boletas SII | ca657a4 | — |
+| Reloj de GitHub Actions cada 15 min | 707e915 | Ver pendiente 2 |
+
+## Pendiente
+
+1. **Reparo del reporte de consumo de folios.** Sigue «Aceptado con Reparos []» sin detalle. Se envió la Secuencia 3 (01-12) con todo lo emitido en los días del set (966b44f). **Falta: que Diego mire el estado de la Secuencia 3.** No reenviar sin el detalle del SII.
+2. **El reloj de 15 minutos no es confiable.** GitHub corrió el horario programado una sola vez entre el 02-12 y el 03-12. El SII exige cada boleta en máximo 1 hora. Como la boleta se envía al aprobar las lecturas, el reloj solo cubre reintentos y respuestas, pero igual hace falta. Opciones: servicio externo gratuito de cron que llame `POST /api/cron/sii` con el secreto, el servidor de chat de DigitalOcean, o Vercel Pro. **Falta: que Diego elija.**
+3. **Certificar el primer comité real (piloto: APR Remolino, desde 2027).** Facilapr no es «sistema autorizado» (Res. 74: requiere 10 contribuyentes habilitados y 6 meses), así que cada comité se certifica:
+   1. El comité necesita inicio de actividades en 1.ª categoría y certificado digital del representante legal.
+   2. El representante postula en el sitio de certificación de boleta electrónica y da permiso de **Firmar y Enviar** al usuario que opera (Mantención de usuarios autorizados).
+   3. En Facilapr: cargar certificado, pedir folios de pruebas (automático), pegar el set, «Enviar al SII de pruebas».
+   4. Subir el reporte de consumo de folios.
+   5. Solicitud de revisión con el track ID.
+   6. **La declaración de cumplimiento la firma el comité, no Facilapr ni Diego.**
+   7. «Pasar a producción» con la resolución, pedir folios de producción.
+4. **Hoja de cobro:** falta talonario del período, nota para socios y cargos adicionales (multas, incorporación).
+5. **Facturas (33):** bloqueadas por el SII hasta la verificación de actividades de la SpA (N.º 5083654). El motor de Comunidad Rural (Apache-2.0) sirve de base cuando se desbloquee.
+
+## Reglas
+
+- Pruebas solo en certificación, nunca en producción.
+- Las boletas de pruebas nunca llegan al socio.
+- «Deuda anterior» no se emite a propósito.
+- Certificado, clave y CAF: cifrados, nunca al navegador, nunca en registros.
