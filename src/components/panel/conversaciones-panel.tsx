@@ -290,10 +290,12 @@ export function ConversacionesPanel({
               ficha={fichas[socio.socioId]}
               iaActiva={iaActiva}
               iaPausada={pausadaDe(socio.socioId)}
-              onIaPausada={(pausada) =>
-                // Se cambia en la misma lista que se actualiza sola: si después la IA pasa la conversación a una persona, el header lo muestra.
-                cliente.setQueryData<ConversacionResumen[]>(["conversaciones"], (prev) => prev?.map((c) => (c.socioId === socio.socioId ? { ...c, iaPausada: pausada } : c)))
-              }
+              onIaPausada={(pausada) => {
+                // Se cambia al instante en la misma lista que se actualiza sola. Una actualización que venía en camino traería el
+                // valor viejo y desharía el cambio: se descarta.
+                void cliente.cancelQueries({ queryKey: ["conversaciones"] });
+                cliente.setQueryData<ConversacionResumen[]>(["conversaciones"], (prev) => prev?.map((c) => (c.socioId === socio.socioId ? { ...c, iaPausada: pausada } : c)));
+              }}
               onVolver={() => setVerChat(false)}
               onFicha={alternarFicha}
               fichaVisible={fichaVisible}
@@ -435,12 +437,11 @@ function ChatConSocio({
   function alternarIa(activa: boolean) {
     onIaPausada(!activa);
     void pausarIaConversacion(socioId, !activa).then((ok) => {
-      if (ok) {
-        toast.success(activa ? "IA activada en esta conversación" : "IA pausada en esta conversación");
-      } else {
+      if (!ok) {
         onIaPausada(activa);
         toast.error("No pudimos cambiarlo. Inténtalo de nuevo.");
       }
+      onActividad();
     });
   }
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
