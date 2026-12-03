@@ -52,6 +52,8 @@ export async function enviarRespuestaConsulta({
     const { error } = await resend.emails.send({
       from: REMITENTE,
       to: destinatario,
+      // Sale por Resend, no desde la casilla: la copia oculta deja la respuesta en la bandeja de contacto@.
+      bcc: "contacto@facilapr.cl",
       replyTo: process.env.CORREO_RESPUESTAS ?? "contacto@facilapr.cl",
       subject: asunto,
       html: `
