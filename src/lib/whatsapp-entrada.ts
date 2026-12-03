@@ -5,6 +5,7 @@ import { enviarMensajeChat } from "@/lib/chat-socio";
 import { puede, type Plan } from "@/lib/planes";
 import { descargarArchivoDeMeta, telefonoParaWhatsapp } from "@/lib/whatsapp-api";
 import { credencialesDelComite } from "@/lib/whatsapp-conexion";
+import { reenviarLoQueNoLlego } from "@/lib/whatsapp-salida";
 import { almacenamientoListo, borrarArchivo, guardarEntrante, type ArchivoGuardado } from "@/lib/adjuntos";
 import { textoDeAdjunto } from "@/lib/adjuntos-comun";
 
@@ -100,6 +101,8 @@ export async function registrarMensajesEntrantes(cuerpo: string): Promise<string
           try {
             await enviarMensajeChat({ socioId: socio.id, remitente: "SOCIO", autorId: null, contenido: conArchivo?.texto ?? textoDe(m), canal: "WHATSAPP", metaId: m.id, archivo: conArchivo?.archivo });
             aResponder.add(socio.id);
+            // Con la ventana abierta de nuevo, le llega lo que se le escribió y no salió.
+            await reenviarLoQueNoLlego(socio.id);
           } catch (e) {
             await borrarArchivo(conArchivo?.archivo.clave ?? null);
             // Meta puede avisar dos veces lo mismo: el id repetido se ignora.

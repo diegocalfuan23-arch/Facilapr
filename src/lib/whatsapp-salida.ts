@@ -1,8 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mensajesSocio, socios } from "@/lib/db/schema";
 import { enviarArchivo, enviarTexto } from "@/lib/whatsapp-api";
-import { direccionCompleta } from "@/lib/adjuntos";
+import { adjuntoDeFila, direccionCompleta } from "@/lib/adjuntos";
 import { textoDeAdjunto, type Adjunto } from "@/lib/adjuntos-comun";
 import { credencialesDelComite } from "@/lib/whatsapp-conexion";
 
@@ -47,5 +47,27 @@ export async function entregarPorWhatsappSiCorresponde(socioId: string, texto: s
   } catch (e) {
     console.error("WhatsApp: error al enviar la respuesta del chat:", e instanceof Error ? e.message : "error");
     return { entrega: "FALLIDA" };
+  }
+}
+
+/**
+ * El socio volvió a escribir por WhatsApp: se abrió otra ventana de 24 h. Lo que la directiva le escribió en la última
+ * semana y no salió por haber pasado el plazo se le manda ahora, en orden. Nunca lanza.
+ */
+export async function reenviarLoQueNoLlego(socioId: string) {
+  try {
+    const pendientes = await db.query.mensajesSocio.findMany({
+      where: and(eq(mensajesSocio.socioId, socioId), eq(mensajesSocio.entrega, "FUERA_DE_VENTANA"), gt(mensajesSocio.createdAt, new Date(Date.now() - 7 * 24 * 60 * 60_000))),
+      orderBy: [asc(mensajesSocio.createdAt)],
+      limit: 10,
+      columns: { id: true, contenido: true, adjuntoClave: true, adjuntoNombre: true, adjuntoTipo: true, adjuntoTamano: true },
+    });
+    for (const m of pendientes) {
+      const r = await entregarPorWhatsappSiCorresponde(socioId, m.contenido, adjuntoDeFila(m));
+      if (r.entrega) break;
+      await db.update(mensajesSocio).set({ entrega: null, metaId: r.metaId ?? null }).where(eq(mensajesSocio.id, m.id));
+    }
+  } catch (e) {
+    console.error("WhatsApp: no se pudo reenviar lo pendiente:", e instanceof Error ? e.message : "error");
   }
 }
