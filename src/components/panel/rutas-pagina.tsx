@@ -243,7 +243,7 @@ export function RutasPagina({
         <div className="p-4 sm:p-5">
           <p className={`text-[13px] ${GRIS}`}>Rutas activas</p>
           <p className="mt-0.5 text-[24px] leading-tight font-semibold tabular-nums">{activas.length}</p>
-          {conLabores ? <p className={`mt-0.5 text-xs ${GRIS}`}>{sinLabor ? `${sinLabor} sin labor asignada` : "Todas con labor"}</p> : null}
+          {conLabores ? <p className={`mt-0.5 text-xs ${GRIS}`}>{sinLabor ? `${sinLabor} sin labor pendiente` : "Todas con labor"}</p> : null}
         </div>
         <div className="border-l border-[#F0EEF6] p-4 sm:p-5">
           <p className={`text-[13px] ${GRIS}`}>Socios con ruta</p>
@@ -309,6 +309,8 @@ export function RutasPagina({
               const color = colorRuta(r.id);
               const { km, minutos, sinUbicacion } = medirRuta(r.socioIds, porId);
               const act = conLabores ? laborActual(laboresPorRuta[r.id] ?? []) : null;
+              // Sin nada pendiente, la última que se terminó.
+              const hecha = conLabores && !act ? (laboresPorRuta[r.id] ?? []).filter((l) => l.estado === "HECHA").sort((a, b) => b.fecha.localeCompare(a.fecha))[0] ?? null : null;
               const activo = sel?.id === r.id;
               return (
                 <li key={r.id}>
@@ -356,6 +358,11 @@ export function RutasPagina({
                             ) : (
                               <span className={`hidden text-[11px] md:block ${GRIS}`}>Programada</span>
                             )}
+                          </span>
+                        ) : hecha ? (
+                          <span className="flex flex-col items-end md:items-start">
+                            <span className="hidden max-w-full truncate text-[13px] font-medium md:block">{hecha.titulo}</span>
+                            <span className="text-[11px] font-semibold text-[#075A3C]">Hecha</span>
                           </span>
                         ) : (
                           <span className={`text-[13px] ${GRIS}`}>{conLabores ? "Sin labor" : "—"}</span>
