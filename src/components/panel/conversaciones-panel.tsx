@@ -389,7 +389,7 @@ function Burbuja({ m, primero, acciones, registrarPago, avisar }: { m: MensajeCh
         {avisar && m.entrega === "FUERA_DE_VENTANA" ? (
           <button type="button" onClick={avisar.enviar} disabled={avisar.enviando} className="mt-1 inline-flex items-center gap-1 px-1 text-[12px] font-semibold text-[#2A07A8] hover:underline disabled:opacity-50">
             {avisar.enviando ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Phone className="size-3.5" aria-hidden />}
-            Pedirle que responda
+            Enviar plantilla
           </button>
         ) : null}
       </div>
