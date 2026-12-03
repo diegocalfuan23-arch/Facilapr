@@ -7,6 +7,7 @@ import { listarLabores } from "@/lib/labores";
 import { listarInsumos } from "@/lib/inventario";
 import { RutasPagina } from "@/components/panel/rutas-pagina";
 import type { EstadoLabor } from "@/lib/labores-comun";
+import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
 export const metadata: Metadata = {
   title: "Rutas",
@@ -27,7 +28,7 @@ export default async function RutasPage() {
   ]);
 
   return (
-    <>
+    <ConsultasProvider>
       <RutasPagina
         socios={listaSocios.map((s) => ({ id: s.id, nombre: s.nombre, numeroCliente: s.numeroCliente, lat: s.lat, lng: s.lng, precision: s.ubicacionPrecision }))}
         rutas={rutas}
@@ -38,6 +39,6 @@ export default async function RutasPage() {
         insumos={insumos}
         conLabores={conLabores}
       />
-    </>
+    </ConsultasProvider>
   );
 }
