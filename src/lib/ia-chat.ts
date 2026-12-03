@@ -25,12 +25,6 @@ import { inArray } from "drizzle-orm";
  * algo delicado. Solo lee: no promete plazos ni descuentos y no toca datos.
  */
 
-/**
- * Si la directiva escribió hace menos de esto, la IA se queda callada: hay una
- * persona atendiendo. Pasado ese rato vuelve a responder sola, para que un socio
- * nunca quede esperando.
- */
-const PAUSA_MINUTOS = 10;
 /** Marca con la que el modelo avisa que necesita una persona. */
 const MARCA_HUMANO = "[HUMANO]";
 
@@ -57,7 +51,7 @@ const MAX_PENDIENTES = 15;
 
 /**
  * Al encender la IA, contesta los mensajes de socios que quedaron sin respuesta (el último de la conversación es del socio,
- * de los últimos días). Cada conversación pasa por las mismas reglas de siempre: pausa de la directiva, cuota y tokens.
+ * de los últimos días). Cada conversación pasa por las mismas reglas de siempre: selector «IA / Yo», cuota y tokens.
  * Nunca lanza.
  */
 export async function responderPendientesDelComite(aprId: string) {
@@ -104,16 +98,6 @@ export async function motivoIaCallada(socioId: string): Promise<string | null> {
   if (socio.iaPausada) return "La IA está pausada en esta conversación. Cámbiala a «IA» para que responda.";
   if (!process.env.ANTHROPIC_API_KEY && !process.env.OPENAI_API_KEY) return "Faltan las claves del proveedor de IA en el servidor.";
 
-  const ultimaDirectiva = await db.query.mensajesSocio.findFirst({
-    where: and(eq(mensajesSocio.socioId, socioId), eq(mensajesSocio.remitente, "DIRECTIVA")),
-    orderBy: [desc(mensajesSocio.createdAt)],
-    columns: { createdAt: true },
-  });
-  if (ultimaDirectiva) {
-    const faltan = Math.ceil((ultimaDirectiva.createdAt.getTime() + PAUSA_MINUTOS * 60_000 - Date.now()) / 60_000);
-    if (faltan > 0) return `Escribiste hace poco en esta conversación: la IA espera ${faltan} ${faltan === 1 ? "minuto" : "minutos"} antes de responder sola.`;
-  }
-
   const uso = await usoIaChat(apr.id, apr.plan as Plan);
   if (uso.disponible <= 0) return "Se acabaron los tokens de IA del mes. Responde tú o compra un pack.";
   return null;
@@ -147,17 +131,7 @@ async function intentar(socioId: string) {
   if (recientes.length === 0 || recientes[0].remitente !== "SOCIO") return callar(socioId, "el último mensaje no es del socio");
   const respondidoA = recientes[0].id;
 
-  // Si una persona de la directiva escribió hace poco, ella lleva la conversación.
-  const desde = new Date(Date.now() - PAUSA_MINUTOS * 60_000);
-  const humano = await db.query.mensajesSocio.findFirst({
-    where: and(
-      eq(mensajesSocio.socioId, socioId),
-      eq(mensajesSocio.remitente, "DIRECTIVA"),
-      gt(mensajesSocio.createdAt, desde)
-    ),
-    columns: { id: true },
-  });
-  if (humano) return callar(socioId, `la directiva escribió hace menos de ${PAUSA_MINUTOS} minutos`);
+  // Quién responde lo decide el selector «IA / Yo» de la conversación (iaPausada), no si la directiva escribió hace poco.
 
   // Sin tokens (cuota del mes y packs agotados) la IA calla y responde la directiva.
   const uso = await usoIaChat(apr.id, apr.plan as Plan);

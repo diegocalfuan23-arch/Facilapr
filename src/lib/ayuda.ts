@@ -920,7 +920,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Toma el control cuando quieras",
         texto:
-          "Si escribes tú en una conversación, la IA se pausa 10 minutos ahí y después vuelve a responder. También puedes pausarla a mano en una conversación puntual con el selector «IA / Yo» de arriba del chat (en el celular, con el interruptor del aviso).",
+          "Para atender tú una conversación, cámbiala a «Yo» con el selector «IA / Yo» de arriba del chat (en el celular, con el interruptor del aviso). Mientras esté en «IA», la IA responde aunque tú también escribas. Si la IA le pasa la conversación a una persona, se cambia sola a «Yo».",
       },
       {
         titulo: "Mira cuánto has usado",
