@@ -2,7 +2,8 @@ import { and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, lecturas, mensajesSocio, pagos, socios } from "@/lib/db/schema";
 import { usoIaChat } from "@/lib/ia-chat-cuota";
-import { responder, type Mensaje } from "@/lib/ia";
+import { responder, type ImagenIa, type Mensaje } from "@/lib/ia";
+import { direccionEnAlmacen } from "@/lib/adjuntos";
 import { enviarMensajeChat } from "@/lib/chat-socio";
 import { formatearRut, formatearTelefono } from "@/lib/formato";
 import { cuentasDelSocio } from "@/lib/socio-session";
@@ -140,7 +141,7 @@ async function intentar(socioId: string) {
     where: eq(mensajesSocio.socioId, socioId),
     orderBy: [desc(mensajesSocio.createdAt)],
     limit: 12,
-    columns: { id: true, remitente: true, contenido: true },
+    columns: { id: true, remitente: true, contenido: true, adjuntoClave: true, adjuntoTipo: true },
   });
   // Solo se responde a un mensaje del socio, y una sola vez.
   if (recientes.length === 0 || recientes[0].remitente !== "SOCIO") return callar(socioId, "el último mensaje no es del socio");
@@ -250,9 +251,14 @@ async function intentar(socioId: string) {
     boletas: listaBoletas.map((b) => ({ ...b, arranque: b.socio.nombre })),
   });
 
+  // Las fotos de lo que el socio acaba de mandar (por ejemplo, un comprobante de transferencia) van con su mensaje.
+  const mensajes = historial(recientes.slice().reverse());
+  const fotos = await fotosPendientes(recientes);
+  if (fotos.length > 0 && mensajes.at(-1)?.rol === "user") mensajes[mensajes.length - 1].imagenes = fotos;
+
   const { stream, proveedor } = await responder({
     system,
-    mensajes: historial(recientes.slice().reverse()),
+    mensajes,
     maxTokens: 400,
     forzarSimple: true,
     respuestaEnlatada: "",
@@ -315,6 +321,39 @@ async function intentar(socioId: string) {
       });
     }
   });
+}
+
+const MAX_FOTOS = 2;
+/** El modelo no acepta fotos de más de 5 MB. */
+const MAX_BYTES_FOTO = 4.5 * 1024 * 1024;
+const TIPOS_FOTO = ["image/jpeg", "image/png", "image/webp"] as const;
+
+/**
+ * Las fotos de los últimos mensajes del socio que aún no tienen respuesta, de la más antigua a la más nueva. Las que no
+ * se pueden bajar se saltan: la IA responde igual con el texto.
+ */
+async function fotosPendientes(recientes: { remitente: string; adjuntoClave: string | null; adjuntoTipo: string | null }[]): Promise<ImagenIa[]> {
+  const claves: { clave: string; tipo: ImagenIa["tipo"] }[] = [];
+  for (const m of recientes) {
+    if (m.remitente !== "SOCIO") break;
+    const tipo = TIPOS_FOTO.find((t) => t === m.adjuntoTipo);
+    if (tipo && m.adjuntoClave?.startsWith("ut:")) claves.unshift({ clave: m.adjuntoClave, tipo });
+  }
+  const fotos: ImagenIa[] = [];
+  for (const { clave, tipo } of claves.slice(-MAX_FOTOS)) {
+    try {
+      const url = await direccionEnAlmacen(clave);
+      if (!url) continue;
+      const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) continue;
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (bytes.length > MAX_BYTES_FOTO) continue;
+      fotos.push({ tipo, base64: bytes.toString("base64") });
+    } catch (e) {
+      console.error("IA del chat: no se pudo bajar una foto:", e instanceof Error ? e.message : "error");
+    }
+  }
+  return fotos;
 }
 
 /** El modelo exige que la conversación empiece con el usuario y alterne los turnos. */
@@ -447,7 +486,8 @@ Háblale en español chileno, cercano y directo, en dos a cuatro frases. Si repi
 - Si es una fuga o falta de agua ahora mismo, un cambio de datos personales, una queja fuerte o una persona pide hablar con alguien, o no puedes resolverlo con los datos de arriba, empieza tu respuesta con ${MARCA_HUMANO} y a continuación escribe un mensaje breve diciendo que avisarás a la directiva para que lo atienda personalmente.
 - Si la pregunta se resuelve con los datos de arriba, respóndela directamente sin la marca.
 - Si pide su boleta, su recibo o un comprobante de pago, adjúntalo: escribe al final de tu respuesta [DOC:código] (por ejemplo [DOC:B1]), con un código de la lista de documentos, hasta ${MAXIMO_DOCUMENTOS}. Si no dice cuál, adjunta el más reciente. Nunca escribas enlaces, nombres de archivo ni el símbolo 📎, y no digas que adjuntas algo si no pones el código.
-- No puedes ver los archivos ni escuchar los audios que mande el socio: en ese caso empieza con ${MARCA_HUMANO} y dile que avisarás a la directiva para que lo revise.
+- Puedes ver las fotos que mande el socio. Si es un comprobante de pago o transferencia, dile el monto y la fecha que ves, y que la directiva lo revisará para registrarlo: tú no registras pagos ni das una deuda por pagada. Empieza esa respuesta con ${MARCA_HUMANO}. Si la foto no se entiende o no tiene que ver con el agua, díselo con amabilidad.
+- No puedes abrir documentos, videos ni audios: en ese caso empieza con ${MARCA_HUMANO} y dile que avisarás a la directiva para que lo revise.
 - Escribe en texto plano, como en un mensaje de WhatsApp: sin asteriscos, sin negritas y sin listas con símbolos.`);
 
   return partes.join("\n\n");

@@ -13,7 +13,30 @@ import { registrarUsoIa } from "@/lib/ia/uso";
  * OpenAI → respuesta enlatada. Nunca silencio.
  */
 
-export type Mensaje = { rol: "user" | "assistant"; texto: string };
+/** Una foto en base64 (JPEG, PNG o WebP) que acompaña un mensaje del usuario. */
+export type ImagenIa = { tipo: "image/jpeg" | "image/png" | "image/webp"; base64: string };
+
+export type Mensaje = { rol: "user" | "assistant"; texto: string; imagenes?: ImagenIa[] };
+
+function contenidoAnthropic(m: Mensaje): Anthropic.MessageParam["content"] {
+  if (!m.imagenes?.length) return m.texto;
+  return [
+    ...m.imagenes.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.tipo, data: i.base64 } })),
+    { type: "text" as const, text: m.texto },
+  ];
+}
+
+function mensajeOpenAi(m: Mensaje): OpenAI.ChatCompletionMessageParam {
+  if (m.rol === "assistant") return { role: "assistant", content: m.texto };
+  if (!m.imagenes?.length) return { role: "user", content: m.texto };
+  return {
+    role: "user",
+    content: [
+      { type: "text", text: m.texto },
+      ...m.imagenes.map((i) => ({ type: "image_url" as const, image_url: { url: `data:${i.tipo};base64,${i.base64}` } })),
+    ],
+  };
+}
 
 /**
  * Modelos por complejidad. "Cuánto debo" es siempre la misma consulta y no
@@ -110,7 +133,7 @@ export async function responder({
           model: modelo,
           max_tokens: maxTokens,
           system,
-          messages: mensajes.map((m) => ({ role: m.rol, content: m.texto })),
+          messages: mensajes.map((m) => ({ role: m.rol, content: contenidoAnthropic(m) })),
         });
 
         // Esperamos el primer fragmento antes de dar el stream por bueno: si
@@ -193,10 +216,7 @@ export async function responder({
         stream_options: { include_usage: true },
         messages: [
           { role: "system", content: system },
-          ...mensajes.map((m) => ({
-            role: m.rol === "user" ? ("user" as const) : ("assistant" as const),
-            content: m.texto,
-          })),
+          ...mensajes.map(mensajeOpenAi),
         ],
       });
 
