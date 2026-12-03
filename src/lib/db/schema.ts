@@ -125,6 +125,8 @@ export const aprs = pgTable(
     porcentajeIva: integer("porcentajeIva").notNull().default(19),
     /** Si el recibo lleva el QR a la cuenta en línea del socio (solo en planes con chat). */
     qrEnBoleta: boolean("qrEnBoleta").notNull().default(true),
+    /** Si el comité trabaja con subsidios: sin ellos, el módulo no aparece en el menú. */
+    usaSubsidios: boolean("usaSubsidios").notNull().default(true),
 
     // --- Medidores ---
     frecuenciaLectura: frecuenciaLecturaEnum("frecuenciaLectura")

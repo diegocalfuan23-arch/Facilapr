@@ -104,6 +104,7 @@ export default async function PanelLayout({
           conFinanzas={puede(apr.plan as Plan, "finanzas")}
           conRrhh={puede(apr.plan as Plan, "personal")}
           conOperacion={puede(apr.plan as Plan, "incidentes")}
+          conSubsidios={apr.usaSubsidios}
         />
         <Recorrido usuarioId={user.id} automatico={rol === "ADMIN"} />
         {rol === "ADMIN" && <PrimerosPasosFlotante />}
@@ -177,6 +178,7 @@ export default async function PanelLayout({
                 conFinanzas={puede(apr.plan as Plan, "finanzas")}
                 conRrhh={puede(apr.plan as Plan, "personal")}
                 conOperacion={puede(apr.plan as Plan, "incidentes")}
+                conSubsidios={apr.usaSubsidios}
               />
             )}
           </header>

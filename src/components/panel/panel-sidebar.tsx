@@ -251,6 +251,7 @@ export function PanelSidebar({
   conFinanzas = false,
   conRrhh = false,
   conOperacion = false,
+  conSubsidios = true,
 }: {
   apr: string;
   comuna: string;
@@ -267,6 +268,8 @@ export function PanelSidebar({
   conRrhh?: boolean;
   /** El plan incluye Operación: incidentes y activos fijos (Grande). Sin él, Labores va en Gestión. */
   conOperacion?: boolean;
+  /** El comité trabaja con subsidios (Configuración). */
+  conSubsidios?: boolean;
 }) {
   const pathname = usePathname();
   const inicio = rol === "ADMIN" ? "/panel" : rol === "TESORERO" ? "/panel/caja" : "/panel/lecturas";
@@ -298,7 +301,7 @@ export function PanelSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {gruposDelMenu({ rol, chat, conFinanzas, conRrhh, conOperacion }).map((g) => (
+        {gruposDelMenu({ rol, chat, conFinanzas, conRrhh, conOperacion, conSubsidios }).map((g) => (
           <GrupoEnlaces
             key={g.titulo}
             titulo={g.titulo}

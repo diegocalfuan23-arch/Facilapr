@@ -147,6 +147,7 @@ export async function guardarFacturacion(
       prefijoBoleta: prefijo || "BOL-",
       incluyeIva: formData.get("incluyeIva") === "on",
       porcentajeIva: iva,
+      usaSubsidios: formData.get("usaSubsidios") === "on",
       // Sin cuenta en línea en el plan no hay QR que mostrar: se deja como estaba.
       ...(puede(apr.plan as Plan, "chat") ? { qrEnBoleta: formData.get("qrEnBoleta") === "on" } : {}),
       infoPago,
@@ -155,7 +156,8 @@ export async function guardarFacturacion(
     .where(eq(aprs.id, apr.id));
 
   revalidatePath("/panel/configuracion");
-  revalidatePath("/panel");
+  // El menú lateral depende de «Trabaja con subsidios».
+  revalidatePath("/panel", "layout");
   return { ok: true };
 }
 

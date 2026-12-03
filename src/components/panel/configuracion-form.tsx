@@ -78,6 +78,7 @@ export type DatosConfiguracion = {
   qrEnBoleta: boolean;
   /** El plan incluye la cuenta en línea (y por eso el QR). */
   qrDisponible: boolean;
+  usaSubsidios: boolean;
   frecuenciaLectura: "MENSUAL" | "BIMENSUAL" | "TRIMESTRAL";
   toleranciaConsumoAnormal: number;
   alertaFugaConsumo: number;
@@ -606,6 +607,11 @@ export function ConfiguracionForm({
                   : "Disponible desde el plan Estándar, que incluye la cuenta en línea de los socios."}
               </span>
             </span>
+          </label>
+
+          <label className="flex items-start gap-2.5 text-[0.9rem]">
+            <Checkbox name="usaSubsidios" defaultChecked={datos.usaSubsidios} className="mt-0.5" />
+            <span>Trabaja con subsidios</span>
           </label>
 
           <Campo

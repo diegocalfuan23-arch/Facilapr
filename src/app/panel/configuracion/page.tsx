@@ -71,6 +71,7 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
         incluyeIva: apr.incluyeIva,
         porcentajeIva: apr.porcentajeIva,
         qrEnBoleta: apr.qrEnBoleta,
+        usaSubsidios: apr.usaSubsidios,
         qrDisponible: puede(plan, "chat"),
         frecuenciaLectura: apr.frecuenciaLectura,
         toleranciaConsumoAnormal: apr.toleranciaConsumoAnormal,

@@ -132,6 +132,7 @@ export function gruposDelMenu({
   conFinanzas,
   conRrhh = false,
   conOperacion = false,
+  conSubsidios = true,
 }: {
   rol: RolMenu;
   /** El plan incluye el chat en tiempo real: sin él, Conversaciones no aparece. */
@@ -142,7 +143,10 @@ export function gruposDelMenu({
   conRrhh?: boolean;
   /** El plan incluye Operación (Grande): aparece su grupo. Sin él, Labores pasa a Gestión junto al Inventario. */
   conOperacion?: boolean;
+  /** El comité trabaja con subsidios (Configuración): sin ellos, Subsidios no aparece. */
+  conSubsidios?: boolean;
 }): GrupoMenu[] {
+  const subsidios = conSubsidios ? [subsidiosEnlace] : [];
   if (rol === "TESORERO") {
     return [
       { titulo: "Finanzas", icono: Landmark, enlaces: finanzas },
@@ -159,12 +163,12 @@ export function gruposDelMenu({
       // Con Finanzas (Estándar y Grande), Pagos se muda a su grupo; sin Finanzas, Inventario no se ofrece: va con el mismo plan.
       enlaces: [
         ...gestion.filter((e) => (conFinanzas ? e.href !== "/panel/pagos" : e.href !== "/panel/inventario")),
-        ...(conFinanzas ? [] : [subsidiosEnlace]),
+        ...(conFinanzas ? [] : subsidios),
         // Las labores usan el inventario: con Inventario pero sin el grupo Operación, viven en Gestión.
         ...(conFinanzas && !conOperacion ? [laboresEnlace] : []),
       ],
     },
-    ...(conFinanzas ? [{ titulo: "Finanzas", icono: Landmark, enlaces: conOperacion ? [...finanzas, subsidiosEnlace] : [...finanzas, subsidiosEnlace, activosEnlace] }] : []),
+    ...(conFinanzas ? [{ titulo: "Finanzas", icono: Landmark, enlaces: conOperacion ? [...finanzas, ...subsidios] : [...finanzas, ...subsidios, activosEnlace] }] : []),
     ...(conRrhh ? [{ titulo: "RR.HH.", icono: UsersRound, enlaces: rrhh }] : []),
     ...(conOperacion ? [{ titulo: "Operación", icono: Wrench, enlaces: operacion }] : []),
     {
