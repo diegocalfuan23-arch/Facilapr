@@ -10,7 +10,7 @@ export * from "@/lib/whatsapp-cupo-comun";
 /**
  * Cuántos mensajes automáticos lleva el comité este mes (hora de Chile) frente al tope de su plan.
  * Los mensajes fallidos no cuentan. Los avisos salen siempre por el número de Facilapr, aunque el comité haya conectado
- * el suyo; las plantillas para reabrir el chat (RETOMAR) salen por el del comité y Meta se las cobra a él, así que no cuentan.
+ * el suyo: Meta no le cobra nada al comité.
  */
 export async function cupoWhatsapp(aprId: string, plan: Plan): Promise<CupoWhatsapp> {
   // En la prueba gratuita no se gasta cupo de Meta: el envío cae al manual con wa.me.
@@ -22,7 +22,6 @@ export async function cupoWhatsapp(aprId: string, plan: Plan): Promise<CupoWhats
       and(
         eq(mensajesWhatsapp.aprId, aprId),
         ne(mensajesWhatsapp.estado, "FALLIDO"),
-        ne(mensajesWhatsapp.tipo, "RETOMAR"),
         sql`${mensajesWhatsapp.createdAt} >= (date_trunc('month', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago') AT TIME ZONE 'UTC'`
       )
     )
