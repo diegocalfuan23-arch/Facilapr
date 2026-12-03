@@ -6,6 +6,7 @@ import { arranquesParaRutas, laboresPorRuta, operadoresDelComite, rutasDelComite
 import { listarLabores } from "@/lib/labores";
 import { listarInsumos } from "@/lib/inventario";
 import { RutasPagina } from "@/components/panel/rutas-pagina";
+import type { EstadoLabor } from "@/lib/labores-comun";
 
 export const metadata: Metadata = {
   title: "Rutas",
@@ -33,7 +34,7 @@ export default async function RutasPage() {
         operadores={operadores}
         arranques={arranques}
         laboresPorRuta={porRuta}
-        laboresAsignables={labores.map((l) => ({ id: l.id, numero: l.numero, titulo: l.titulo, tipo: l.tipo, fecha: l.fecha, estado: l.estado }))}
+        laboresAsignables={labores.map((l) => ({ id: l.id, numero: l.numero, titulo: l.titulo, tipo: l.tipo, fecha: l.fecha, estado: l.estado as EstadoLabor }))}
         insumos={insumos}
         conLabores={conLabores}
       />

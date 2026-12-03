@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, Users, X, Loader2 } from "lucide-react";
-import { aprobarRuta, archivarRuta, asignarLaborARuta, eliminarRuta, guardarRuta, quitarLaborDeRuta } from "@/app/panel/lecturas/rutas-actions";
+import { aprobarRuta, archivarRuta, asignarLaborARuta, consultarRutas, eliminarRuta, guardarRuta, quitarLaborDeRuta, type DatosRutas, type ResultadoRuta } from "@/app/panel/lecturas/rutas-actions";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
 import { Editor, guardarRutaElegida, type SocioRuta } from "@/components/panel/rutas-panel";
 import { LaborDialog } from "@/components/panel/labor-dialog";
@@ -21,6 +22,8 @@ const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 type LaborAsignable = { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: EstadoLabor };
 type Pestana = "activas" | "porAprobar" | "archivadas";
+
+const CLAVE = ["rutas-pagina"];
 
 const iniciales = (n: string) => n.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
@@ -54,10 +57,10 @@ function Croquis({ ruta, porId }: { ruta: RutaVista; porId: Map<string, SocioRut
 
 export function RutasPagina({
   socios,
-  rutas,
+  rutas: rutasIniciales,
   arranques,
-  laboresPorRuta,
-  laboresAsignables,
+  laboresPorRuta: laboresIniciales,
+  laboresAsignables: asignablesIniciales,
   insumos,
   conLabores,
   operadores,
@@ -82,7 +85,45 @@ export function RutasPagina({
   const [agregando, setAgregando] = useState<RutaVista | null>(null);
   const [asignando, setAsignando] = useState<RutaVista | null>(null);
   const [nuevaEn, setNuevaEn] = useState<string | null>(null);
-  const [trabajando, iniciar] = useTransition();
+  const [ocupado, setOcupado] = useState(0);
+  const trabajando = ocupado > 0;
+
+  // Los datos viven en TanStack: cada cambio se ve al instante y después se confirma con el servidor.
+  const cliente = useQueryClient();
+  const { data } = useQuery({
+    queryKey: CLAVE,
+    queryFn: () => consultarRutas(),
+    initialData: { rutas: rutasIniciales, laboresPorRuta: laboresIniciales, laboresAsignables: asignablesIniciales },
+  });
+  const { rutas, laboresPorRuta, laboresAsignables } = data;
+  const actualizar = () => void cliente.invalidateQueries({ queryKey: CLAVE });
+
+  // Los cambios van al servidor de a uno, en orden, para que subir y bajar rápido no se pisen.
+  const cola = useRef<Promise<unknown>>(Promise.resolve());
+  function cambiar(accion: () => Promise<ResultadoRuta>, o: { optimista?: (d: DatosRutas) => DatosRutas; exito?: string; bloquea?: boolean; luego?: () => void } = {}) {
+    const anterior = cliente.getQueryData<DatosRutas>(CLAVE);
+    if (o.optimista) cliente.setQueryData<DatosRutas>(CLAVE, (d) => (d ? o.optimista!(d) : d));
+    if (o.bloquea) setOcupado((n) => n + 1);
+    cola.current = cola.current.then(async () => {
+      try {
+        const r = await accion();
+        if (r.ok) {
+          if (o.exito) toast.success(o.exito);
+          o.luego?.();
+        } else {
+          if (o.optimista && anterior) cliente.setQueryData(CLAVE, anterior);
+          toast.error(r.error);
+        }
+      } catch {
+        if (o.optimista && anterior) cliente.setQueryData(CLAVE, anterior);
+        toast.error("No pudimos guardar el cambio. Revisa la conexión.");
+      } finally {
+        if (o.bloquea) setOcupado((n) => n - 1);
+        actualizar();
+      }
+    });
+  }
+  const conRuta = (id: string, f: (r: RutaVista) => RutaVista) => (d: DatosRutas) => ({ ...d, rutas: d.rutas.map((r) => (r.id === id ? f(r) : r)) });
 
   const porId = useMemo(() => new Map(socios.map((s) => [s.id, s])), [socios]);
   const opciones: RutaOpcion[] = rutas.filter((r) => r.aprobada && !r.archivada).map((r) => ({ id: r.id, nombre: r.nombre }));
@@ -111,54 +152,33 @@ export function RutasPagina({
   }
 
   function cambiarSocios(r: RutaVista, ids: string[], aviso?: string) {
-    iniciar(async () => {
-      const res = await guardarRuta(r.id, r.nombre, ids);
-      if (res.ok) {
-        if (aviso) toast.success(aviso);
-      } else toast.error(res.error);
-    });
+    cambiar(() => guardarRuta(r.id, r.nombre, ids), { optimista: conRuta(r.id, (x) => ({ ...x, socioIds: ids })), exito: aviso });
   }
 
   function aprobar(r: RutaVista) {
-    iniciar(async () => {
-      const res = await aprobarRuta(r.id);
-      if (res.ok) {
-        toast.success(`«${r.nombre}» aprobada y lista para usar`);
-        setPestana("activas");
-        setSelId(r.id);
-      } else toast.error(res.error);
-    });
+    setPestana("activas");
+    setSelId(r.id);
+    cambiar(() => aprobarRuta(r.id), { optimista: conRuta(r.id, (x) => ({ ...x, aprobada: true })), exito: `«${r.nombre}» aprobada y lista para usar` });
   }
 
   function borrar(r: RutaVista) {
     if (!window.confirm(`¿Borrar la ruta «${r.nombre}»?`)) return;
-    iniciar(async () => {
-      const res = await eliminarRuta(r.id);
-      if (res.ok) {
-        setHoja(false);
-        toast.success("Ruta borrada");
-      } else toast.error(res.error);
-    });
+    setHoja(false);
+    cambiar(() => eliminarRuta(r.id), { optimista: (d) => ({ ...d, rutas: d.rutas.filter((x) => x.id !== r.id) }), exito: "Ruta borrada" });
   }
 
   function archivar(r: RutaVista, archivar: boolean) {
-    iniciar(async () => {
-      const res = await archivarRuta(r.id, archivar);
-      if (res.ok) {
-        setHoja(false);
-        setPestana(archivar ? "archivadas" : "activas");
-        setSelId(r.id);
-        toast.success(archivar ? `«${r.nombre}» archivada` : `«${r.nombre}» restaurada`);
-      } else toast.error(res.error);
+    setHoja(false);
+    setPestana(archivar ? "archivadas" : "activas");
+    setSelId(r.id);
+    cambiar(() => archivarRuta(r.id, archivar), {
+      optimista: conRuta(r.id, (x) => ({ ...x, archivada: archivar })),
+      exito: archivar ? `«${r.nombre}» archivada` : `«${r.nombre}» restaurada`,
     });
   }
 
   function duplicar(r: RutaVista) {
-    iniciar(async () => {
-      const res = await guardarRuta(null, `${r.nombre} (copia)`, r.socioIds);
-      if (res.ok) toast.success("Ruta duplicada");
-      else toast.error(res.error);
-    });
+    cambiar(() => guardarRuta(null, `${r.nombre} (copia)`, r.socioIds), { exito: "Ruta duplicada", bloquea: true });
   }
 
   function tomarLecturas(r: RutaVista) {
@@ -167,10 +187,9 @@ export function RutasPagina({
   }
 
   function quitarLabor(laborId: string, rutaId: string) {
-    iniciar(async () => {
-      const res = await quitarLaborDeRuta(laborId, rutaId);
-      if (res.ok) toast.success("Labor quitada de la ruta");
-      else toast.error(res.error);
+    cambiar(() => quitarLaborDeRuta(laborId, rutaId), {
+      optimista: (d) => ({ ...d, laboresPorRuta: { ...d.laboresPorRuta, [rutaId]: (d.laboresPorRuta[rutaId] ?? []).filter((l) => l.id !== laborId) } }),
+      exito: "Labor quitada de la ruta",
     });
   }
 
@@ -404,7 +423,10 @@ export function RutasPagina({
                 <X className="size-[18px]" />
               </DialogClose>
             </div>
-            <Editor socios={socios} arranques={arranques} porId={porId} inicial={editando} esAdmin operadores={operadores} onVolver={() => setEditando(null)} />
+            <Editor socios={socios} arranques={arranques} porId={porId} inicial={editando} esAdmin operadores={operadores} onVolver={() => {
+              setEditando(null);
+              actualizar();
+            }} />
           </DialogContent>
         </Dialog>
       ) : null}
@@ -433,10 +455,26 @@ export function RutasPagina({
             setNuevaEn(asignando.id);
             setAsignando(null);
           }}
-          onCerrar={() => setAsignando(null)}
+          onCerrar={() => {
+            setAsignando(null);
+            actualizar();
+          }}
         />
       ) : null}
-      {nuevaEn ? <LaborDialog key={nuevaEn} labor={null} insumos={insumos} rutas={opciones} responsables={operadores.map((o) => o.nombre)} rutaInicial={nuevaEn} onCerrar={() => setNuevaEn(null)} /> : null}
+      {nuevaEn ? (
+        <LaborDialog
+          key={nuevaEn}
+          labor={null}
+          insumos={insumos}
+          rutas={opciones}
+          responsables={operadores.map((o) => o.nombre)}
+          rutaInicial={nuevaEn}
+          onCerrar={() => {
+            setNuevaEn(null);
+            actualizar();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

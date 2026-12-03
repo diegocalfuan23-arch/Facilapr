@@ -7,12 +7,38 @@ import { user as userTable } from "@/lib/db/auth-schema";
 import { labores, paradaLabores, rutaParadas, rutas, socios } from "@/lib/db/schema";
 import { agregarLaborARutas, quitarLaborDeRutas } from "@/lib/rutas-labores";
 import { puede, type Plan } from "@/lib/planes";
-import { requireApr } from "@/lib/apr-session";
+import { requireAdmin, requireApr } from "@/lib/apr-session";
+import { laboresPorRuta, rutasDelComite } from "@/lib/rutas";
+import { listarLabores } from "@/lib/labores";
+import type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+import type { EstadoLabor } from "@/lib/labores-comun";
 
 export type ResultadoRuta = { ok: true } | { ok: false; error: string };
 
+export type DatosRutas = {
+  rutas: RutaVista[];
+  laboresPorRuta: Record<string, LaborEnRuta[]>;
+  laboresAsignables: { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: EstadoLabor }[];
+};
+
+/** Lo que muestra la página Rutas; la pantalla lo vuelve a pedir después de cada cambio, sin recargar la página. */
+export async function consultarRutas(): Promise<DatosRutas> {
+  const { user, apr } = await requireAdmin();
+  const conLabores = puede(apr.plan as Plan, "inventario");
+  const [lista, labs, porRuta] = await Promise.all([
+    rutasDelComite(apr.id, user.id, "ADMIN", true),
+    conLabores ? listarLabores(apr.id) : Promise.resolve([]),
+    conLabores ? laboresPorRuta(apr.id) : Promise.resolve({}),
+  ]);
+  return {
+    rutas: lista,
+    laboresPorRuta: porRuta,
+    laboresAsignables: labs.map((l) => ({ id: l.id, numero: l.numero, titulo: l.titulo, tipo: l.tipo, fecha: l.fecha, estado: l.estado })),
+  };
+}
+
+// La página Rutas se actualiza sola con TanStack: no se recarga entera.
 function refrescar() {
-  revalidatePath("/panel/rutas");
   revalidatePath("/panel/lecturas");
   revalidatePath("/panel/lecturas/terreno");
   revalidatePath("/panel/labores");
