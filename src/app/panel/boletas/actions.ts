@@ -11,7 +11,6 @@ import { codigoRecibo, urlRecibo } from "@/lib/recibo-enlace";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
 import { parametrosBoletaApi, plantillaBoletaApi } from "@/lib/whatsapp";
 import { registrarMensaje } from "@/lib/whatsapp-mensajes";
-import { credencialesDelComite } from "@/lib/whatsapp-conexion";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 import type { Plan } from "@/lib/planes";
 import { enviarComprobanteAuto } from "@/lib/whatsapp-comprobante";
@@ -767,8 +766,8 @@ export async function enviarBoletaPorWhatsApp(boletaId: string): Promise<Resulta
       { ...b, reciboUrl: urlRecibo(b.id) },
       plantilla
     ),
+    // Siempre por el número de Facilapr, del cupo del plan: así Meta no le cobra los avisos al comité aunque haya conectado el suyo.
     sufijoBoton: codigoRecibo(b.id),
-    credenciales: await credencialesDelComite(apr.id),
   });
   if (!r.ok) {
     // El detalle va al registro del servidor; a la directiva, un aviso que pueda entender.

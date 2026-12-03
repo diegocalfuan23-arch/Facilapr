@@ -12,7 +12,7 @@ export const MENSAJES_WHATSAPP_POR_PLAN: Record<Plan, number> = {
   PREMIUM: 1000,
 };
 
-/** Lo que usó un comité este mes. `limite` es null si manda por su propio número (no gasta el cupo de Facilapr). */
+/** Lo que usó un comité este mes. `limite` null = sin tope. */
 export type CupoWhatsapp = {
   limite: number | null;
   usados: number;

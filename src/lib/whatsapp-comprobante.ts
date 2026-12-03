@@ -5,7 +5,6 @@ import { urlComprobante } from "@/lib/comprobante-enlace";
 import { formatearPeriodo } from "@/lib/boletas";
 import { primerNombre } from "@/lib/whatsapp";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { credencialesDelComite } from "@/lib/whatsapp-conexion";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 import type { Plan } from "@/lib/planes";
 
@@ -94,7 +93,7 @@ export async function enviarComprobante(pagoId: string, opciones: { manual?: boo
         formatearPeriodo(f.periodo),
         urlComprobante(pagoId),
       ],
-      credenciales: await credencialesDelComite(f.aprId),
+      // Siempre por el número de Facilapr, del cupo del plan: así Meta no le cobra los avisos al comité aunque haya conectado el suyo.
     });
 
     await db

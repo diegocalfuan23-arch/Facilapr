@@ -205,10 +205,10 @@ export function ConectarWhatsapp({ conexion }: { conexion: ConexionWhatsapp | nu
         <p className="text-[0.9rem] font-medium">Tu número de WhatsApp</p>
         <p className="mt-0.5 text-[0.8rem] text-muted-foreground">
           {conectada
-            ? `Tus mensajes salen desde ${conexion?.numeroMostrado ?? "tu número"}${conexion?.nombreVerificado ? ` (${conexion.nombreVerificado})` : ""}. Meta cobra los mensajes directo a tu cuenta.`
+            ? `El chat con tus socios sale desde ${conexion?.numeroMostrado ?? "tu número"}${conexion?.nombreVerificado ? ` (${conexion.nombreVerificado})` : ""}. Los avisos automáticos siguen saliendo por Facilapr, del cupo del plan.`
             : COEXISTENCIA_HABILITADA
-              ? "Conecta el WhatsApp de tu comité para que los mensajes salgan desde tu propio número. Si ya usas la app WhatsApp Business en tu celular, puedes conectar ese mismo número y seguir usándola. Meta cobra los mensajes directo a tu cuenta, sin pasar por Facilapr."
-              : "Conecta un número de WhatsApp para tu comité, que no esté en WhatsApp ni en WhatsApp Business. Los mensajes salen desde ese número. Meta cobra los mensajes directo a tu cuenta, sin pasar por Facilapr."}
+              ? "Conecta el WhatsApp de tu comité para chatear con tus socios desde tu propio número. Si ya usas la app WhatsApp Business en tu celular, puedes conectar ese mismo número y seguir usándola. Los avisos automáticos siguen saliendo por Facilapr, del cupo del plan."
+              : "Conecta un número de WhatsApp para tu comité, que no esté en WhatsApp ni en WhatsApp Business, para chatear con tus socios desde ese número. Los avisos automáticos siguen saliendo por Facilapr, del cupo del plan."}
         </p>
         {conexion?.estado === "ERROR" && (
           <p className="mt-0.5 text-[0.8rem] text-destructive">
