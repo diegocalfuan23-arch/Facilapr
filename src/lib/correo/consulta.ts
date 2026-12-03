@@ -1,11 +1,11 @@
 import { Resend } from "resend";
-import { remitente } from "@/lib/correo/remitente";
 
 const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
   : null;
 
-const REMITENTE = remitente("Diego de Facilapr");
+/** Las respuestas a consultas las escribe una persona: salen desde contacto@, no desde la casilla de avisos automáticos. */
+const REMITENTE = "Diego de Facilapr <contacto@facilapr.cl>";
 
 const escapar = (t: string) =>
   t
