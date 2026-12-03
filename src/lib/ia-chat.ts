@@ -269,12 +269,11 @@ async function intentar(socioId: string) {
   texto = separado.texto;
   const adjuntar = separado.documentos;
 
+  // El modelo a veces pone la marca al final o en otra línea: se busca en todo el texto y nunca llega al socio.
   let requiereHumano = false;
-  if (texto.startsWith(MARCA_HUMANO)) {
+  if (texto.includes(MARCA_HUMANO)) {
     requiereHumano = true;
-    texto =
-      texto.slice(MARCA_HUMANO.length).trim() ||
-      "Le avisé a la directiva para que te responda personalmente.";
+    texto = texto.replaceAll(MARCA_HUMANO, "").trim() || "Le avisé a la directiva para que te responda personalmente.";
   }
   if (!texto) texto = adjuntar.length > 0 ? "Aquí va lo que pediste." : "Le avisé a la directiva para que te responda personalmente.";
 
@@ -295,6 +294,9 @@ async function intentar(socioId: string) {
       columns: { id: true },
     });
     if (ultimo?.id !== respondidoA) return;
+
+    // Al pasarle la conversación a una persona, la IA se pausa ahí: no sigue contestando hasta que la directiva la vuelva a activar.
+    if (requiereHumano) await tx.update(socios).set({ iaPausada: true, updatedAt: new Date() }).where(eq(socios.id, socioId));
 
     await enviarMensajeChat({
       socioId,
@@ -378,7 +380,7 @@ export function construirPrompt(d: {
   partes.push(
     `Eres el asistente de IA del ${d.comite.nombre}, un comité de Agua Potable Rural chileno. Atiendes por el chat a ${d.nombreSocio}, que ya inició sesión con su RUT y clave: su identidad está verificada. Detrás del chat hay una directiva de personas que puede tomar la conversación.
 
-Háblale en español chileno, cercano y directo, en dos a cuatro frases.`
+Háblale en español chileno, cercano y directo, en dos a cuatro frases. Si repite una pregunta, respóndela otra vez con amabilidad: nunca le reproches ni le digas «ya te lo dije».`
   );
   partes.push(momentoParaPrompt());
 

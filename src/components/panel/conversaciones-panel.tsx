@@ -116,8 +116,6 @@ export function ConversacionesPanel({
   // Parte con lo que trajo el servidor y se actualiza sola: cada pocos segundos y al volver a la pestaña.
   const { data: conversaciones } = useQuery({ queryKey: ["conversaciones"], queryFn: () => consultarConversaciones(), initialData: iniciales, refetchInterval: INTERVALO_RAPIDO / 2 });
   const [seleccionado, setSeleccionado] = useState<string | null>(iniciales[0]?.socioId ?? null);
-  // Lo que se cambió a mano en esta pantalla sobre la IA de cada conversación; lo demás viene de la lista.
-  const [iaPausadas, setIaPausadas] = useState<Record<string, boolean>>({});
   // En pantallas angostas se ve una cosa a la vez: la lista o el chat abierto.
   const [verChat, setVerChat] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -133,7 +131,7 @@ export function ConversacionesPanel({
 
   const iaActiva = ajustesIa.disponible && ajustesIa.modo !== "APAGADO";
   const estado = estadoIa(ajustesIa);
-  const pausadaDe = (id: string) => iaPausadas[id] ?? conversaciones.find((c) => c.socioId === id)?.iaPausada ?? false;
+  const pausadaDe = (id: string) => conversaciones.find((c) => c.socioId === id)?.iaPausada ?? false;
   const conIa = (id: string) => iaActiva && !pausadaDe(id);
   // La conversación abierta se está leyendo: no cuenta como pendiente aunque la lista aún no se haya actualizado.
   const noLeidosDe = (c: ConversacionResumen) => (c.socioId === seleccionado ? 0 : c.sinLeer);
@@ -292,7 +290,10 @@ export function ConversacionesPanel({
               ficha={fichas[socio.socioId]}
               iaActiva={iaActiva}
               iaPausada={pausadaDe(socio.socioId)}
-              onIaPausada={(pausada) => setIaPausadas((prev) => ({ ...prev, [socio.socioId]: pausada }))}
+              onIaPausada={(pausada) =>
+                // Se cambia en la misma lista que se actualiza sola: si después la IA pasa la conversación a una persona, el header lo muestra.
+                cliente.setQueryData<ConversacionResumen[]>(["conversaciones"], (prev) => prev?.map((c) => (c.socioId === socio.socioId ? { ...c, iaPausada: pausada } : c)))
+              }
               onVolver={() => setVerChat(false)}
               onFicha={alternarFicha}
               fichaVisible={fichaVisible}
