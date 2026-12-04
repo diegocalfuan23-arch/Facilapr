@@ -1,0 +1,103 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { eventosComite } from "@/lib/db/schema";
+import { requireAdmin } from "@/lib/apr-session";
+import type { Plan } from "@/lib/planes";
+import { calendarioDisponible } from "@/lib/calendario";
+import { AVISOS, CATEGORIAS_EVENTO, REPETICIONES } from "@/lib/calendario-comun";
+
+export type ResultadoEvento = { ok: true } | { ok: false; error: string };
+
+const SIN_PLAN = "El calendario está disponible desde el plan Estándar.";
+const aTexto = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha no es válida.");
+const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "La hora no es válida.");
+
+const eventoSchema = z.object({
+  titulo: z.string().trim().min(1, "Escribe el nombre del evento.").max(140),
+  categoria: z.enum(CATEGORIAS_EVENTO.map((c) => c.valor) as [string, ...string[]]),
+  descripcion: z.string().trim().max(2000).nullable(),
+  lugar: z.string().trim().max(160).nullable(),
+  fecha,
+  fechaFin: fecha.nullable(),
+  todoElDia: z.boolean(),
+  hora: hora.nullable(),
+  horaFin: hora.nullable(),
+  repetir: z.enum(REPETICIONES.map((r) => r.valor) as [string, ...string[]]),
+  repetirHasta: fecha.nullable(),
+  aviso: z.enum(AVISOS.map((a) => a.valor) as [string, ...string[]]),
+});
+
+/** Crea un evento del calendario, o lo corrige si viene con `id` (con repetición, cambia todas las veces). */
+export async function guardarEvento(_prev: ResultadoEvento | null, formData: FormData): Promise<ResultadoEvento> {
+  const { apr } = await requireAdmin();
+  if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
+
+  const parsed = eventoSchema.safeParse({
+    titulo: formData.get("titulo"),
+    categoria: formData.get("categoria"),
+    descripcion: aTexto(formData.get("descripcion")),
+    lugar: aTexto(formData.get("lugar")),
+    fecha: formData.get("fecha"),
+    fechaFin: aTexto(formData.get("fechaFin")),
+    todoElDia: formData.get("todoElDia") === "on",
+    hora: aTexto(formData.get("hora")),
+    horaFin: aTexto(formData.get("horaFin")),
+    repetir: formData.get("repetir") ?? "NO",
+    repetirHasta: aTexto(formData.get("repetirHasta")),
+    aviso: String(formData.get("aviso") ?? ""),
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const d = parsed.data;
+
+  const fechaFin = d.fechaFin && d.fechaFin > d.fecha ? d.fechaFin : d.fecha;
+  const conHora = !d.todoElDia && d.hora;
+  const horaFin = conHora ? d.horaFin : null;
+  if (conHora && horaFin && fechaFin === d.fecha && horaFin <= d.hora!) return { ok: false, error: "El término tiene que ser después del inicio." };
+  if (d.fechaFin && d.fechaFin < d.fecha) return { ok: false, error: "El término no puede ser antes del inicio." };
+  if (d.repetir !== "NO" && d.repetirHasta && d.repetirHasta < d.fecha) return { ok: false, error: "La repetición no puede terminar antes del evento." };
+
+  const valores = {
+    titulo: d.titulo,
+    categoria: d.categoria,
+    descripcion: d.descripcion,
+    lugar: d.lugar,
+    fecha: d.fecha,
+    fechaFin,
+    hora: conHora ? d.hora : null,
+    horaFin,
+    repetir: d.repetir,
+    repetirHasta: d.repetir === "NO" ? null : d.repetirHasta,
+    aviso: d.aviso ? Number(d.aviso) : null,
+    updatedAt: new Date(),
+  };
+
+  const id = String(formData.get("id") ?? "");
+  if (id) {
+    const r = await db
+      .update(eventosComite)
+      .set(valores)
+      .where(and(eq(eventosComite.id, id), eq(eventosComite.aprId, apr.id)))
+      .returning({ id: eventosComite.id });
+    if (r.length === 0) return { ok: false, error: "Ese evento ya no existe." };
+  } else {
+    await db.insert(eventosComite).values({ ...valores, aprId: apr.id });
+  }
+  revalidatePath("/panel/calendario");
+  return { ok: true };
+}
+
+export async function eliminarEvento(id: string): Promise<ResultadoEvento> {
+  const { apr } = await requireAdmin();
+  const r = await db
+    .delete(eventosComite)
+    .where(and(eq(eventosComite.id, id), eq(eventosComite.aprId, apr.id)))
+    .returning({ id: eventosComite.id });
+  if (r.length === 0) return { ok: false, error: "Ese evento ya no existe." };
+  revalidatePath("/panel/calendario");
+  return { ok: true };
+}

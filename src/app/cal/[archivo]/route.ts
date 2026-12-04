@@ -79,7 +79,9 @@ function vevento(e: EventoCalendario, sello: string, base: string): string[] {
     `SUMMARY:${escapar(e.titulo)}`,
     ...(e.detalle ? [`DESCRIPTION:${escapar(e.detalle)}`] : []),
     `URL:${base}${e.href}`,
-    "TRANSP:TRANSPARENT",
+    // Los eventos del comité ocupan el tiempo; lo que viene de los módulos queda libre.
+    e.tipo === "EVENTO" ? "TRANSP:OPAQUE" : "TRANSP:TRANSPARENT",
+    ...(e.aviso ? ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapar(e.titulo)}`, `TRIGGER:-PT${e.aviso}M`, "END:VALARM"] : []),
     "END:VEVENT",
   ];
 }

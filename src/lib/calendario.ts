@@ -1,16 +1,17 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { ausencias, boletas, diasCalendario, incidentes, labores, socios, trabajadores } from "@/lib/db/schema";
+import { ausencias, boletas, diasCalendario, eventosComite, incidentes, labores, socios, trabajadores } from "@/lib/db/schema";
 import { FERIADOS_NACIONALES } from "@/lib/feriados";
+import { CATEGORIAS_EVENTO, finDe, inicios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
 import { puede, type Plan } from "@/lib/planes";
 
 /**
- * El calendario del comité no se llena a mano: junta las fechas que ya están en los otros módulos (labores,
- * incidentes, ausencias, días sin operación y vencimientos de boletas). Lo usan la pantalla Calendario y la
- * suscripción para Google Calendar.
+ * El calendario del comité: los eventos que el comité anota a mano, más las fechas que ya están en los otros
+ * módulos (labores, incidentes, ausencias, días sin operación y vencimientos de boletas). Lo usan la pantalla
+ * Calendario y la suscripción para Google Calendar.
  */
 
-export type TipoEvento = "LABOR" | "INCIDENTE" | "AUSENCIA" | "FERIADO" | "VENCIMIENTO";
+export type TipoEvento = "EVENTO" | "LABOR" | "INCIDENTE" | "AUSENCIA" | "FERIADO" | "VENCIMIENTO";
 
 export type EventoCalendario = {
   id: string;
@@ -26,6 +27,11 @@ export type EventoCalendario = {
   detalle: string | null;
   /** Dónde se ve en el panel. */
   href: string;
+  /** Solo en los eventos anotados a mano: cuál es, su categoría y el aviso. */
+  eventoId?: string;
+  categoria?: string;
+  aviso?: number | null;
+  repite?: boolean;
 };
 
 const TIPO_AUSENCIA: Record<string, string> = { VACACIONES: "Vacaciones", LICENCIA: "Licencia", PERMISO: "Permiso" };
@@ -42,7 +48,8 @@ export async function eventosDelComite(aprId: string, plan: Plan, desde: string,
   const conOperacion = puede(plan, "incidentes");
   const conPersonal = puede(plan, "personal");
 
-  const [filasLabores, filasIncidentes, filasAusencias, filasDias, filasVencimientos] = await Promise.all([
+  const [filasPropios, filasLabores, filasIncidentes, filasAusencias, filasDias, filasVencimientos] = await Promise.all([
+    eventosPropios(aprId, desde, hasta),
     conLabores
       ? db
           .select()
@@ -88,6 +95,27 @@ export async function eventosDelComite(aprId: string, plan: Plan, desde: string,
   ]);
 
   const eventos: EventoCalendario[] = [];
+
+  for (const p of filasPropios) {
+    const categoria = CATEGORIAS_EVENTO.find((c) => c.valor === p.categoria)?.texto ?? "Evento";
+    for (const inicio of inicios(p, desde, hasta)) {
+      eventos.push({
+        id: p.repetir === "NO" ? `evento-${p.id}` : `evento-${p.id}-${inicio}`,
+        tipo: "EVENTO",
+        titulo: p.titulo,
+        desde: inicio,
+        hasta: finDe(p, inicio),
+        hora: p.hora,
+        horaFin: p.horaFin,
+        detalle: [categoria, p.lugar && `Lugar: ${p.lugar}`, p.descripcion].filter(Boolean).join(" · "),
+        href: "/panel/calendario",
+        eventoId: p.id,
+        categoria: p.categoria,
+        aviso: p.aviso,
+        repite: p.repetir !== "NO",
+      });
+    }
+  }
 
   for (const l of filasLabores) {
     eventos.push({
@@ -167,6 +195,38 @@ export async function eventosDelComite(aprId: string, plan: Plan, desde: string,
   }
 
   return eventos.sort((a, b) => a.desde.localeCompare(b.desde) || (a.hora ?? "").localeCompare(b.hora ?? ""));
+}
+
+/** Los eventos anotados a mano que pueden tener alguna repetición en el rango. */
+export async function eventosPropios(aprId: string, desde: string, hasta: string): Promise<EventoPropio[]> {
+  const filas = await db
+    .select()
+    .from(eventosComite)
+    .where(
+      and(
+        eq(eventosComite.aprId, aprId),
+        lte(eventosComite.fecha, hasta),
+        or(
+          and(eq(eventosComite.repetir, "NO"), gte(eventosComite.fechaFin, desde)),
+          and(ne(eventosComite.repetir, "NO"), or(isNull(eventosComite.repetirHasta), gte(eventosComite.repetirHasta, sql`${desde}::date - 400`)))
+        )
+      )
+    )
+    .orderBy(asc(eventosComite.fecha));
+  return filas.map((f) => ({
+    id: f.id,
+    titulo: f.titulo,
+    categoria: f.categoria,
+    descripcion: f.descripcion,
+    lugar: f.lugar,
+    fecha: f.fecha,
+    fechaFin: f.fechaFin,
+    hora: f.hora,
+    horaFin: f.horaFin,
+    repetir: f.repetir as Repeticion,
+    repetirHasta: f.repetirHasta,
+    aviso: f.aviso,
+  }));
 }
 
 /** Los períodos (AAAA-MM) cuyas boletas pueden vencer en el rango: un mes antes y uno después de cada mes del rango. */
