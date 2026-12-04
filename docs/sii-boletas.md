@@ -1,7 +1,7 @@
 # Boletas electrónicas al SII: estado y pasos
 
 Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarlo al terminar cada paso.
-Última actualización: 03-12-2026.
+Última actualización: 03-12-2026 (noche).
 
 ## Hecho y probado contra el SII de pruebas (certificación)
 
@@ -26,12 +26,15 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 | Quitar tramos de folios usados (solo pruebas) | 62450ef | — |
 | Boleta impresa dice PAGADA / VENCIDA | 53c99f6 | — |
 | Reintento diario en Vercel (`/api/cron/sii`) y al abrir Boletas SII | ca657a4 | — |
-| Reloj de GitHub Actions cada 15 min | 707e915 | Ver pendiente 2 |
+| Reloj de GitHub Actions cada 15 min | 707e915 | Corría muy de vez en cuando: reemplazado |
+| **Reloj en el servidor de chat** (DigitalOcean), cada 15 min de 08:00 a 24:00 | Facilapr-chat fda2f35, `src/reloj-sii.ts` | Falta cargar `SII_RELOJ_SECRET` allá |
+| Talonario del período: un PDF con la hoja de cada socio (boleta electrónica o recibo) | 1d90964, `/recibos/periodo/[periodo]/pdf` | — |
+| Nota para los socios en la hoja (Configuración) | rama `nota-socios` | Espera SQL |
 
 ## Pendiente
 
 1. **Reparo del reporte de consumo de folios.** Sigue «Aceptado con Reparos []» sin detalle. Se envió la Secuencia 3 (01-12) con todo lo emitido en los días del set (966b44f). **Falta: que Diego mire el estado de la Secuencia 3.** No reenviar sin el detalle del SII.
-2. **El reloj de 15 minutos no es confiable.** GitHub corrió el horario programado una sola vez entre el 02-12 y el 03-12. El SII exige cada boleta en máximo 1 hora. Como la boleta se envía al aprobar las lecturas, el reloj solo cubre reintentos y respuestas, pero igual hace falta. Opciones: servicio externo gratuito de cron que llame `POST /api/cron/sii` con el secreto, el servidor de chat de DigitalOcean, o Vercel Pro. **Falta: que Diego elija.**
+2. **Reloj:** movido al servidor de chat de DigitalOcean (03-12). **Falta: que Diego cargue `SII_RELOJ_SECRET` (el mismo de Vercel) en DigitalOcean y redespliegue.** El log debe decir «Reloj SII encendido». Después se puede borrar `.github/workflows/reloj-sii.yml`.
 3. **Certificar el primer comité real (piloto: APR Remolino, desde 2027).** Facilapr no es «sistema autorizado» (Res. 74: requiere 10 contribuyentes habilitados y 6 meses), así que cada comité se certifica:
    1. El comité necesita inicio de actividades en 1.ª categoría y certificado digital del representante legal.
    2. El representante postula en el sitio de certificación de boleta electrónica y da permiso de **Firmar y Enviar** al usuario que opera (Mantención de usuarios autorizados).
@@ -40,7 +43,7 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
    5. Solicitud de revisión con el track ID.
    6. **La declaración de cumplimiento la firma el comité, no Facilapr ni Diego.**
    7. «Pasar a producción» con la resolución, pedir folios de producción.
-4. **Hoja de cobro:** falta talonario del período, nota para socios y cargos adicionales (multas, incorporación).
+4. **Hoja de cobro:** talonario hecho; nota para socios espera SQL (`ALTER TABLE "Apr" ADD COLUMN "notaSocios" text;`). Falta **cargos adicionales** (multas, cuota de incorporación, otros cargos y descuentos): función nueva, con tabla propia y líneas extra en la boleta del SII. No empezar sin el OK de Diego.
 5. **Facturas (33):** bloqueadas por el SII hasta la verificación de actividades de la SpA (N.º 5083654). El motor de Comunidad Rural (Apache-2.0) sirve de base cuando se desbloquee.
 
 ## Reglas
