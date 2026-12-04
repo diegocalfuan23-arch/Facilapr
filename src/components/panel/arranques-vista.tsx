@@ -153,6 +153,9 @@ export function ArranquesVista({ personas, siguiente }: { personas: PersonaConAr
 
   const nArranques = personas.reduce((s, p) => s + activos(p).length, 0);
   const nVarios = personas.filter((p) => activos(p).length > 1).length;
+  const nUbicados = personas.reduce((s, p) => s + activos(p).filter((a) => a.lat !== null && a.lng !== null).length, 0);
+  const nSinUbicar = nArranques - nUbicados;
+  const cobertura = nArranques ? Math.round((nUbicados / nArranques) * 100) : 0;
 
   const t = sinTildes(q.trim());
   const visibles = personas.filter((p) => !t || sinTildes(`${p.nombre} ${p.rut ?? ""} ${p.arranques.map((a) => `${a.numero ?? ""} ${a.direccion ?? ""}`).join(" ")}`).includes(t));
@@ -193,22 +196,42 @@ export function ArranquesVista({ personas, siguiente }: { personas: PersonaConAr
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {(
           [
             ["Socios y usuarios", personas.length, Users],
             ["Arranques activos", nArranques, Droplets],
-            ["Con más de uno", nVarios, Droplets],
           ] as const
         ).map(([texto, valor, Icono]) => (
           <div key={texto} className={cn("rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
             <div className="flex items-center justify-between">
               <p className={cn("text-[13px]", GRIS)}>{texto}</p>
-              <Icono className="size-4 text-[#8A8799] max-sm:hidden" aria-hidden />
+              <Icono className="size-4 text-[#8A8799]" aria-hidden />
             </div>
             <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{valor}</p>
+            {texto === "Arranques activos" && <p className={cn("mt-2 text-xs", GRIS)}>{nVarios ? `${nVarios} socios con más de uno` : "Uno por socio"}</p>}
           </div>
         ))}
+        <div className={cn("col-span-2 rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className={cn("text-[13px]", GRIS)}>Ubicados en el mapa</p>
+              <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{cobertura}%</p>
+            </div>
+            {nSinUbicar > 0 && (
+              <button type="button" onClick={() => setVista("mapa")} className="flex items-center gap-1 rounded-lg bg-[#FFF3E5] px-2.5 py-1.5 text-xs font-semibold text-[#8F4400] hover:bg-[#FFE9D1] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <MapPin className="size-3.5" aria-hidden />
+                {nSinUbicar} sin ubicar
+              </button>
+            )}
+          </div>
+          <div role="progressbar" aria-label="Arranques ubicados" aria-valuenow={nUbicados} aria-valuemin={0} aria-valuemax={nArranques} className="mt-3 h-2 overflow-hidden rounded-full bg-[#EEEBF7]">
+            <span className="block h-full rounded-full bg-[#6B46F5]" style={{ width: `${Math.max(cobertura, nUbicados > 0 ? 1.5 : 0)}%` }} />
+          </div>
+          <p className={cn("mt-2 text-xs", GRIS)}>
+            {nUbicados} de {nArranques} arranques activos
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
