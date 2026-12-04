@@ -4,17 +4,19 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { consultas } from "@/lib/db/schema";
+import { normalizarTelefono } from "@/lib/formato";
 
 export type ResultadoConsulta = { ok: true } | { ok: false; error: string };
 
 const consultaSchema = z.object({
   nombre: z.string().trim().min(2, "Escribe tu nombre.").max(120),
   apr: z.string().trim().min(2, "Indica el nombre de tu comité.").max(160),
-  contacto: z
+  correo: z.string().trim().max(160).email("Revisa tu correo."),
+  telefono: z
     .string()
     .trim()
-    .min(5, "Deja un correo o teléfono para responderte.")
-    .max(160),
+    .max(30)
+    .refine((t) => t.replace(/\D/g, "").length >= 8, "Revisa tu teléfono."),
   mensaje: z.string().trim().max(2000).optional(),
   /** document.referrer capturado en el cliente al montar el formulario. */
   origenCliente: z.string().trim().max(300).optional(),
@@ -64,7 +66,8 @@ export async function enviarConsulta(
   const parsed = consultaSchema.safeParse({
     nombre: formData.get("nombre"),
     apr: formData.get("apr"),
-    contacto: formData.get("contacto"),
+    correo: formData.get("correo"),
+    telefono: formData.get("telefono"),
     mensaje: formData.get("mensaje") || undefined,
     origenCliente: formData.get("origenCliente") || undefined,
     sitioWeb: formData.get("sitioWeb") || undefined,
@@ -94,7 +97,8 @@ export async function enviarConsulta(
     await db.insert(consultas).values({
       nombre: parsed.data.nombre,
       apr: parsed.data.apr,
-      contacto: parsed.data.contacto,
+      contacto: parsed.data.correo,
+      telefono: normalizarTelefono(parsed.data.telefono),
       mensaje: parsed.data.mensaje ?? null,
       origen,
     });

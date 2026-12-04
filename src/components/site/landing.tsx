@@ -327,9 +327,13 @@ function Formulario() {
         <label htmlFor="c-apr" className="text-sm font-medium">APR o SSR</label>
         <Input id="c-apr" name="apr" required className={campo} />
       </div>
-      <div className="sm:col-span-2">
-        <label htmlFor="c-contacto" className="text-sm font-medium">Email o teléfono</label>
-        <Input id="c-contacto" name="contacto" required className={campo} />
+      <div>
+        <label htmlFor="c-correo" className="text-sm font-medium">Correo</label>
+        <Input id="c-correo" name="correo" type="email" autoComplete="email" required className={campo} />
+      </div>
+      <div>
+        <label htmlFor="c-telefono" className="text-sm font-medium">Teléfono</label>
+        <Input id="c-telefono" name="telefono" type="tel" autoComplete="tel" inputMode="tel" placeholder="9 1234 5678" required className={campo} />
       </div>
       <div className="sm:col-span-2">
         <label htmlFor="c-mensaje" className="text-sm font-medium">¿Cuántos socios tienen?</label>

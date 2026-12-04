@@ -963,6 +963,8 @@ export const consultas = pgTable(
     apr: text("apr").notNull(),
     /** Un solo campo: el formulario acepta correo o teléfono indistintamente. */
     contacto: text("contacto").notNull(),
+    /** Teléfono en E.164: desde el 04-12-2026 el formulario lo pide aparte del correo, para llamar o escribir por WhatsApp. */
+    telefono: text("telefono"),
     mensaje: text("mensaje"),
     /**
      * De dónde vino la visita: document.referrer del navegador (ej.
