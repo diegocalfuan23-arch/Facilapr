@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { socios } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { usoIaChat } from "@/lib/ia-chat-cuota";
+import { contarPersonas } from "@/lib/personas";
 import { LIMITE_SOCIOS, LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
 import { resumenDatos } from "@/app/panel/configuracion/datos-actions";
 import { ConfiguracionForm } from "@/components/panel/configuracion-form";
@@ -22,7 +23,8 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
   const resumen = await resumenDatos();
   const plan = apr.plan as Plan;
 
-  const [{ n: nSocios }] = await db.select({ n: count() }).from(socios).where(eq(socios.aprId, apr.id));
+  // El plan cuenta personas (socios y usuarios), no medidores: quien tiene dos arranques cuenta una vez.
+  const nSocios = contarPersonas(await db.select({ id: socios.id, rut: socios.rut }).from(socios).where(eq(socios.aprId, apr.id)));
   const [{ n: nTecnicos }] = await db
     .select({ n: count() })
     .from(userTable)

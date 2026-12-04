@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Loader2, Search } from "lucide-react";
-import { asignarSocios } from "@/app/panel/arranques/actions";
+import { asignarSocios } from "@/app/panel/sectores/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -54,18 +54,18 @@ export function AsignarSociosDialog({
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="flex max-h-[90vh] max-w-[520px] flex-col gap-0 overflow-hidden rounded-2xl p-0">
         <div className="bg-gradient-to-br from-[#3A0CE3] to-[#6B46F5] px-5 pt-5 pb-5 text-white">
-          <DialogTitle className="text-lg font-semibold">Asignar socios a un arranque</DialogTitle>
-          <DialogDescription className="mt-0.5 text-[13px] text-white/80">Solo aparecen los socios que todavía no tienen arranque.</DialogDescription>
+          <DialogTitle className="text-lg font-semibold">Asignar socios a un sector</DialogTitle>
+          <DialogDescription className="mt-0.5 text-[13px] text-white/80">Solo aparecen los socios que todavía no tienen sector.</DialogDescription>
         </div>
         <div className="flex flex-col gap-3 border-b border-[#F0EEF6] p-5 pb-4">
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Arranque
+            Sector
             <Select value={destino} onValueChange={(v) => setDestino(v as string)}>
               <SelectTrigger className="h-10 w-full rounded-lg border-[#E4E1F0] px-3">
-                <SelectValue placeholder="Elige un arranque">
+                <SelectValue placeholder="Elige un sector">
                   {(v) => {
                     const a = arranques.find((x) => x.id === v);
-                    return a ? `${a.nombre} · ${a.socios.length} socios` : "Elige un arranque";
+                    return a ? `${a.nombre} · ${a.socios.length} socios` : "Elige un sector";
                   }}
                 </SelectValue>
               </SelectTrigger>
@@ -103,7 +103,7 @@ export function AsignarSociosDialog({
               </label>
             </li>
           ))}
-          {lista.length === 0 && <li className={`px-3 py-8 text-center text-sm ${GRIS}`}>{libres.length === 0 ? "Todos los socios ya tienen arranque." : "No hay socios con ese nombre."}</li>}
+          {lista.length === 0 && <li className={`px-3 py-8 text-center text-sm ${GRIS}`}>{libres.length === 0 ? "Todos los socios ya tienen sector." : "No hay socios con ese nombre."}</li>}
           {lista.length > 300 && <li className={`px-3 py-3 text-center text-xs ${GRIS}`}>Se muestran los primeros 300. Escribe para acotar.</li>}
         </ul>
         <div className="flex items-center justify-between gap-3 border-t border-[#F0EEF6] p-4">

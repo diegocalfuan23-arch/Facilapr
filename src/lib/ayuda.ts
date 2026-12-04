@@ -74,7 +74,7 @@ export const CATEGORIAS: { nombre: Categoria; descripcion: string }[] = [
   },
   {
     nombre: "Operación",
-    descripcion: "Incidentes y el registro de arranques y los socios que abastecen (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
+    descripcion: "Incidentes y los sectores de la red con sus socios (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
   },
   {
     nombre: "Tu plan",
@@ -1367,7 +1367,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Cuenta cuántos socios y operadores tienes",
         texto:
-          "El tamaño del comité define el plan. Cuenta los arranques con servicio, no a las personas, porque quien tiene dos medidores ocupa dos cuentas. Y piensa cuántas personas toman lecturas en terreno.",
+          "El tamaño del comité define el plan. Cuenta a las personas, socios y usuarios, no los medidores: quien tiene dos arranques cuenta una sola vez. Y piensa cuántas personas toman lecturas en terreno.",
       },
       {
         titulo: "Pequeño: hasta 200 socios",
@@ -1382,7 +1382,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Grande: sin tope de socios",
         texto:
-          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes y arranques). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
+          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes y sectores). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
       },
       {
         titulo: "Cómo se calcula el precio",

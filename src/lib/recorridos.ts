@@ -709,34 +709,34 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
   {
     id: "arranques",
     capacidad: "arranques",
-    ruta: "/panel/arranques",
-    titulo: "Arranques de la red",
-    resumen: "Las conexiones de tu red y los socios que abastece cada una.",
+    ruta: "/panel/sectores",
+    titulo: "Sectores de la red",
+    resumen: "Las zonas de tu red y los socios de cada una.",
     minutos: 2,
     pasos: [
       {
         selector: enMenu("arr-acciones"),
         titulo: "Crear y asignar",
         texto:
-          "Nuevo arranque: un punto de tu red, con su nombre y ubicación. Asignar socios: eliges qué socios abastece cada arranque. El botón se apaga si todavía no hay arranques o si todos los socios ya tienen uno.",
+          "Nuevo sector: una zona de tu red, con su nombre y ubicación. Asignar socios: eliges qué socios quedan en cada sector. El botón se apaga si todavía no hay sectores o si todos los socios ya tienen uno.",
         lado: "bottom",
       },
       {
-        titulo: "Cuántos socios tienen arranque",
+        titulo: "Cuántos socios tienen sector",
         texto:
-          "La barra muestra cuántos de tus socios ya están asignados a un arranque, para ver cuánto falta de catastrar.",
+          "La barra muestra cuántos de tus socios ya están asignados a un sector, para ver cuánto falta de catastrar.",
       },
       {
         selector: enMenu("arr-vista"),
         titulo: "Lista o mapa",
         texto:
-          "En Lista buscas por arranque, lugar o socio. En Mapa ves dónde está cada arranque en el terreno.",
+          "En Lista buscas por sector, lugar o socio. En Mapa ves dónde está cada sector en el terreno.",
         lado: "bottom",
       },
       {
-        titulo: "El detalle de un arranque",
+        titulo: "El detalle de un sector",
         texto:
-          "Al abrir uno ves su ubicación, con un enlace para abrir la ruta hasta ahí, y los socios que abastece. Desde ahí agregas o quitas socios.",
+          "Al abrir uno ves su ubicación, con un enlace para abrir la ruta hasta ahí, y sus socios. Desde ahí agregas o quitas socios.",
       },
     ],
   },

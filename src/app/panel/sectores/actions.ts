@@ -11,11 +11,11 @@ import { puede, type Plan } from "@/lib/planes";
 
 export type ResultadoArranques = { ok: true } | { ok: false; error: string };
 
-const SIN_PLAN = "Arranques está disponible en el plan Grande.";
+const SIN_PLAN = "Sectores está disponible en el plan Grande.";
 const aTexto = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;
 
 const arranqueSchema = z.object({
-  nombre: z.string().trim().min(1, "Escribe cómo se llama el arranque.").max(120),
+  nombre: z.string().trim().min(1, "Escribe cómo se llama el sector.").max(120),
   ubicacion: z.string().trim().max(200).nullable(),
   notas: z.string().trim().max(500).nullable(),
 });
@@ -68,7 +68,7 @@ export async function guardarArranque(_prev: ResultadoArranques | null, formData
       let arranqueId = id;
       if (id) {
         const [editado] = await tx.update(arranques).set(datos).where(and(eq(arranques.id, id), eq(arranques.aprId, apr.id))).returning({ id: arranques.id });
-        if (!editado) throw new ErrorArranque("No encontramos ese arranque.");
+        if (!editado) throw new ErrorArranque("No encontramos ese sector.");
         await tx.delete(arranqueSocios).where(eq(arranqueSocios.arranqueId, id));
       } else {
         const [creado] = await tx.insert(arranques).values({ ...datos, aprId: apr.id }).returning({ id: arranques.id });
@@ -83,11 +83,11 @@ export async function guardarArranque(_prev: ResultadoArranques | null, formData
     });
   } catch (e) {
     if (e instanceof ErrorArranque) return { ok: false, error: e.message };
-    console.error("Arranques: no se pudo guardar:", e);
-    return { ok: false, error: mensajeError(e, "No pudimos guardar el arranque. Inténtalo de nuevo en un momento.") };
+    console.error("Sectores: no se pudo guardar:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos guardar el sector. Inténtalo de nuevo en un momento.") };
   }
 
-  revalidatePath("/panel/arranques");
+  revalidatePath("/panel/sectores");
   return { ok: true };
 }
 
@@ -98,13 +98,13 @@ export async function eliminarArranque(id: string): Promise<ResultadoArranques> 
 
   try {
     const borrados = await db.delete(arranques).where(and(eq(arranques.id, id), eq(arranques.aprId, apr.id))).returning({ id: arranques.id });
-    if (borrados.length === 0) return { ok: false, error: "No encontramos ese arranque." };
+    if (borrados.length === 0) return { ok: false, error: "No encontramos ese sector." };
   } catch (e) {
-    console.error("Arranques: no se pudo borrar:", e);
-    return { ok: false, error: mensajeError(e, "No pudimos borrar el arranque. Inténtalo de nuevo en un momento.") };
+    console.error("Sectores: no se pudo borrar:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos borrar el sector. Inténtalo de nuevo en un momento.") };
   }
 
-  revalidatePath("/panel/arranques");
+  revalidatePath("/panel/sectores");
   return { ok: true };
 }
 
@@ -122,13 +122,13 @@ export async function ubicarArranque(id: string, punto: { lat: number; lng: numb
       .set({ lat: punto?.lat ?? null, lng: punto?.lng ?? null })
       .where(and(eq(arranques.id, id), eq(arranques.aprId, apr.id)))
       .returning({ id: arranques.id });
-    if (editados.length === 0) return { ok: false, error: "No encontramos ese arranque." };
+    if (editados.length === 0) return { ok: false, error: "No encontramos ese sector." };
   } catch (e) {
-    console.error("Arranques: no se pudo guardar la ubicación:", e);
+    console.error("Sectores: no se pudo guardar la ubicación:", e);
     return { ok: false, error: mensajeError(e, "No pudimos guardar la ubicación. Inténtalo de nuevo en un momento.") };
   }
 
-  revalidatePath("/panel/arranques");
+  revalidatePath("/panel/sectores");
   return { ok: true };
 }
 
@@ -143,7 +143,7 @@ export async function asignarSocios(arranqueId: string, ids: string[]): Promise<
   try {
     await db.transaction(async (tx) => {
       const [arranque] = await tx.select({ id: arranques.id }).from(arranques).where(and(eq(arranques.id, arranqueId), eq(arranques.aprId, apr.id)));
-      if (!arranque) throw new ErrorArranque("No encontramos ese arranque.");
+      if (!arranque) throw new ErrorArranque("No encontramos ese sector.");
       const validos = await tx.select({ id: socios.id }).from(socios).where(and(eq(socios.aprId, apr.id), inArray(socios.id, lista)));
       if (validos.length !== lista.length) throw new ErrorArranque("Alguno de los socios ya no existe.");
       await tx.delete(arranqueSocios).where(inArray(arranqueSocios.socioId, lista));
@@ -151,11 +151,11 @@ export async function asignarSocios(arranqueId: string, ids: string[]): Promise<
     });
   } catch (e) {
     if (e instanceof ErrorArranque) return { ok: false, error: e.message };
-    console.error("Arranques: no se pudieron asignar los socios:", e);
+    console.error("Sectores: no se pudieron asignar los socios:", e);
     return { ok: false, error: mensajeError(e, "No pudimos asignar los socios. Inténtalo de nuevo en un momento.") };
   }
 
-  revalidatePath("/panel/arranques");
+  revalidatePath("/panel/sectores");
   return { ok: true };
 }
 
@@ -166,13 +166,13 @@ export async function quitarSocioDeArranque(arranqueId: string, socioId: string)
 
   try {
     const [arranque] = await db.select({ id: arranques.id }).from(arranques).where(and(eq(arranques.id, arranqueId), eq(arranques.aprId, apr.id)));
-    if (!arranque) return { ok: false, error: "No encontramos ese arranque." };
+    if (!arranque) return { ok: false, error: "No encontramos ese sector." };
     await db.delete(arranqueSocios).where(and(eq(arranqueSocios.arranqueId, arranqueId), eq(arranqueSocios.socioId, socioId)));
   } catch (e) {
-    console.error("Arranques: no se pudo quitar al socio:", e);
+    console.error("Sectores: no se pudo quitar al socio:", e);
     return { ok: false, error: mensajeError(e, "No pudimos quitar al socio. Inténtalo de nuevo en un momento.") };
   }
 
-  revalidatePath("/panel/arranques");
+  revalidatePath("/panel/sectores");
   return { ok: true };
 }

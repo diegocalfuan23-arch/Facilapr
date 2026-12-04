@@ -32,7 +32,7 @@ export const NOMBRE_PLAN: Record<Plan, string> = {
   PREMIUM: "Grande",
 };
 
-/** Cuántos socios (arranques) incluye cada plan. Hoy se muestra en "Mi plan"; no bloquea la carga. */
+/** Cuántos socios (personas: socios y usuarios, no medidores) incluye cada plan. Hoy se muestra en "Mi plan"; no bloquea la carga. */
 export const LIMITE_SOCIOS: Record<Plan, number> = {
   BASICO: 200,
   ESTANDAR: 800,

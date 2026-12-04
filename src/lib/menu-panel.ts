@@ -83,7 +83,7 @@ const operacion: Enlace[] = [
   { href: "/panel/incidentes", label: "Incidentes", icon: AlertOctagon },
   laboresEnlace,
   activosEnlace,
-  { href: "/panel/arranques", label: "Arranques", icon: Waypoints },
+  { href: "/panel/sectores", label: "Sectores", icon: Waypoints },
 ];
 
 /** RR.HH. (plan Grande): las personas que trabajan para el comité. */
@@ -204,14 +204,14 @@ export function destinosExtra({ rol, conFinanzas }: { rol: RolMenu; conFinanzas:
 export const PALABRAS_CLAVE: Record<string, string> = {
   "/panel": "inicio principal tablero",
   "/panel/calendario": "agenda fechas mes google calendar eventos programado vencimientos feriados",
-  "/panel/socios": "vecinos usuarios arranques clientes padron",
+  "/panel/socios": "vecinos usuarios arranques medidores clientes padron personas",
   "/panel/boletas": "cobros recibos facturas agua consumo",
   "/panel/pagos": "abonos cobro registrar pago deuda",
   "/panel/subsidios": "subsidio municipalidad beneficiarios descuento decreto",
   "/panel/inventario": "bodega stock materiales cloro repuestos",
   "/panel/lecturas": "medidor consumo medicion",
   "/panel/lecturas/terreno": "celular tecnico ruta",
-  "/panel/rutas": "recorrido recorrer lecturas orden visitar arranques sector tecnico operador aprobar",
+  "/panel/rutas": "recorrido recorrer lecturas orden visitar arranques sectores tecnico operador aprobar",
   "/panel/tecnicos": "operadores equipo invitar",
   "/panel/personal": "trabajadores empleados ficha operador tesorero recursos humanos rrhh",
   "/panel/remuneraciones": "sueldos liquidaciones honorarios pago bonos descuentos planilla",
@@ -221,7 +221,7 @@ export const PALABRAS_CLAVE: Record<string, string> = {
   "/panel/prestamos": "anticipo adelanto prestamo cuotas descuento sueldo deuda trabajador",
   "/panel/labores": "trabajos mantencion reparacion materiales insumos descuento stock cambio medidor limpieza cloracion",
   "/panel/incidentes": "fallas fuga rotura corte bomba turbiedad averias reparacion emergencia",
-  "/panel/arranques": "conexiones red abastece socios sector ubicacion",
+  "/panel/sectores": "sectores zonas red socios ubicacion mapa",
   "/panel/activos": "bienes equipos bomba estanque terreno vehiculo depreciacion patrimonio inventario fijo",
   "/panel/tarifa": "tarifa tarifaria superintendencia siss subdireccion informe regulatorio macromedidor produccion agua no facturada perdidas",
   "/panel/caja": "plata dinero efectivo ingresos egresos saldo gastos",

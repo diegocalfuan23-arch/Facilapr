@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Check, Droplets, Loader2, MapPin, MessageSquarePlus, Search } from "lucide-react";
-import { guardarArranque, type ResultadoArranques } from "@/app/panel/arranques/actions";
+import { guardarArranque, type ResultadoArranques } from "@/app/panel/sectores/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -51,7 +51,7 @@ export function ArranqueDialog({
 
   useEffect(() => {
     if (estado?.ok) {
-      toast.success("Arranque actualizado");
+      toast.success("Sector actualizado");
       onCerrar();
     }
   }, [estado, onCerrar]);
@@ -81,7 +81,7 @@ export function ArranqueDialog({
 
   const filtros = [
     ["asignados", "Asignados", sel.length],
-    ["libres", "Sin arranque", libres],
+    ["libres", "Sin sector", libres],
     ["todos", "Todos", socios.length],
   ] as const;
 
@@ -95,11 +95,11 @@ export function ArranqueDialog({
           </span>
           <div className="min-w-0">
             <DialogTitle className="truncate text-lg font-semibold">Editar {arranque.nombre}</DialogTitle>
-            <DialogDescription className="text-[13px] text-white/80">Datos del arranque y los socios que abastece.</DialogDescription>
+            <DialogDescription className="text-[13px] text-white/80">Datos del sector y sus socios.</DialogDescription>
           </div>
         </div>
 
-        <form id="form-arranque" action={enviar} className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
+        <form id="form-sector" action={enviar} className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
           <input type="hidden" name="id" value={arranque.id} />
           <input type="hidden" name="nombre" value={nombre} />
           <input type="hidden" name="ubicacion" value={ubicacion} />
@@ -107,7 +107,7 @@ export function ArranqueDialog({
           <input type="hidden" name="socios" value={JSON.stringify(sel)} />
 
           {/* Datos */}
-          <section aria-label="Datos del arranque" className="flex flex-col gap-4 border-b border-[#F0EEF6] p-6 md:overflow-y-auto md:border-r md:border-b-0">
+          <section aria-label="Datos del sector" className="flex flex-col gap-4 border-b border-[#F0EEF6] p-6 md:overflow-y-auto md:border-r md:border-b-0">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Nombre
               <Input value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={120} className="h-11 rounded-lg border-[#E4E1F0] shadow-none" />
@@ -162,7 +162,7 @@ export function ArranqueDialog({
           </section>
 
           {/* Socios */}
-          <section aria-label="Socios que abastece" className="flex min-h-0 flex-col">
+          <section aria-label="Socios del sector" className="flex min-h-0 flex-col">
             <div className="flex shrink-0 flex-col gap-3 border-b border-[#F0EEF6] bg-white px-6 pt-6 pb-3 max-md:sticky max-md:top-0 max-md:z-10">
               <div className="relative">
                 <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A8799]" aria-hidden />
@@ -212,7 +212,7 @@ export function ArranqueDialog({
               {lista.length > 300 && <li className={cn("px-3 py-3 text-center text-xs", GRIS)}>Se muestran los primeros 300. Escribe en el buscador para acotar.</li>}
               {lista.length === 0 && (
                 <li className={cn("px-3 py-12 text-center text-sm", GRIS)}>
-                  {q ? "Ningún socio coincide con la búsqueda." : filtro === "asignados" ? "Este arranque todavía no abastece a nadie." : filtro === "libres" ? "No hay socios sin arranque." : "Aún no hay socios cargados."}
+                  {q ? "Ningún socio coincide con la búsqueda." : filtro === "asignados" ? "Este sector todavía no tiene socios." : filtro === "libres" ? "No hay socios sin sector." : "Aún no hay socios cargados."}
                 </li>
               )}
             </ul>
@@ -240,7 +240,7 @@ export function ArranqueDialog({
             <Button type="button" variant="ghost" onClick={onCerrar} className="h-10 rounded-lg px-4 font-semibold">
               Cancelar
             </Button>
-            <Button type="submit" form="form-arranque" disabled={!cambios || !nombre.trim() || pendiente} className="h-10 rounded-lg px-5 font-semibold">
+            <Button type="submit" form="form-sector" disabled={!cambios || !nombre.trim() || pendiente} className="h-10 rounded-lg px-5 font-semibold">
               {pendiente && <Loader2 className="animate-spin" />}
               Guardar cambios
             </Button>

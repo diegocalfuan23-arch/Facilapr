@@ -42,6 +42,7 @@ import {
 } from "@/app/panel/socios/actions";
 import { SocioDialog, siguientesNumeros, type SocioEditable } from "./socio-dialog";
 import { FichaSocioDialog } from "./ficha-socio";
+import { arranquesPorPersona, clavePersona } from "@/lib/personas";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -250,6 +251,13 @@ export function SociosTabla({
   /** La dirección es opcional y suele faltar: es la ficha incompleta. */
   const listaSinDireccion = socios.filter((s) => !s.direccion);
 
+  // Un socio (persona, por RUT) puede tener varios arranques; cada fila de la tabla es un arranque.
+  const porPersona = useMemo(() => arranquesPorPersona(socios), [socios]);
+  const nombresPersonas = [...new Map(socios.map((s) => [clavePersona(s), s.nombre])).values()];
+  const delTitular = (socio: SocioFila) => porPersona.get(clavePersona(socio)) ?? 1;
+  const etiquetaArranque = (socio: SocioFila) =>
+    [socio.numeroCliente ? `Arranque N.º ${socio.numeroCliente}` : null, delTitular(socio) > 1 ? `${delTitular(socio)} arranques` : null];
+
   const nSocios = socios.filter((s) => s.tipo === "SOCIO").length;
   const nUsuarios = socios.length - nSocios;
   const nComerciales = socios.filter((s) => s.uso === "COMERCIAL").length;
@@ -288,11 +296,10 @@ export function SociosTabla({
     });
 
     return [...base].sort((a, b) => {
-      const cmp = (a[orden.columna] ?? "").localeCompare(
-        b[orden.columna] ?? "",
-        "es",
-        { numeric: true }
-      );
+      const cmp =
+        (a[orden.columna] ?? "").localeCompare(b[orden.columna] ?? "", "es", { numeric: true }) ||
+        // Los arranques de una misma persona quedan juntos y en orden.
+        (a.numeroCliente ?? "").localeCompare(b.numeroCliente ?? "", "es", { numeric: true });
       return orden.asc ? cmp : -cmp;
     });
   }, [
@@ -504,15 +511,15 @@ export function SociosTabla({
           icono={<Users />}
           color="bg-primary/10 text-primary"
           colorValor="text-primary"
-          etiqueta="Total de socios"
-          valor={socios.length}
-          nombres={socios.map((s) => s.nombre)}
+          etiqueta="Socios y usuarios"
+          valor={porPersona.size}
+          nombres={nombresPersonas}
         />
         <TarjetaResumen
           icono={<UserCheck />}
           color="bg-forest/10 text-forest"
           colorValor="text-forest"
-          etiqueta="Socios activos"
+          etiqueta="Arranques activos"
           valor={activos}
           nombres={listaActivos.map((s) => s.nombre)}
         />
@@ -909,12 +916,12 @@ export function SociosTabla({
                             >
                               {socio.nombre}
                             </button>
-                            {(socio.numeroCliente || socio.tipo === "USUARIO" || socio.uso === "COMERCIAL") && (
+                            {(socio.numeroCliente || socio.tipo === "USUARIO" || socio.uso === "COMERCIAL" || delTitular(socio) > 1) && (
                               <div className="text-[0.78rem] tabular-nums text-muted-foreground">
                                 {[
                                   socio.tipo === "USUARIO" ? "Usuario" : null,
                                   socio.uso === "COMERCIAL" ? "Comercial" : null,
-                                  socio.numeroCliente ? `N.º ${socio.numeroCliente}` : null,
+                                  ...etiquetaArranque(socio),
                                 ]
                                   .filter(Boolean)
                                   .join(" · ")}
@@ -1003,7 +1010,7 @@ export function SociosTabla({
                               socio.rut ? formatearRut(socio.rut) : null,
                               socio.tipo === "USUARIO" ? "Usuario" : null,
                               socio.uso === "COMERCIAL" ? "Comercial" : null,
-                              socio.numeroCliente ? `N.º ${socio.numeroCliente}` : null,
+                              ...etiquetaArranque(socio),
                             ]
                               .filter(Boolean)
                               .join(" · ") || "Sin RUT"}
