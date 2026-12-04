@@ -289,7 +289,7 @@ const PLANES: { nombre: string; para: string; precio: string; uf: number; previo
     precio: "1,5 UF",
     uf: 1.5,
     previo: "Todo lo del Pequeño, más:",
-    items: ["Asistente con IA: unas 1.500 respuestas al mes", "Chat en tiempo real con tus socios", "Caja, compras, reportes e informes", "Inventario, labores y activos fijos", "Arranques con su titular", "3 operadores en terreno", "Te cargamos tu padrón"],
+    items: ["Asistente con IA: unas 1.500 respuestas al mes", "Chat en tiempo real con tus socios", "Caja, compras, reportes e informes", "Inventario, labores y activos fijos", "Arranques por socio", "3 operadores en terreno", "Te cargamos tu padrón"],
     destacado: true,
     cta: "Pedir una demo",
   },

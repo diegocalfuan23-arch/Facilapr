@@ -710,33 +710,21 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
     id: "arranques",
     capacidad: "arranques",
     ruta: "/panel/arranques",
-    titulo: "Arranques de la red",
-    resumen: "Cada arranque con su titular. Un socio puede tener varios.",
-    minutos: 2,
+    titulo: "Arranques",
+    resumen: "Los arranques de cada socio: cuántos tiene, agregarlos, quitarlos y ubicarlos.",
+    minutos: 1,
     pasos: [
-      {
-        selector: enMenu("arr-acciones"),
-        titulo: "Crear y asignar",
-        texto:
-          "Nuevo arranque: su nombre y ubicación. Después le asignas su titular desde el detalle.",
-        lado: "bottom",
-      },
-      {
-        titulo: "Cuántos socios son titulares",
-        texto:
-          "La barra muestra cuántos de tus socios ya son titulares de al menos un arranque, y cuántos tienen más de uno.",
-      },
       {
         selector: enMenu("arr-vista"),
         titulo: "Lista o mapa",
         texto:
-          "En Lista buscas por arranque, lugar o socio. En Mapa ves dónde está cada arranque en el terreno.",
+          "En Lista ves a cada socio con sus arranques; buscas por nombre, RUT o número. En Mapa ves dónde está cada arranque.",
         lado: "bottom",
       },
       {
-        titulo: "El detalle de un arranque",
+        titulo: "El detalle de un socio",
         texto:
-          "Al abrir uno ves su ubicación, con un enlace para abrir la ruta hasta ahí, y su titular. Desde ahí lo asignas, lo cambias o lo quitas.",
+          "Al abrir un socio ves sus arranques. Desde ahí le agregas uno, se lo quitas o lo ubicas en el mapa. Si el arranque ya tiene lecturas o boletas, al quitarlo queda de baja y se guarda su historial.",
       },
     ],
   },

@@ -52,7 +52,7 @@ export const PLANES_COMERCIALES: {
       "Finanzas completas: Caja de ingresos y egresos, compras y proveedores, reportes e informe para la asamblea",
       "Inventario de bodega con categorías e historial de stock, y Labores que descuentan sus materiales",
       "Activos fijos: los bienes del comité con su costo y su valor actual",
-      "Arranques con su titular y ubicación en el mapa",
+      "Arranques de cada socio, con su ubicación en el mapa",
       "Hasta 800 socios cargados",
       "Hasta 3 operadores en terreno",
       "Te cargamos tu padrón y dejamos todo configurado",

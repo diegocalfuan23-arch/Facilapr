@@ -1,48 +1,30 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { arranqueSocios, arranques, socios } from "@/lib/db/schema";
-import { faltaEsquema } from "@/lib/db-errores";
-import type { ArranqueFila, DatosArranques } from "@/lib/arranques-comun";
+import { socios } from "@/lib/db/schema";
+import { clavePersona } from "@/lib/personas";
+import type { PersonaConArranques } from "@/lib/arranques-comun";
 
 export * from "@/lib/arranques-comun";
 
-/**
- * Los arranques del comité con su titular, más todos los socios para poder elegirlo. Un socio puede ser
- * titular de varios arranques. Si las tablas todavía no existen en la base, devuelve vacío y lo avisa.
- */
-export async function listarArranques(aprId: string): Promise<DatosArranques> {
-  const todosLosSocios = await db
-    .select({ id: socios.id, nombre: socios.nombre, numero: socios.numeroCliente, rut: socios.rut })
+const comoNumero = (n: string | null) => (n && /^\d+$/.test(n) ? Number(n) : Number.MAX_SAFE_INTEGER);
+
+/** Las personas del comité con sus arranques: cada fila de Socios es un arranque, y las filas con el mismo RUT son de la misma persona. */
+export async function listarPersonasConArranques(aprId: string): Promise<PersonaConArranques[]> {
+  const filas = await db
+    .select({ id: socios.id, nombre: socios.nombre, rut: socios.rut, telefono: socios.telefono, numero: socios.numeroCliente, tipo: socios.tipo, direccion: socios.direccion, activo: socios.activo, lat: socios.lat, lng: socios.lng })
     .from(socios)
     .where(eq(socios.aprId, aprId))
     .orderBy(asc(socios.nombre));
 
-  try {
-    const filas = await db.select().from(arranques).where(eq(arranques.aprId, aprId)).orderBy(asc(arranques.nombre));
-    const vinculos = await db
-      .select({ arranqueId: arranqueSocios.arranqueId, socioId: arranqueSocios.socioId })
-      .from(arranqueSocios)
-      .innerJoin(arranques, eq(arranqueSocios.arranqueId, arranques.id))
-      .where(eq(arranques.aprId, aprId));
-
-    const sociosPorId = new Map(todosLosSocios.map((s) => [s.id, s]));
-    const arranquesDe = new Map<string, string[]>();
-    const titularDe = new Map<string, ArranqueFila["titular"]>();
-    for (const v of vinculos) {
-      const s = sociosPorId.get(v.socioId);
-      if (!s) continue;
-      titularDe.set(v.arranqueId, { id: s.id, nombre: s.nombre, numero: s.numero });
-      arranquesDe.set(s.id, [...(arranquesDe.get(s.id) ?? []), v.arranqueId]);
-    }
-
-    return {
-      sinTablas: false,
-      arranques: filas.map((a) => ({ id: a.id, nombre: a.nombre, ubicacion: a.ubicacion, lat: a.lat, lng: a.lng, notas: a.notas, titular: titularDe.get(a.id) ?? null })),
-      socios: todosLosSocios.map((s) => ({ ...s, arranqueIds: arranquesDe.get(s.id) ?? [] })),
-    };
-  } catch (e) {
-    if (!faltaEsquema(e)) throw e;
-    console.error("Arranques: faltan las tablas en la base de datos:", e);
-    return { sinTablas: true, arranques: [], socios: todosLosSocios.map((s) => ({ ...s, arranqueIds: [] })) };
+  const porClave = new Map<string, PersonaConArranques>();
+  for (const f of filas) {
+    const clave = clavePersona(f);
+    const persona = porClave.get(clave) ?? { clave, nombre: f.nombre, rut: f.rut, telefono: f.telefono, arranques: [] };
+    if (!persona.telefono && f.telefono) persona.telefono = f.telefono;
+    persona.arranques.push({ id: f.id, numero: f.numero, tipo: f.tipo, direccion: f.direccion, activo: f.activo, lat: f.lat, lng: f.lng });
+    porClave.set(clave, persona);
   }
+  const personas = [...porClave.values()];
+  for (const p of personas) p.arranques.sort((a, b) => Number(b.activo) - Number(a.activo) || comoNumero(a.numero) - comoNumero(b.numero));
+  return personas;
 }
