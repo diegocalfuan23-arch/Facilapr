@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Check, Loader2, X } from "lucide-react";
 import { guardarEvento, type ResultadoEvento } from "@/app/panel/calendario/actions";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -51,7 +50,7 @@ const CAMPO = "h-11 w-full min-w-0 rounded-xl bg-[#F6F5FA] px-3.5 text-[14px] ou
 const ETIQUETA = "mb-1.5 block text-[12.5px] font-medium text-[#6E6A86]";
 
 /** Crear o editar un evento del calendario. Con `evento` null, parte en `fechaInicial`. */
-export function EventoDialog({ evento, fechaInicial, onCerrar }: { evento: EventoPropio | null; fechaInicial: string; onCerrar: () => void }) {
+export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { evento: EventoPropio | null; fechaInicial: string; onCerrar: () => void; onGuardado: (mensaje: string) => void }) {
   const [resultado, enviar, pendiente] = useActionState<ResultadoEvento | null, FormData>(guardarEvento, null);
   const editando = evento !== null;
 
@@ -70,10 +69,10 @@ export function EventoDialog({ evento, fechaInicial, onCerrar }: { evento: Event
 
   useEffect(() => {
     if (resultado?.ok) {
-      toast.success(editando ? "Evento actualizado" : "Evento guardado");
+      onGuardado(editando ? "Evento actualizado" : "Evento guardado");
       onCerrar();
     }
-  }, [resultado, editando, onCerrar]);
+  }, [resultado, editando, onCerrar, onGuardado]);
 
   const finAntes = !todoElDia && dias === 0 && Boolean(hora && horaFin) && horaFin <= hora;
 

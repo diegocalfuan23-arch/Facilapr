@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Loader2, MapPin, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
 import { eliminarEvento } from "@/app/panel/calendario/actions";
 import { EventoDialog, Hoja, TIPO_EVENTO } from "@/components/panel/evento-dialog";
-import { useConfirmar } from "@/components/ui/confirmar";
 import type { EventoCalendario } from "@/lib/calendario";
 import { REPETICIONES, type EventoPropio } from "@/lib/calendario-comun";
 
@@ -15,9 +12,6 @@ const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 const TIPOS = Object.keys(TIPO_EVENTO);
-
-/** Dónde se abre cada evento que viene de otro módulo. */
-const MODULO: Record<string, string> = { LABOR: "Labores", INCIDENTE: "Incidentes", AUSENCIA: "Ausencias", VENCIMIENTO: "Boletas" };
 
 const DIA = 86_400_000;
 const aUtc = (iso: string) => {
@@ -102,8 +96,13 @@ export function CalendarioVista({
   propios: EventoPropio[];
   proximo: EventoCalendario | null;
 }) {
-  const router = useRouter();
-  const { confirmar, dialogo } = useConfirmar();
+  const [aviso, setAviso] = useState("");
+  const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const avisar = useCallback((texto: string) => {
+    setAviso(texto);
+    if (reloj.current) clearTimeout(reloj.current);
+    reloj.current = setTimeout(() => setAviso(""), 2200);
+  }, []);
   const [borrando, iniciar] = useTransition();
   const [sel, setSel] = useState(hoy.slice(0, 7) === mes.slice(0, 7) ? hoy : mes);
   const [ocultos, setOcultos] = useState<string[]>([]);
@@ -128,14 +127,13 @@ export function CalendarioVista({
     setEditor({ evento: null, fecha: d });
   };
 
-  async function borrar(p: EventoPropio) {
-    if (!(await confirmar({ titulo: "¿Eliminar el evento?", descripcion: p.repetir !== "NO" ? "Se eliminan todas sus repeticiones." : "No se puede deshacer.", boton: "Eliminar" }))) return;
+  function borrar(p: EventoPropio) {
     iniciar(async () => {
       const r = await eliminarEvento(p.id);
       if (r.ok) {
-        toast.success("Evento eliminado");
         setAbierto(null);
-      } else toast.error(r.error);
+        avisar("Evento eliminado");
+      } else avisar(r.error);
     });
   }
 
@@ -383,7 +381,7 @@ export function CalendarioVista({
           pie={
             abiertoPropio ? (
               <div className="flex gap-2">
-                <button type="button" onClick={() => void borrar(abiertoPropio)} disabled={borrando} aria-label="Eliminar" className="grid size-11 place-items-center rounded-xl text-rose-600 ring-1 ring-[#F3E1E6] hover:bg-rose-50">
+                <button type="button" onClick={() => borrar(abiertoPropio)} disabled={borrando} aria-label="Eliminar" className="grid size-11 place-items-center rounded-xl text-rose-600 ring-1 ring-[#F3E1E6] hover:bg-rose-50">
                   {borrando ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
                 </button>
                 <button
@@ -398,11 +396,6 @@ export function CalendarioVista({
                   Editar
                 </button>
               </div>
-            ) : MODULO[abierto.tipo] ? (
-              <button type="button" onClick={() => router.push(abierto.href)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-semibold ring-1 ring-[#E7E5F0] hover:bg-[#F7F6FB]">
-                <ExternalLink className="size-4" />
-                Abrir en {MODULO[abierto.tipo]}
-              </button>
             ) : undefined
           }
         >
@@ -410,8 +403,12 @@ export function CalendarioVista({
         </Hoja>
       )}
 
-      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={() => setEditor(null)} />}
-      {dialogo}
+      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={() => setEditor(null)} onGuardado={avisar} />}
+      {aviso && (
+        <div role="status" className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl bg-[#110C2E] px-4 py-2.5 text-[13.5px] font-medium text-white shadow-xl">
+          {aviso}
+        </div>
+      )}
     </div>
   );
 }
