@@ -12,7 +12,7 @@ import type { PersonaConArranques } from "@/lib/arranques-comun";
 const GRIS = "text-[#5B5970]";
 
 /** Agregarle un arranque a una persona: su número (o el siguiente libre) y su dirección. */
-export function AgregarArranqueDialog({ persona, onCerrar }: { persona: PersonaConArranques; onCerrar: () => void }) {
+export function AgregarArranqueDialog({ persona, siguiente, onCerrar }: { persona: PersonaConArranques; siguiente: number; onCerrar: () => void }) {
   const [estado, enviar, pendiente] = useActionState<ResultadoArranques | null, FormData>(agregarArranque, null);
 
   useEffect(() => {
@@ -33,9 +33,9 @@ export function AgregarArranqueDialog({ persona, onCerrar }: { persona: PersonaC
           </div>
           <label className="flex flex-col gap-2 text-sm font-medium">
             <span>
-              N.º de arranque <span className={`font-normal ${GRIS}`}>(vacío: el siguiente)</span>
+              N.º de arranque <span className={`font-normal ${GRIS}`}>(siguiente libre: {siguiente})</span>
             </span>
-            <Input name="numero" inputMode="numeric" maxLength={20} autoFocus className="h-11 rounded-lg border-[#E4E1F0] shadow-none" />
+            <Input name="numero" inputMode="numeric" maxLength={20} autoFocus placeholder={String(siguiente)} className="h-11 rounded-lg border-[#E4E1F0] shadow-none" />
           </label>
           <label className="flex flex-col gap-2 text-sm font-medium">
             <span>

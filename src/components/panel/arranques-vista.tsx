@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AgregarArranqueDialog } from "@/components/panel/agregar-arranque-dialog";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
+import { Paginador } from "@/components/panel/paginador";
 import { useConfirmar } from "@/components/ui/confirmar";
-import { linkRuta, type ArranqueDePersona, type PersonaConArranques, type Punto } from "@/lib/arranques-comun";
+import { linkRuta, type ArranqueDePersona, type PersonaConArranques, type Punto, type SiguienteNumero } from "@/lib/arranques-comun";
 import { cn } from "@/lib/utils";
 
 // Leaflet necesita `window`: los mapas se cargan solo en el navegador.
@@ -132,13 +133,15 @@ function Detalle({ p, ocupado, onAgregar, onCerrar, ejecutar, quitar }: { p: Per
 }
 
 /** Los arranques del comité (desde el plan Estándar), agrupados por socio: cuántos tiene cada uno, agregarlos, quitarlos y ubicarlos. */
-export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }) {
+export function ArranquesVista({ personas, siguiente }: { personas: PersonaConArranques[]; siguiente: SiguienteNumero }) {
   const { confirmar, dialogo } = useConfirmar();
   const [ocupado, iniciar] = useTransition();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [movil, setMovil] = useState(false);
   const [vista, setVista] = useState<"lista" | "mapa">("lista");
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [agregando, setAgregando] = useState<PersonaConArranques | null>(null);
   const cerrarAgregar = useCallback(() => setAgregando(null), []);
 
@@ -147,7 +150,10 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
 
   const t = sinTildes(q.trim());
   const visibles = personas.filter((p) => !t || sinTildes(`${p.nombre} ${p.rut ?? ""} ${p.arranques.map((a) => `${a.numero ?? ""} ${a.direccion ?? ""}`).join(" ")}`).includes(t));
-  const actual = personas.find((p) => p.clave === sel) ?? visibles[0] ?? null;
+  const totalPaginas = Math.max(1, Math.ceil(visibles.length / porPagina));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const enPagina = visibles.slice((paginaActual - 1) * porPagina, paginaActual * porPagina);
+  const actual = personas.find((p) => p.clave === sel) ?? enPagina[0] ?? null;
 
   const enMapa = visibles.flatMap((p) => p.arranques.filter((a) => a.activo).map((a) => ({ id: a.id, clave: p.clave, nombre: nombreArranque(a), lat: a.lat, lng: a.lng, titular: p.nombre })));
   const sinPunto = enMapa.filter((a) => a.lat === null || a.lng === null).length;
@@ -176,7 +182,9 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Arranques</h1>
-        <p className={cn("mt-0.5 text-[15px]", GRIS)}>Los arranques de cada socio.</p>
+        <p className={cn("mt-0.5 text-[15px]", GRIS)}>
+          Siguiente N.º libre: <span className="font-semibold text-foreground tabular-nums">{siguiente.SOCIO}</span>
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
@@ -227,7 +235,10 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
             </div>
             <div className="relative min-w-0 sm:w-[300px]">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input aria-label="Buscar" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, RUT o N.º" className="h-9 rounded-lg border-[#E4E1F0] bg-white pl-9 shadow-none" />
+              <Input aria-label="Buscar" value={q} onChange={(e) => {
+                  setQ(e.target.value);
+                  setPagina(1);
+                }} placeholder="Nombre, RUT o N.º" className="h-9 rounded-lg border-[#E4E1F0] bg-white pl-9 shadow-none" />
             </div>
           </div>
 
@@ -255,7 +266,7 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
             </div>
           ) : (
             <ul className="divide-y divide-[#F3F1F8]">
-              {visibles.map((p) => {
+              {enPagina.map((p) => {
                 const elegido = actual?.clave === p.clave;
                 const n = activos(p).length;
                 return (
@@ -282,6 +293,28 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
               })}
             </ul>
           )}
+          {vista === "lista" && visibles.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[#F0EEF6] px-4 py-3 sm:px-5">
+              <label className={cn("flex items-center gap-2 text-[13px]", GRIS)}>
+                Por página
+                <select
+                  value={porPagina}
+                  onChange={(e) => {
+                    setPorPagina(Number(e.target.value));
+                    setPagina(1);
+                  }}
+                  className="h-8 rounded-lg border border-[#E4E1F0] bg-white px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {[5, 15, 20].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Paginador pagina={paginaActual} total={totalPaginas} onCambiar={setPagina} />
+            </div>
+          )}
         </div>
 
         {actual && <div className={cn("hidden overflow-hidden rounded-2xl bg-card lg:sticky lg:top-4 lg:block", SOMBRA)}>{panel("pc")}</div>}
@@ -303,7 +336,7 @@ export function ArranquesVista({ personas }: { personas: PersonaConArranques[] }
         </span>
       )}
 
-      {agregando && <AgregarArranqueDialog key={agregando.clave} persona={agregando} onCerrar={cerrarAgregar} />}
+      {agregando && <AgregarArranqueDialog key={agregando.clave} persona={agregando} siguiente={siguiente[agregando.arranques[0].tipo]} onCerrar={cerrarAgregar} />}
       {dialogo}
     </div>
   );

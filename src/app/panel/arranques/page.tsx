@@ -15,5 +15,6 @@ export default async function ArranquesPage() {
   // Un plan que no incluye este módulo no lo tiene: no se muestra ni por la dirección directa.
   if (!puede(apr.plan as Plan, "arranques")) redirect("/panel");
 
-  return <ArranquesVista personas={await listarPersonasConArranques(apr.id)} />;
+  const { personas, siguiente } = await listarPersonasConArranques(apr.id);
+  return <ArranquesVista personas={personas} siguiente={siguiente} />;
 }

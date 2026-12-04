@@ -22,6 +22,9 @@ export type PersonaConArranques = {
   arranques: ArranqueDePersona[];
 };
 
+/** El siguiente N.º libre de cada tipo: el mayor número usado + 1. */
+export type SiguienteNumero = Record<"SOCIO" | "USUARIO", number>;
+
 /** Un punto en el mapa. */
 export type Punto = { lat: number; lng: number };
 

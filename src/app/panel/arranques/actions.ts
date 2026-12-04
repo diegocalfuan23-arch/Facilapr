@@ -59,7 +59,14 @@ export async function agregarArranque(_prev: ResultadoArranques | null, formData
       pideFactura: base.pideFactura,
     });
   } catch (e) {
-    if (textoErrorPg(e).includes("Socio_apr_tipo_numero_key")) return { ok: false, error: `El N.º ${numero} ya está ocupado. Usa otro o déjalo vacío.` };
+    if (textoErrorPg(e).includes("Socio_apr_tipo_numero_key")) {
+      const [duenio] = await db
+        .select({ nombre: socios.nombre, activo: socios.activo })
+        .from(socios)
+        .where(and(eq(socios.aprId, apr.id), eq(socios.tipo, base.tipo), eq(socios.numeroCliente, numero)));
+      const de = duenio ? ` por ${duenio.nombre}${duenio.activo ? "" : " (de baja)"}` : "";
+      return { ok: false, error: `El N.º ${numero} ya está ocupado${de}. Usa otro o déjalo vacío.` };
+    }
     console.error("Arranques: no se pudo agregar:", e);
     return { ok: false, error: mensajeError(e, "No pudimos agregar el arranque. Inténtalo de nuevo en un momento.") };
   }
