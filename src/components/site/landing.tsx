@@ -299,7 +299,7 @@ const PLANES: { nombre: string; para: string; precio: string; uf: number; previo
     precio: "Desde 6 UF",
     uf: 6,
     previo: "Todo lo del Estándar, más:",
-    items: ["Socios y operadores sin tope", "RR.HH.: sueldos, vacaciones y asistencia", "Incidentes y sectores", "Asistente: unas 5.000 respuestas al mes", "Administradores con roles", "Soporte prioritario"],
+    items: ["Socios y operadores sin tope", "RR.HH.: sueldos, vacaciones y asistencia", "Incidentes y arranques", "Asistente: unas 5.000 respuestas al mes", "Administradores con roles", "Soporte prioritario"],
     cta: "Conversemos",
   },
 ]

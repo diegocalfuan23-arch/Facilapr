@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, ChevronRight, Droplet, Droplets, List, Loader2, Map as MapIcon, MapPin, Navigation, Pencil, Plus, Search, Trash2, TriangleAlert, UserPlus, Users, X } from "lucide-react";
-import { asignarSocios, eliminarArranque, quitarSocioDeArranque, ubicarArranque } from "@/app/panel/sectores/actions";
+import { asignarSocios, eliminarArranque, quitarSocioDeArranque, ubicarArranque } from "@/app/panel/arranques/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,7 +25,7 @@ const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 const GRIS = "text-[#5B5970]";
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Lo que muestra el panel de un arranque: su ubicación en el mapa y sus socios. */
+/** Lo que muestra el panel de un arranque: su ubicación en el mapa y los socios que abastece. */
 function Detalle({
   a,
   totalSocios,
@@ -68,7 +68,7 @@ function Detalle({
             {a.socios.length} socio{a.socios.length === 1 ? "" : "s"} abastecido{a.socios.length === 1 ? "" : "s"}
           </p>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Editar sector" onClick={onEditar} className="size-9 rounded-lg">
+        <Button variant="ghost" size="icon" aria-label="Editar arranque" onClick={onEditar} className="size-9 rounded-lg">
           <Pencil className="size-4" />
         </Button>
         <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9 rounded-lg lg:hidden">
@@ -169,7 +169,7 @@ function Detalle({
 
       <section aria-label="Socios abastecidos" className="p-5">
         <div className="mb-2 flex items-center justify-between">
-          <p className={cn("text-xs font-semibold tracking-wide uppercase", GRIS)}>Socios del sector</p>
+          <p className={cn("text-xs font-semibold tracking-wide uppercase", GRIS)}>Socios que abastece</p>
           <Button variant="ghost" size="sm" onClick={onAgregar} className="-mr-2 h-8 rounded-lg px-2 text-[13px] font-semibold text-[#2A07A8]">
             <UserPlus className="size-4" />
             Agregar
@@ -178,7 +178,7 @@ function Detalle({
         {conBuscador && (
           <div className="relative mb-2">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A8799]" aria-hidden />
-            <Input value={buscaSocio} onChange={(e) => setBuscaSocio(e.target.value)} placeholder="Buscar socio o número" aria-label="Buscar entre los socios del sector" className="h-9 pl-9 text-sm" />
+            <Input value={buscaSocio} onChange={(e) => setBuscaSocio(e.target.value)} placeholder="Buscar socio o número" aria-label="Buscar entre los socios del arranque" className="h-9 pl-9 text-sm" />
           </div>
         )}
         {a.socios.length ? (
@@ -206,7 +206,7 @@ function Detalle({
           </ul>
         ) : (
           <div className="rounded-xl bg-[#F8F7FC] px-4 py-6 text-center">
-            <p className="text-sm font-medium">Este sector no tiene socios todavía</p>
+            <p className="text-sm font-medium">Este arranque no abastece a nadie todavía</p>
             <Button onClick={onAgregar} className="mt-3 h-9 rounded-lg font-semibold">
               <UserPlus />
               Asignar socios
@@ -224,7 +224,7 @@ function Detalle({
           className="-ml-2 h-8 rounded-lg px-2 text-xs font-semibold text-[#A32020] hover:bg-[#FDECEC] hover:text-[#A32020]"
         >
           <Trash2 className="size-3.5" />
-          Eliminar sector
+          Eliminar arranque
         </Button>
         {a.socios.length > 0 && <span className={cn("ml-1 text-xs", GRIS)}>Quita sus socios antes de eliminarlo.</span>}
       </div>
@@ -268,14 +268,14 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
 
   async function eliminar(a: ArranqueFila) {
     if (!(await confirmar({ titulo: `¿Borrar «${a.nombre}»?`, descripcion: "No tiene socios asignados. Esto no se puede deshacer.", boton: "Borrar" }))) return;
-    ejecutar(() => eliminarArranque(a.id), "Sector borrado");
+    ejecutar(() => eliminarArranque(a.id), "Arranque borrado");
   }
 
   const encabezado = (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Sectores</h1>
-        <p className={cn("mt-0.5 text-[15px]", GRIS)}>Los sectores de tu red y los socios de cada uno.</p>
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Arranques</h1>
+        <p className={cn("mt-0.5 text-[15px]", GRIS)}>Los arranques de tu red y los socios que abastece cada uno.</p>
       </div>
       {!sinTablas && (
         <div className="flex gap-2" data-tour="arr-acciones">
@@ -285,7 +285,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
           </Button>
           <Button onClick={() => setCreando(true)} className="h-10 flex-1 rounded-lg px-4 font-semibold sm:flex-none">
             <Plus />
-            Nuevo sector
+            Nuevo arranque
           </Button>
         </div>
       )}
@@ -313,7 +313,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
         ocupado={ocupado}
         onEditar={() => setEditando(actual)}
         onAgregar={() => setAsignando({ destino: actual.id })}
-        onQuitar={(socioId) => ejecutar(() => quitarSocioDeArranque(actual.id, socioId), "Socio quitado del sector")}
+        onQuitar={(socioId) => ejecutar(() => quitarSocioDeArranque(actual.id, socioId), "Socio quitado del arranque")}
         onEliminar={() => void eliminar(actual)}
         onCerrar={() => setMovil(false)}
         onUbicar={(p) => ejecutar(() => ubicarArranque(actual.id, p), "Ubicación guardada")}
@@ -328,7 +328,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className={cn("rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
           <div className="flex items-center justify-between">
-            <p className={cn("text-[13px]", GRIS)}>Sectores</p>
+            <p className={cn("text-[13px]", GRIS)}>Arranques</p>
             <span aria-hidden className="flex size-8 items-center justify-center rounded-lg bg-[#E2F2FC] text-[#0A5F91]">
               <Droplet className="size-4" />
             </span>
@@ -338,13 +338,13 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
         </div>
         <div className={cn("rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
           <div className="flex items-center justify-between">
-            <p className={cn("text-[13px]", GRIS)}>Con sector</p>
+            <p className={cn("text-[13px]", GRIS)}>Con arranque</p>
             <span aria-hidden className="flex size-8 items-center justify-center rounded-lg bg-[#ECE8FD] text-[#3A0CE3]">
               <Users className="size-4" />
             </span>
           </div>
           <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{nAsignados}</p>
-          <p className={cn("mt-2 text-xs", GRIS)}>{arranques.length ? `${Math.round(nAsignados / arranques.length)} por sector en promedio` : "—"}</p>
+          <p className={cn("mt-2 text-xs", GRIS)}>{arranques.length ? `${Math.round(nAsignados / arranques.length)} por arranque en promedio` : "—"}</p>
         </div>
         <div className={cn("col-span-2 rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
           <div className="flex items-start justify-between gap-4">
@@ -360,7 +360,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
               </button>
             )}
           </div>
-          <div role="progressbar" aria-label="Socios con sector" aria-valuenow={nAsignados} aria-valuemin={0} aria-valuemax={socios.length} className="mt-3 h-2 overflow-hidden rounded-full bg-[#EEEBF7]">
+          <div role="progressbar" aria-label="Socios con arranque" aria-valuenow={nAsignados} aria-valuemin={0} aria-valuemax={socios.length} className="mt-3 h-2 overflow-hidden rounded-full bg-[#EEEBF7]">
             <span className="block h-full rounded-full bg-[#6B46F5]" style={{ width: `${Math.max(cobertura, nAsignados > 0 ? 1.5 : 0)}%` }} />
           </div>
           <p className={cn("mt-2 text-xs", GRIS)}>
@@ -401,7 +401,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
               </div>
               <div className="relative min-w-0 sm:w-[300px]">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input aria-label="Buscar sector" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sector, lugar o socio" className="h-9 rounded-lg border-[#E4E1F0] bg-white pl-9 shadow-none" />
+                <Input aria-label="Buscar arranque" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Arranque, lugar o socio" className="h-9 rounded-lg border-[#E4E1F0] bg-white pl-9 shadow-none" />
               </div>
             </div>
 
@@ -429,12 +429,12 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
               </>
             ) : visibles.length === 0 ? (
               <div className="px-6 py-14 text-center">
-                <p className="font-semibold">{arranques.length ? "Sin resultados" : "Aún no hay sectores"}</p>
+                <p className="font-semibold">{arranques.length ? "Sin resultados" : "Aún no hay arranques"}</p>
                 <p className={cn("mt-1 text-sm", GRIS)}>{arranques.length ? "Prueba con otro nombre, lugar o socio." : "Crea el primero para empezar a asignar socios. Así sabes a quién afecta si hay que cortar el agua en uno."}</p>
                 {arranques.length === 0 && (
                   <Button onClick={() => setCreando(true)} className="mt-4 h-10 rounded-lg px-4 font-semibold">
                     <Plus />
-                    Registrar el primer sector
+                    Registrar el primer arranque
                   </Button>
                 )}
               </div>
@@ -541,7 +541,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
           <div className={cn("hidden overflow-hidden rounded-2xl bg-card lg:sticky lg:top-4 lg:block", SOMBRA)}>{panel("pc")}</div>
         ) : (
           <div className={cn("hidden rounded-2xl bg-card p-8 text-center lg:block", SOMBRA)}>
-            <p className={cn("text-sm", GRIS)}>Crea un sector para ver sus socios.</p>
+            <p className={cn("text-sm", GRIS)}>Crea un arranque para ver sus socios.</p>
           </div>
         )}
       </div>

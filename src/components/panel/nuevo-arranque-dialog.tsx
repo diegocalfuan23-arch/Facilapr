@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, LocateFixed } from "lucide-react";
-import { guardarArranque, type ResultadoArranques } from "@/app/panel/sectores/actions";
+import { guardarArranque, type ResultadoArranques } from "@/app/panel/arranques/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => vo
 
   useEffect(() => {
     if (estado?.ok) {
-      toast.success("Sector registrado");
+      toast.success("Arranque registrado");
       onCreado?.();
       onCerrar();
     }
@@ -50,7 +50,7 @@ export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => vo
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="max-w-[460px] overflow-hidden rounded-2xl p-0">
         <div className="bg-gradient-to-br from-[#3A0CE3] to-[#6B46F5] px-5 pt-5 pb-5 text-white">
-          <DialogTitle className="text-lg font-semibold">Nuevo sector</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">Nuevo arranque</DialogTitle>
           <DialogDescription className="mt-0.5 text-[13px] text-white/80">Después podrás asignarle socios.</DialogDescription>
         </div>
         <form action={enviar} className="flex flex-col gap-4 p-5">
@@ -63,7 +63,7 @@ export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => vo
           )}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Nombre
-            <Input name="nombre" autoFocus required maxLength={120} placeholder="Ej.: Las Rosas" className="h-11 rounded-lg border-[#E4E1F0] shadow-none" />
+            <Input name="nombre" autoFocus required maxLength={120} placeholder="Ej.: Arranque 4" className="h-11 rounded-lg border-[#E4E1F0] shadow-none" />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             <span>
@@ -98,7 +98,7 @@ export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => vo
             </Button>
             <Button type="submit" disabled={pendiente} className="h-10 rounded-lg px-5 font-semibold">
               {pendiente && <Loader2 className="animate-spin" />}
-              Crear sector
+              Crear arranque
             </Button>
           </div>
         </form>

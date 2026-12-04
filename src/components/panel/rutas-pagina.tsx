@@ -830,7 +830,7 @@ function AgregarSocios({
           {(
             [
               ["socio", "Un socio"],
-              ["arranque", "Sector completo"],
+              ["arranque", "Arranque completo"],
             ] as const
           ).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={fuente === k} onClick={() => setFuente(k)} className={`h-9 rounded-md text-[13px] font-semibold ${fuente === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS}`}>
@@ -840,8 +840,8 @@ function AgregarSocios({
         </div>
 
         {fuente === "arranque" ? (
-          <ul role="radiogroup" aria-label="Sector" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-6 py-3">
-            {arranques.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>Aún no hay sectores con socios.</li> : null}
+          <ul role="radiogroup" aria-label="Arranque" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-6 py-3">
+            {arranques.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>Aún no hay arranques con socios.</li> : null}
             {arranques.map((a) => {
               const n = a.socioIds.filter((id) => porId.has(id) && !yaEsta.has(id)).length;
               const on = arranqueId === a.id;

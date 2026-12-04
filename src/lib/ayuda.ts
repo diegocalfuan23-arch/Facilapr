@@ -74,7 +74,7 @@ export const CATEGORIAS: { nombre: Categoria; descripcion: string }[] = [
   },
   {
     nombre: "Operación",
-    descripcion: "Incidentes y los sectores de la red con sus socios (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
+    descripcion: "Incidentes y el registro de arranques y los socios que abastecen (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
   },
   {
     nombre: "Tu plan",
@@ -1382,7 +1382,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Grande: sin tope de socios",
         texto:
-          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes y sectores). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
+          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes y arranques). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
       },
       {
         titulo: "Cómo se calcula el precio",

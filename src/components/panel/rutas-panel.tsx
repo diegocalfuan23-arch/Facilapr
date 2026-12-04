@@ -284,7 +284,7 @@ export function Editor({
     if (!a) return;
     const nuevos = a.socioIds.filter((id) => porId.has(id) && !enRuta.has(id));
     if (nuevos.length === 0) {
-      toast.message("Todos los socios de ese sector ya están en la ruta.");
+      toast.message("Todos los socios de ese arranque ya están en la ruta.");
       return;
     }
     setIds((l) => [...l, ...nuevos]);
@@ -353,14 +353,14 @@ export function Editor({
 
         {arranques.length > 0 ? (
           <div>
-            <p className="text-[13px] font-semibold">Agregar un sector completo</p>
+            <p className="text-[13px] font-semibold">Agregar un arranque completo</p>
             <select
-              aria-label="Agregar un sector completo"
+              aria-label="Agregar un arranque completo"
               value=""
               onChange={(e) => agregarArranque(e.target.value)}
               className="mt-1.5 h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <option value="">Elige un sector…</option>
+              <option value="">Elige un arranque…</option>
               {arranques.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.nombre} · {a.socioIds.length} {a.socioIds.length === 1 ? "socio" : "socios"}
