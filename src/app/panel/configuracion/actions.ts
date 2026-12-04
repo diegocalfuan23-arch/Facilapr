@@ -134,6 +134,10 @@ export async function guardarFacturacion(
   if (infoPago && infoPago.length > 600) {
     return { ok: false, error: "«Cómo y dónde pagar» no puede superar 600 caracteres." };
   }
+  const notaSocios = aTexto(formData.get("notaSocios"));
+  if (notaSocios && notaSocios.length > 200) {
+    return { ok: false, error: "La nota para los socios no puede superar 200 caracteres." };
+  }
 
   await db
     .update(aprs)
@@ -151,6 +155,7 @@ export async function guardarFacturacion(
       // Sin cuenta en línea en el plan no hay QR que mostrar: se deja como estaba.
       ...(puede(apr.plan as Plan, "chat") ? { qrEnBoleta: formData.get("qrEnBoleta") === "on" } : {}),
       infoPago,
+      notaSocios,
       updatedAt: new Date(),
     })
     .where(eq(aprs.id, apr.id));

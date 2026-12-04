@@ -58,6 +58,7 @@ export async function generarReciboPdf(r: ReciboDatos): Promise<Uint8Array> {
       ...(r.montoSubsidio > 0 ? [{ nombre: "Subsidio municipal", monto: `-${pesos(r.montoSubsidio)}` }] : []),
     ],
     comoPagar: r.comite.infoPago?.trim() || null,
+    nota: r.comite.notaSocios?.trim() || null,
     aviso: r.estado === "ANULADA" ? "RECIBO ANULADO" : r.avisoCorte,
     totales: [
       ["Total del período", pesos(r.montoTotal)],

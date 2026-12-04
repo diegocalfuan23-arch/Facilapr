@@ -77,6 +77,8 @@ export const aprs = pgTable(
     tarifaMetroCubicoComercial: integer("tarifaMetroCubicoComercial"),
     /** Dónde y cómo pagar, en texto libre: varía mucho entre comités. */
     infoPago: text("infoPago"),
+    /** Aviso del comité que sale en todas las hojas de cobro (asamblea, corte programado…). */
+    notaSocios: text("notaSocios"),
     /**
      * Interruptor de la conexión con Mercado Pago (cobro en línea a los socios).
      * Se prende comité por comité; hasta entonces no se ve nada de esto.

@@ -50,6 +50,7 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
         iaChatModo: apr.iaChatModo,
         iaChatInstrucciones: apr.iaChatInstrucciones,
         infoPago: apr.infoPago,
+        notaSocios: apr.notaSocios,
         nombre: apr.nombre,
         razonSocial: apr.razonSocial,
         rut: apr.rut,

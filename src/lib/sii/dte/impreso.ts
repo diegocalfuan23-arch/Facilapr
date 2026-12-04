@@ -106,6 +106,7 @@ export async function boletaPdf(
       ...(boleta.subsidio ? [{ nombre: "Subsidio municipal", monto: `-${clp(boleta.subsidio)}` }] : []),
     ],
     comoPagar: cobro?.comite.infoPago?.trim() || null,
+    nota: cobro?.comite.notaSocios?.trim() || null,
     aviso: cobro?.avisoCorte ?? null,
     totales: montos,
     // Pagada, en vez de $0; vencida, con la salida que tiene el socio.

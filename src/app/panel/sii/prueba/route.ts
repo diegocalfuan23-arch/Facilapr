@@ -72,7 +72,7 @@ export async function GET() {
     const mes = (atras: number) => new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1 - atras, 1)).toISOString().slice(0, 7);
     const cobro: ReciboDatos = {
       id: "muestra",
-      comite: { nombre: apr.nombre, razonSocial: apr.razonSocial, rut: apr.rut, direccion: apr.direccion, comuna: apr.comuna ?? "", telefono: apr.telefono, infoPago: apr.infoPago, logo: apr.logoUrl },
+      comite: { nombre: apr.nombre, razonSocial: apr.razonSocial, rut: apr.rut, direccion: apr.direccion, comuna: apr.comuna ?? "", telefono: apr.telefono, infoPago: apr.infoPago, notaSocios: apr.notaSocios, logo: apr.logoUrl },
       socio: { nombre: datos.receptor.nombre, rut: datos.receptor.rut, numeroCliente: "100", direccion: datos.receptor.direccion, tipo: "SOCIO", uso: "RESIDENCIAL" },
       ruta: null,
       historial: [9, 14, 11, 8, 10, 12].map((m3, i) => ({ periodo: mes(5 - i), m3 })),
