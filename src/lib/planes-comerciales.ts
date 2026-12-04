@@ -52,6 +52,7 @@ export const PLANES_COMERCIALES: {
       "Finanzas completas: Caja de ingresos y egresos, compras y proveedores, reportes e informe para la asamblea",
       "Inventario de bodega con categorías e historial de stock, y Labores que descuentan sus materiales",
       "Activos fijos: los bienes del comité con su costo y su valor actual",
+      "Arranques con su titular y ubicación en el mapa",
       "Hasta 800 socios cargados",
       "Hasta 3 operadores en terreno",
       "Te cargamos tu padrón y dejamos todo configurado",
@@ -69,7 +70,7 @@ export const PLANES_COMERCIALES: {
     lista: [
       "Socios y operadores sin tope",
       "RR.HH.: personal, remuneraciones (los sueldos pagados quedan en la Caja), vacaciones, licencias, asistencia y préstamos",
-      "Operación: incidentes del sistema (fugas, fallas y cuánto costó repararlas) y registro de arranques con su titular",
+      "Operación: incidentes del sistema (fugas, fallas y cuánto costó repararlas)",
       "IA del chat con más capacidad: 10 millones de tokens al mes (unas 5.000 respuestas) y packs adicionales",
       "Varios administradores con roles",
       { texto: "Conciliación de pagos con la cartola del banco", pronto: true },

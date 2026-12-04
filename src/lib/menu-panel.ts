@@ -79,11 +79,13 @@ const calendarioEnlace: Enlace = { href: "/panel/calendario", label: "Calendario
 const laboresEnlace: Enlace = { href: "/panel/labores", label: "Labores", icon: Hammer };
 /** Activos fijos (desde Estándar): en Grande vive en Operación; en Estándar, que no tiene ese grupo, va en Finanzas. */
 const activosEnlace: Enlace = { href: "/panel/activos", label: "Activos fijos", icon: Building };
+/** Arranques (desde Estándar): en Grande vive en Operación; en Estándar, junto a Socios. */
+const arranquesEnlace: Enlace = { href: "/panel/arranques", label: "Arranques", icon: Waypoints };
 const operacion: Enlace[] = [
   { href: "/panel/incidentes", label: "Incidentes", icon: AlertOctagon },
   laboresEnlace,
   activosEnlace,
-  { href: "/panel/arranques", label: "Arranques", icon: Waypoints },
+  arranquesEnlace,
 ];
 
 /** RR.HH. (plan Grande): las personas que trabajan para el comité. */
@@ -168,7 +170,7 @@ export function gruposDelMenu({
       enlaces: [
         ...gestion.filter((e) => (conFinanzas ? e.href !== "/panel/pagos" : e.href !== "/panel/inventario")).flatMap((e) =>
           // El calendario va desde Estándar, junto al Resumen.
-          e.href === "/panel" && conFinanzas ? [e, calendarioEnlace] : [e]
+          e.href === "/panel" && conFinanzas ? [e, calendarioEnlace] : e.href === "/panel/socios" && conFinanzas && !conOperacion ? [e, arranquesEnlace] : [e]
         ),
         ...(conFinanzas ? [] : subsidios),
         // Las labores usan el inventario: con Inventario pero sin el grupo Operación, viven en Gestión.

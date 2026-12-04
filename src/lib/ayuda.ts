@@ -74,7 +74,7 @@ export const CATEGORIAS: { nombre: Categoria; descripcion: string }[] = [
   },
   {
     nombre: "Operación",
-    descripcion: "Incidentes y el registro de arranques con su titular (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
+    descripcion: "Incidentes (plan Grande). Arranques y las labores con materiales del inventario van en Gestión desde el plan Estándar.",
   },
   {
     nombre: "Tu plan",
@@ -1377,12 +1377,12 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Estándar: hasta 800 socios",
         texto:
-          "Para comités medianos. Suma hasta 3 operadores, las finanzas del comité (Caja, Compras, Inventario con sus Labores y Reportes), el chat en tiempo real con los socios y el asistente de IA, que incluye 3 millones de tokens al mes (unas 1.500 respuestas). Si se acaban, puedes sumar packs de 2 millones. Cuesta 1,5 UF al mes más IVA.",
+          "Para comités medianos. Suma hasta 3 operadores, las finanzas del comité (Caja, Compras, Inventario con sus Labores y Reportes), los arranques con su titular, el chat en tiempo real con los socios y el asistente de IA, que incluye 3 millones de tokens al mes (unas 1.500 respuestas). Si se acaban, puedes sumar packs de 2 millones. Cuesta 1,5 UF al mes más IVA.",
       },
       {
         titulo: "Grande: sin tope de socios",
         texto:
-          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes y arranques). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
+          "Para comités muy grandes. Suma RR.HH. (personal, sueldos, vacaciones y asistencia) y Operación (incidentes). El precio es a medida y parte desde 6 UF al mes más IVA, según tus socios.",
       },
       {
         titulo: "Cómo se calcula el precio",

@@ -11,7 +11,7 @@ import { puede, type Plan } from "@/lib/planes";
 
 export type ResultadoArranques = { ok: true } | { ok: false; error: string };
 
-const SIN_PLAN = "Arranques está disponible en el plan Grande.";
+const SIN_PLAN = "Arranques está disponible desde el plan Estándar.";
 const aTexto = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;
 
 const arranqueSchema = z.object({

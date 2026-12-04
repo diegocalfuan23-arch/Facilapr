@@ -18,9 +18,9 @@ export type Capacidad =
 
 const CAPACIDADES: Record<Plan, Capacidad[]> = {
   BASICO: [],
-  // Finanzas (Pagos, Caja, Compras, Reportes), Inventario, Labores, Activos fijos y el buscador de módulos (Ctrl K): desde el plan Estándar.
-  ESTANDAR: ["chat", "iaChat", "finanzas", "inventario", "activos", "buscador"],
-  // RR.HH. (personal) y Operación (incidentes y arranques): solo del plan Grande.
+  // Finanzas (Pagos, Caja, Compras, Reportes), Inventario, Labores, Activos fijos, Arranques y el buscador de módulos (Ctrl K): desde el plan Estándar.
+  ESTANDAR: ["chat", "iaChat", "finanzas", "inventario", "activos", "arranques", "buscador"],
+  // RR.HH. (personal) e Incidentes: solo del plan Grande.
   PREMIUM: ["chat", "iaChat", "finanzas", "inventario", "personal", "incidentes", "activos", "arranques", "buscador"],
 };
 

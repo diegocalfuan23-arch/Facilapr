@@ -187,7 +187,7 @@ function Detalle({
   );
 }
 
-/** Los arranques del comité (plan Grande): cada conexión, dónde está y su titular. Un socio puede ser titular de varios. */
+/** Los arranques del comité (desde el plan Estándar): cada conexión, dónde está y su titular. Un socio puede ser titular de varios. */
 export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: ArranqueFila[]; socios: SocioAsignable[]; sinTablas: boolean }) {
   const { confirmar, dialogo } = useConfirmar();
   const [ocupado, iniciar] = useTransition();
