@@ -21,6 +21,7 @@ export type ReciboDatos = {
     comuna: string;
     telefono: string | null;
     infoPago: string | null;
+    notaSocios: string | null;
     /** El logo del comité (PNG incrustado), si lo subió. */
     logo: string | null;
   };
@@ -107,6 +108,7 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
       comiteComuna: aprs.comuna,
       comiteTelefono: aprs.telefono,
       comiteInfoPago: aprs.infoPago,
+      comiteNotaSocios: aprs.notaSocios,
       comiteLogo: aprs.logoUrl,
       comiteSlug: aprs.slug,
       comitePlan: aprs.plan,
@@ -171,6 +173,7 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
       comuna: f.comiteComuna,
       telefono: f.comiteTelefono,
       infoPago: f.comiteInfoPago,
+      notaSocios: f.comiteNotaSocios,
       logo: f.comiteLogo,
     },
     socio: {

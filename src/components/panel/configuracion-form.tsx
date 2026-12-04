@@ -49,6 +49,7 @@ export type DatosConfiguracion = {
   iaChatInstrucciones: string | null;
   /** Cómo y dónde pagar: sale en cada recibo. */
   infoPago: string | null;
+  notaSocios: string | null;
   /** La dirección del comité: la de su portal de socios. */
   slug: string | null;
   nombre: string;
@@ -625,6 +626,16 @@ export function ConfiguracionForm({
               rows={4}
               maxLength={600}
               defaultValue={datos.infoPago ?? ""}
+            />
+          </Campo>
+
+          <Campo id="notaSocios" label="Nota para los socios">
+            <Textarea
+              id="notaSocios"
+              name="notaSocios"
+              rows={2}
+              maxLength={200}
+              defaultValue={datos.notaSocios ?? ""}
             />
           </Campo>
         </Fila>

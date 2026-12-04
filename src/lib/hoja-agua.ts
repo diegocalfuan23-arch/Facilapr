@@ -24,6 +24,8 @@ export type HojaAgua = {
   /** `columnas`: cantidad y precio, cuando la línea los tiene. */
   detalle: { nombre: string; columnas?: string; monto: string }[];
   comoPagar: string | null;
+  /** El aviso del comité para todos sus socios (asamblea, corte programado…). */
+  nota?: string | null;
   /** «CORTE EN TRÁMITE», «SERVICIO CORTADO»… */
   aviso: string | null;
   totales: [string, string][];
@@ -192,6 +194,16 @@ export async function hojaAguaPdf(d: HojaAgua): Promise<Uint8Array> {
   const altoTotales = d.totales.length * 13 + 30 + (d.vencimiento ? 16 : 0) + (d.estado ? 18 : 0) + 10;
   const techo = Math.max(piso + altoTotales, d.timbre ? piso + 24 + 3.6 * CM : 0) + 10;
 
+  // ---- Nota del comité: va primero en espacio, pero se dibuja bajo «Cómo pagar».
+  const lineasNota = d.nota
+    ? d.nota
+        .split(/\r?\n/)
+        .filter((l) => l.trim())
+        .flatMap((l) => envolver(normal, 9, l.trim(), ANCHO - MARGEN * 2 - 16))
+        .slice(0, 3)
+    : [];
+  const altoNota = lineasNota.length > 0 ? 12 + 19 + lineasNota.length * 11.5 : 0;
+
   // ---- Cómo pagar.
   if (d.comoPagar) {
     franja("Cómo pagar", MARGEN, y, ANCHO - MARGEN * 2);
@@ -200,8 +212,18 @@ export async function hojaAguaPdf(d: HojaAgua): Promise<Uint8Array> {
       .split(/\r?\n/)
       .filter((l) => l.trim())
       .flatMap((l) => envolver(normal, 9, l.trim(), ANCHO - MARGEN * 2 - 16));
-    const caben = Math.floor((y - techo - (d.aviso ? 28 : 0)) / 11.5);
+    const caben = Math.floor((y - techo - (d.aviso ? 28 : 0) - altoNota) / 11.5);
     for (const l of lineas.slice(0, Math.max(1, Math.min(6, caben)))) {
+      escribir(l, MARGEN + 8, y, 9);
+      y -= 11.5;
+    }
+  }
+  if (lineasNota.length > 0) {
+    if (d.comoPagar) y -= 12;
+    franja("Nota para los socios", MARGEN, y, ANCHO - MARGEN * 2);
+    y -= 19;
+    const caben = Math.floor((y - techo - (d.aviso ? 28 : 0)) / 11.5);
+    for (const l of lineasNota.slice(0, Math.max(1, caben))) {
       escribir(l, MARGEN + 8, y, 9);
       y -= 11.5;
     }
