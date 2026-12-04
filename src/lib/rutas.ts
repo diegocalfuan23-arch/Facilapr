@@ -1,10 +1,10 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { user as userTable } from "@/lib/db/auth-schema";
-import { arranqueSocios, arranques, labores, paradaLabores, rutaParadas, rutas } from "@/lib/db/schema";
-import type { ArranqueRuta, LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+import { labores, paradaLabores, rutaParadas, rutas } from "@/lib/db/schema";
+import type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
 
-export type { ArranqueRuta, LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+export type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
 
 /**
  * Las rutas que ve cada usuario: el administrador, todas; los demás, las aprobadas y las propias aún por aprobar.
@@ -48,24 +48,6 @@ export async function operadoresDelComite(aprId: string): Promise<{ id: string; 
     return filas.map((f) => ({ id: f.id, nombre: f.nombre ?? "Operador" }));
   } catch (e) {
     console.error("Rutas: no se pudieron leer los operadores:", e);
-    return [];
-  }
-}
-
-export async function arranquesParaRutas(aprId: string): Promise<ArranqueRuta[]> {
-  try {
-    const filas = await db.select({ id: arranques.id, nombre: arranques.nombre, lat: arranques.lat, lng: arranques.lng }).from(arranques).where(eq(arranques.aprId, aprId)).orderBy(asc(arranques.nombre));
-    if (filas.length === 0) return [];
-    const vinculos = await db
-      .select({ arranqueId: arranqueSocios.arranqueId, socioId: arranqueSocios.socioId })
-      .from(arranqueSocios)
-      .innerJoin(arranques, eq(arranques.id, arranqueSocios.arranqueId))
-      .where(eq(arranques.aprId, aprId));
-    const porArranque = new Map<string, string[]>();
-    for (const v of vinculos) porArranque.set(v.arranqueId, [...(porArranque.get(v.arranqueId) ?? []), v.socioId]);
-    return filas.map((a) => ({ ...a, socioIds: porArranque.get(a.id) ?? [] })).filter((a) => a.socioIds.length > 0);
-  } catch (e) {
-    console.error("Rutas: no se pudieron leer los arranques:", e);
     return [];
   }
 }

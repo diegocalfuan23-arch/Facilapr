@@ -8,7 +8,7 @@ import { aprobarRuta, eliminarRuta, guardarRuta } from "@/app/panel/lecturas/rut
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ordenarPorCercania, type ArranqueRuta, type RutaVista } from "@/lib/rutas-comun";
+import { ordenarPorCercania, type RutaVista } from "@/lib/rutas-comun";
 
 const GRIS = "text-[#5B5970]";
 
@@ -61,7 +61,6 @@ export function useRutaElegida(): string {
 export function RutasPanel({
   socios,
   rutas,
-  arranques = [],
   esAdmin,
   elegida = "",
   onElegir = () => {},
@@ -71,7 +70,6 @@ export function RutasPanel({
 }: {
   socios: SocioRuta[];
   rutas: RutaVista[];
-  arranques?: ArranqueRuta[];
   esAdmin: boolean;
   elegida?: string;
   onElegir?: (id: string) => void;
@@ -132,7 +130,6 @@ export function RutasPanel({
         {editando ? (
           <Editor
             socios={socios}
-            arranques={arranques}
             porId={porId}
             inicial={editando}
             esAdmin={esAdmin}
@@ -242,7 +239,6 @@ export function RutasPanel({
 
 export function Editor({
   socios,
-  arranques,
   porId,
   inicial,
   esAdmin,
@@ -250,7 +246,6 @@ export function Editor({
   onVolver,
 }: {
   socios: SocioRuta[];
-  arranques: ArranqueRuta[];
   porId: Map<string, SocioRuta>;
   inicial: { id: string | null; nombre: string; ids: string[]; operadorId?: string | null };
   esAdmin: boolean;
@@ -278,19 +273,7 @@ export function Editor({
     });
   }
 
-  /** Suma a la ruta el titular de un arranque (si ya está, no se repite). */
-  function agregarArranque(arranqueId: string) {
-    const a = arranques.find((x) => x.id === arranqueId);
-    if (!a) return;
-    const nuevos = a.socioIds.filter((id) => porId.has(id) && !enRuta.has(id));
-    if (nuevos.length === 0) {
-      toast.message("El titular de ese arranque ya está en la ruta.");
-      return;
-    }
-    setIds((l) => [...l, ...nuevos]);
-  }
-
-  const hayUbicacion = arranques.some((a) => a.lat !== null && a.lng !== null) || socios.some((s) => s.lat != null);
+  const hayUbicacion = socios.some((s) => s.lat != null);
 
   function guardar() {
     iniciar(async () => {
@@ -351,30 +334,11 @@ export function Editor({
           )}
         </div>
 
-        {arranques.length > 0 ? (
-          <div>
-            <p className="text-[13px] font-semibold">Agregar por arranque</p>
-            <select
-              aria-label="Agregar por arranque"
-              value=""
-              onChange={(e) => agregarArranque(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">Elige un arranque…</option>
-              {arranques.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nombre} · {a.socioIds.length} {a.socioIds.length === 1 ? "socio" : "socios"}
-                  {a.lat === null ? " · sin ubicación" : ""}
-                </option>
-              ))}
-            </select>
-            {hayUbicacion && ids.length > 1 ? (
-              <button type="button" onClick={() => setIds((l) => ordenarPorCercania(l, arranques, socios))} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline">
-                <MapPin className="size-3.5" aria-hidden />
-                Ordenar por cercanía
-              </button>
-            ) : null}
-          </div>
+        {hayUbicacion && ids.length > 1 ? (
+          <button type="button" onClick={() => setIds((l) => ordenarPorCercania(l, socios))} className="-mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline">
+            <MapPin className="size-3.5" aria-hidden />
+            Ordenar por cercanía
+          </button>
         ) : null}
 
         <div>

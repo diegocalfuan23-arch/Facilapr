@@ -14,7 +14,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
-import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type ArranqueRuta, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
+import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
 
 const GRIS = "text-[#5B5970]";
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
@@ -58,7 +58,6 @@ function Croquis({ ruta, porId }: { ruta: RutaVista; porId: Map<string, SocioRut
 export function RutasPagina({
   socios,
   rutas: rutasIniciales,
-  arranques,
   laboresPorRuta: laboresIniciales,
   laboresAsignables: asignablesIniciales,
   insumos,
@@ -69,7 +68,6 @@ export function RutasPagina({
   rutas: RutaVista[];
   /** Los operadores del comité, para elegir el habitual de cada ruta. */
   operadores: { id: string; nombre: string }[];
-  arranques: ArranqueRuta[];
   laboresPorRuta: Record<string, LaborEnRuta[]>;
   laboresAsignables: LaborAsignable[];
   insumos: Insumo[];
@@ -430,7 +428,7 @@ export function RutasPagina({
                 <X className="size-[18px]" />
               </DialogClose>
             </div>
-            <Editor socios={socios} arranques={arranques} porId={porId} inicial={editando} esAdmin operadores={operadores} onVolver={() => {
+            <Editor socios={socios} porId={porId} inicial={editando} esAdmin operadores={operadores} onVolver={() => {
               setEditando(null);
               actualizar();
             }} />
@@ -442,7 +440,6 @@ export function RutasPagina({
         <AgregarSocios
           ruta={agregando}
           socios={socios}
-          arranques={arranques}
           enOtra={(id) => activas.find((x) => x.id !== agregando.id && x.socioIds.includes(id))?.nombre ?? null}
           onCerrar={() => setAgregando(null)}
           onAgregar={(ids, pos) => {
@@ -781,34 +778,29 @@ function Detalle({
   );
 }
 
-/** Suma un socio, o el titular de un arranque, al recorrido de la ruta, en la posición que se elija. */
+/** Suma un socio al recorrido de la ruta, en la posición que se elija. */
 function AgregarSocios({
   ruta,
   socios,
-  arranques,
   enOtra,
   onCerrar,
   onAgregar,
 }: {
   ruta: RutaVista;
   socios: SocioRuta[];
-  arranques: ArranqueRuta[];
   enOtra: (id: string) => string | null;
   onCerrar: () => void;
   onAgregar: (ids: string[], posicion: number) => void;
 }) {
-  const [fuente, setFuente] = useState<"socio" | "arranque">("socio");
   const [q, setQ] = useState("");
   const [socioId, setSocioId] = useState<string | null>(null);
-  const [arranqueId, setArranqueId] = useState<string | null>(null);
   const [pos, setPos] = useState("fin");
   const porId = useMemo(() => new Map(socios.map((s) => [s.id, s])), [socios]);
   const yaEsta = new Set(ruta.socioIds);
 
   const t = sinTildes(q.trim());
   const disponibles = socios.filter((s) => !yaEsta.has(s.id) && (!t || sinTildes(`${s.nombre} ${s.numeroCliente ?? ""}`).includes(t)));
-  const nuevosArranque = (arranqueId ? (arranques.find((a) => a.id === arranqueId)?.socioIds ?? []) : []).filter((id) => porId.has(id) && !yaEsta.has(id));
-  const listo = fuente === "socio" ? socioId !== null : nuevosArranque.length > 0;
+  const listo = socioId !== null;
   const indice = pos === "fin" ? ruta.socioIds.length : pos === "inicio" ? 0 : Number(pos) + 1;
 
   return (
@@ -826,41 +818,6 @@ function AgregarSocios({
           </DialogClose>
         </div>
 
-        <div role="tablist" aria-label="Agregar" className="mx-6 mt-4 grid grid-cols-2 gap-1 rounded-lg bg-[#F4F3F9] p-1">
-          {(
-            [
-              ["socio", "Un socio"],
-              ["arranque", "Por arranque"],
-            ] as const
-          ).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={fuente === k} onClick={() => setFuente(k)} className={`h-9 rounded-md text-[13px] font-semibold ${fuente === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS}`}>
-              {l}
-            </button>
-          ))}
-        </div>
-
-        {fuente === "arranque" ? (
-          <ul role="radiogroup" aria-label="Arranque" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-6 py-3">
-            {arranques.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>Aún no hay arranques con titular.</li> : null}
-            {arranques.map((a) => {
-              const n = a.socioIds.filter((id) => porId.has(id) && !yaEsta.has(id)).length;
-              const on = arranqueId === a.id;
-              return (
-                <li key={a.id}>
-                  <button type="button" role="radio" aria-checked={on} disabled={n === 0} onClick={() => setArranqueId(a.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ring-1 disabled:opacity-50 ${on ? "bg-[#F4F1FF] ring-[#3A0CE3]" : "ring-[#EFEDF6] hover:bg-[#F8F7FC]"}`}>
-                    <span aria-hidden className={`flex size-4 shrink-0 rounded-full border ${on ? "border-[5px] border-[#3A0CE3]" : "border-[#CFCBE0]"}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium">{a.nombre}</span>
-                      <span className={`block text-xs ${GRIS}`}>
-                        {n ? "Se suma su titular" : "Su titular ya está en la ruta"}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
           <>
             <div className="px-6 py-3">
               <div className="relative">
@@ -888,7 +845,6 @@ function AgregarSocios({
               {disponibles.length === 0 ? <li className={`px-4 py-8 text-center text-sm ${GRIS}`}>{q.trim() ? "Ningún socio coincide." : "Todos los socios ya están en la ruta."}</li> : null}
             </ul>
           </>
-        )}
 
         <div className="flex flex-col gap-3 border-t border-[#F0EEF6] bg-[#FAFAFD] px-6 py-3.5 sm:flex-row sm:items-center">
           <label className="flex min-w-0 flex-1 items-center gap-2">
@@ -907,8 +863,8 @@ function AgregarSocios({
             <Button type="button" variant="outline" onClick={onCerrar} className="h-10 rounded-lg border-[#E4E1F0] bg-white font-semibold">
               Cancelar
             </Button>
-            <Button type="button" disabled={!listo} onClick={() => onAgregar(fuente === "socio" && socioId ? [socioId] : nuevosArranque, indice)} className="h-10 rounded-lg px-4 font-semibold">
-              {fuente === "arranque" && nuevosArranque.length ? `Agregar ${nuevosArranque.length}` : "Agregar"}
+            <Button type="button" disabled={!listo} onClick={() => socioId && onAgregar([socioId], indice)} className="h-10 rounded-lg px-4 font-semibold">
+              Agregar
             </Button>
           </div>
         </div>
