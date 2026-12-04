@@ -499,10 +499,10 @@ export function BoletasTabla({
             variant="outline"
             data-tour="bol-imprimir"
             disabled={periodos.length === 0}
-            title="Hoja de recibos para imprimir: el período filtrado, o el más reciente"
+            title="Talonario en PDF: el período filtrado, o el más reciente"
             onClick={() =>
               window.open(
-                `/recibos/periodo/${periodo !== "todos" ? periodo : periodos[0]}`,
+                `/recibos/periodo/${periodo !== "todos" ? periodo : periodos[0]}/pdf`,
                 "_blank",
                 "noopener"
               )
