@@ -29,7 +29,7 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 | Reloj de GitHub Actions cada 15 min | 707e915 | Corría muy de vez en cuando: reemplazado |
 | **Reloj en el servidor de chat** (DigitalOcean), cada 15 min de 08:00 a 24:00 | Facilapr-chat fda2f35, `src/reloj-sii.ts` | Falta cargar `SII_RELOJ_SECRET` allá |
 | Talonario del período: un PDF con la hoja de cada socio (boleta electrónica o recibo) | 1d90964, `/recibos/periodo/[periodo]/pdf` | — |
-| Nota para los socios en la hoja (Configuración) | rama `nota-socios` | Espera SQL |
+| Nota para los socios en la hoja (Configuración) | 0e1438f | — |
 
 ## Pendiente
 
@@ -43,7 +43,7 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
    5. Solicitud de revisión con el track ID.
    6. **La declaración de cumplimiento la firma el comité, no Facilapr ni Diego.**
    7. «Pasar a producción» con la resolución, pedir folios de producción.
-4. **Hoja de cobro:** talonario hecho; nota para socios espera SQL (`ALTER TABLE "Apr" ADD COLUMN "notaSocios" text;`). Falta **cargos adicionales** (multas, cuota de incorporación, otros cargos y descuentos): función nueva, con tabla propia y líneas extra en la boleta del SII. No empezar sin el OK de Diego.
+4. **Hoja de cobro:** talonario y nota para socios hechos. Falta **cargos adicionales** (multas, cuota de incorporación, otros cargos y descuentos): función nueva, con tabla propia y líneas extra en la boleta del SII. No empezar sin el OK de Diego.
 5. **Facturas (33):** bloqueadas por el SII hasta la verificación de actividades de la SpA (N.º 5083654). El motor de Comunidad Rural (Apache-2.0) sirve de base cuando se desbloquee.
 
 ## Reglas
