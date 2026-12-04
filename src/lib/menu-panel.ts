@@ -1,6 +1,7 @@
 import {
   AlertOctagon,
   CalendarCheck,
+  CalendarDays,
   HandCoins,
   PiggyBank,
   Palmtree,
@@ -70,6 +71,9 @@ const gestion: Enlace[] = [
   { href: "/panel/rutas", label: "Rutas", icon: Route },
   { href: "/panel/tecnicos", label: "Equipo", icon: HardHat },
 ];
+
+/** Calendario (desde Estándar): junta las fechas de los otros módulos. */
+const calendarioEnlace: Enlace = { href: "/panel/calendario", label: "Calendario", icon: CalendarDays };
 
 /** Operación (plan Grande): las fallas del sistema de agua, las labores, los bienes del comité y los arranques de la red. */
 const laboresEnlace: Enlace = { href: "/panel/labores", label: "Labores", icon: Hammer };
@@ -162,7 +166,10 @@ export function gruposDelMenu({
       icono: LayoutGrid,
       // Con Finanzas (Estándar y Grande), Pagos se muda a su grupo; sin Finanzas, Inventario no se ofrece: va con el mismo plan.
       enlaces: [
-        ...gestion.filter((e) => (conFinanzas ? e.href !== "/panel/pagos" : e.href !== "/panel/inventario")),
+        ...gestion.filter((e) => (conFinanzas ? e.href !== "/panel/pagos" : e.href !== "/panel/inventario")).flatMap((e) =>
+          // El calendario va desde Estándar, junto al Resumen.
+          e.href === "/panel" && conFinanzas ? [e, calendarioEnlace] : [e]
+        ),
         ...(conFinanzas ? [] : subsidios),
         // Las labores usan el inventario: con Inventario pero sin el grupo Operación, viven en Gestión.
         ...(conFinanzas && !conOperacion ? [laboresEnlace] : []),
@@ -196,6 +203,7 @@ export function destinosExtra({ rol, conFinanzas }: { rol: RolMenu; conFinanzas:
 /** Palabras con las que la gente nombra cada módulo, para que «bodega» encuentre Inventario. */
 export const PALABRAS_CLAVE: Record<string, string> = {
   "/panel": "inicio principal tablero",
+  "/panel/calendario": "agenda fechas mes google calendar eventos programado vencimientos feriados",
   "/panel/socios": "vecinos usuarios arranques clientes padron",
   "/panel/boletas": "cobros recibos facturas agua consumo",
   "/panel/pagos": "abonos cobro registrar pago deuda",
