@@ -75,6 +75,35 @@ export async function agregarArranque(_prev: ResultadoArranques | null, formData
   return { ok: true };
 }
 
+/** Corrige el N.º y la dirección de un arranque. */
+export async function editarArranque(_prev: ResultadoArranques | null, formData: FormData): Promise<ResultadoArranques> {
+  const { apr } = await requireAdmin();
+  if (!puede(apr.plan as Plan, "arranques")) return { ok: false, error: SIN_PLAN };
+
+  const fila = await arranqueDelComite(apr.id, String(formData.get("id") ?? ""));
+  if (!fila) return { ok: false, error: "No encontramos ese arranque." };
+  const numero = String(formData.get("numero") ?? "").trim().slice(0, 20) || null;
+  const direccion = String(formData.get("direccion") ?? "").trim().slice(0, 200) || null;
+
+  try {
+    await db.update(socios).set({ numeroCliente: numero, direccion, updatedAt: new Date() }).where(and(eq(socios.id, fila.id), eq(socios.aprId, apr.id)));
+  } catch (e) {
+    if (numero && textoErrorPg(e).includes("Socio_apr_tipo_numero_key")) {
+      const [duenio] = await db
+        .select({ nombre: socios.nombre, activo: socios.activo })
+        .from(socios)
+        .where(and(eq(socios.aprId, apr.id), eq(socios.tipo, fila.tipo), eq(socios.numeroCliente, numero)));
+      const de = duenio ? ` por ${duenio.nombre}${duenio.activo ? "" : " (de baja)"}` : "";
+      return { ok: false, error: `El N.º ${numero} ya está ocupado${de}.` };
+    }
+    console.error("Arranques: no se pudo editar:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos guardar el arranque. Inténtalo de nuevo en un momento.") };
+  }
+
+  refrescar();
+  return { ok: true };
+}
+
 /**
  * Le quita un arranque a su socio. Si ya tiene lecturas o boletas se da de baja (queda inactivo y se conserva su
  * historial); si no tiene nada, se borra.

@@ -3,11 +3,11 @@
 import dynamic from "next/dynamic";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ChevronRight, Droplets, List, Loader2, Map as MapIcon, MapPin, Navigation, Plus, RotateCcw, Search, Users, X } from "lucide-react";
+import { ChevronRight, Droplets, Pencil, List, Loader2, Map as MapIcon, MapPin, Navigation, Plus, RotateCcw, Search, Users, X } from "lucide-react";
 import { quitarArranque, reactivarArranque, ubicarArranque } from "@/app/panel/arranques/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AgregarArranqueDialog } from "@/components/panel/agregar-arranque-dialog";
+import { AgregarArranqueDialog, EditarArranqueDialog } from "@/components/panel/agregar-arranque-dialog";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { Paginador } from "@/components/panel/paginador";
 import { useConfirmar } from "@/components/ui/confirmar";
@@ -26,7 +26,7 @@ const nombreArranque = (a: ArranqueDePersona) => (a.numero ? `N.º ${a.numero}` 
 const activos = (p: PersonaConArranques) => p.arranques.filter((a) => a.activo);
 
 /** Un arranque dentro del detalle de su socio: número, dirección, ubicación y quitarlo. */
-function FilaArranque({ a, ocupado, onUbicar, onQuitar, onReactivar }: { a: ArranqueDePersona; ocupado: boolean; onUbicar: (p: Punto) => void; onQuitar: () => void; onReactivar: () => void }) {
+function FilaArranque({ a, ocupado, onUbicar, onEditar, onQuitar, onReactivar }: { a: ArranqueDePersona; ocupado: boolean; onUbicar: (p: Punto) => void; onEditar: () => void; onQuitar: () => void; onReactivar: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [temp, setTemp] = useState<Punto | null>(null);
   const punto = a.lat !== null && a.lng !== null ? { lat: a.lat, lng: a.lng } : undefined;
@@ -48,6 +48,9 @@ function FilaArranque({ a, ocupado, onUbicar, onQuitar, onReactivar }: { a: Arra
             {a.direccion ?? (punto ? "Ubicado en el mapa" : "Sin ubicación")}
           </button>
         </span>
+        <Button variant="ghost" size="icon" disabled={ocupado} aria-label={`Editar ${nombreArranque(a)}`} onClick={onEditar} className="size-8 rounded-lg text-[#8A8799]">
+          <Pencil className="size-3.5" />
+        </Button>
         {a.activo ? (
           <Button variant="ghost" size="icon" disabled={ocupado} aria-label={`Quitar ${nombreArranque(a)}`} onClick={onQuitar} className="size-8 rounded-lg text-[#8A8799] hover:bg-[#FDECEC] hover:text-[#A32020]">
             <X className="size-4" />
@@ -96,7 +99,7 @@ function FilaArranque({ a, ocupado, onUbicar, onQuitar, onReactivar }: { a: Arra
 }
 
 /** El detalle de una persona: sus arranques, para agregar, quitar o ubicar. */
-function Detalle({ p, ocupado, onAgregar, onCerrar, ejecutar, quitar }: { p: PersonaConArranques; ocupado: boolean; onAgregar: () => void; onCerrar: () => void; ejecutar: (accion: () => Promise<{ ok: true } | { ok: false; error: string }>, mensaje: string) => void; quitar: (a: ArranqueDePersona) => void }) {
+function Detalle({ p, ocupado, onAgregar, onEditar, onCerrar, ejecutar, quitar }: { p: PersonaConArranques; ocupado: boolean; onAgregar: () => void; onEditar: (a: ArranqueDePersona) => void; onCerrar: () => void; ejecutar: (accion: () => Promise<{ ok: true } | { ok: false; error: string }>, mensaje: string) => void; quitar: (a: ArranqueDePersona) => void }) {
   const n = activos(p).length;
   return (
     <div className="flex flex-col">
@@ -118,6 +121,7 @@ function Detalle({ p, ocupado, onAgregar, onCerrar, ejecutar, quitar }: { p: Per
               a={a}
               ocupado={ocupado}
               onUbicar={(punto) => ejecutar(() => ubicarArranque(a.id, punto), "Ubicación guardada")}
+              onEditar={() => onEditar(a)}
               onQuitar={() => quitar(a)}
               onReactivar={() => ejecutar(() => reactivarArranque(a.id), "Arranque reactivado")}
             />
@@ -144,6 +148,8 @@ export function ArranquesVista({ personas, siguiente }: { personas: PersonaConAr
   const [porPagina, setPorPagina] = useState(15);
   const [agregando, setAgregando] = useState<PersonaConArranques | null>(null);
   const cerrarAgregar = useCallback(() => setAgregando(null), []);
+  const [editando, setEditando] = useState<ArranqueDePersona | null>(null);
+  const cerrarEditar = useCallback(() => setEditando(null), []);
 
   const nArranques = personas.reduce((s, p) => s + activos(p).length, 0);
   const nVarios = personas.filter((p) => activos(p).length > 1).length;
@@ -176,7 +182,7 @@ export function ArranquesVista({ personas, siguiente }: { personas: PersonaConAr
   }
 
   const panel = (donde: "pc" | "movil") =>
-    actual && <Detalle key={`${donde}-${actual.clave}`} p={actual} ocupado={ocupado} onAgregar={() => setAgregando(actual)} onCerrar={() => setMovil(false)} ejecutar={ejecutar} quitar={(a) => void quitar(a)} />;
+    actual && <Detalle key={`${donde}-${actual.clave}`} p={actual} ocupado={ocupado} onAgregar={() => setAgregando(actual)} onEditar={setEditando} onCerrar={() => setMovil(false)} ejecutar={ejecutar} quitar={(a) => void quitar(a)} />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -337,6 +343,7 @@ export function ArranquesVista({ personas, siguiente }: { personas: PersonaConAr
       )}
 
       {agregando && <AgregarArranqueDialog key={agregando.clave} persona={agregando} siguiente={siguiente[agregando.arranques[0].tipo]} onCerrar={cerrarAgregar} />}
+      {editando && <EditarArranqueDialog key={editando.id} arranque={editando} siguiente={siguiente[editando.tipo]} onCerrar={cerrarEditar} />}
       {dialogo}
     </div>
   );
