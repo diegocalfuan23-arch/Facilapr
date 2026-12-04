@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
-import { CalendarPlus, ChevronLeft, ChevronRight, Copy, Plus, Repeat } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { COLOR_CATEGORIA, EventoDialog } from "@/components/panel/evento-dialog";
 import type { EventoCalendario, TipoEvento } from "@/lib/calendario";
 import type { EventoPropio } from "@/lib/calendario-comun";
@@ -66,7 +64,6 @@ export function CalendarioVista({
   hasta,
   eventos,
   propios,
-  enlace,
 }: {
   vista: Vista;
   fecha: string;
@@ -75,10 +72,8 @@ export function CalendarioVista({
   hasta: string;
   eventos: EventoCalendario[];
   propios: EventoPropio[];
-  enlace: string;
 }) {
   const [dia, setDia] = useState(hoy >= desde && hoy <= hasta ? hoy : fecha);
-  const [google, setGoogle] = useState(false);
   const [ocultos, setOcultos] = useState<TipoEvento[]>([]);
   // null: cerrado; { evento: null }: uno nuevo.
   const [editor, setEditor] = useState<{ evento: EventoPropio | null; fecha: string } | null>(null);
@@ -90,7 +85,6 @@ export function CalendarioVista({
   const anterior = vista === "mes" ? sumarMeses(fecha, -1) : sumar(vista === "semana" ? desde : fecha, vista === "semana" ? -7 : -60);
   const siguiente = vista === "mes" ? sumarMeses(fecha, 1) : sumar(vista === "semana" ? desde : fecha, vista === "semana" ? 7 : 60);
   const url = (v: Vista, f: string) => `/panel/calendario?vista=${v}&fecha=${f}`;
-  const webcal = enlace.replace(/^https?:/, "webcal:");
 
   function abrir(e: EventoCalendario) {
     const propio = e.eventoId ? propios.find((p) => p.id === e.eventoId) : undefined;
@@ -130,16 +124,10 @@ export function CalendarioVista({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-[1.35rem] font-semibold tracking-tight">Calendario</h1>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setGoogle(true)}>
-            <CalendarPlus />
-            <span className="hidden sm:inline">Google Calendar</span>
-          </Button>
-          <Button onClick={() => setEditor({ evento: null, fecha: dia })}>
-            <Plus />
-            Nuevo evento
-          </Button>
-        </div>
+        <Button onClick={() => setEditor({ evento: null, fecha: dia })}>
+          <Plus />
+          Nuevo evento
+        </Button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -312,31 +300,6 @@ export function CalendarioVista({
 
       {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={() => setEditor(null)} />}
 
-      <Dialog open={google} onOpenChange={setGoogle}>
-        <DialogContent className="sm:max-w-md">
-          <DialogTitle>Google Calendar</DialogTitle>
-          <div className="flex flex-col gap-4">
-            <Button nativeButton={false} render={<a href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener" />}>
-              <CalendarPlus />
-              Agregar a Google Calendar
-            </Button>
-            <div className="flex items-center gap-2">
-              <input readOnly value={enlace} aria-label="Enlace del calendario" onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 font-mono text-xs" />
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Copiar enlace"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(enlace).then(() => toast.success("Enlace copiado."));
-                }}
-              >
-                <Copy />
-              </Button>
-            </div>
-            <p className={cn("text-xs", GRIS)}>Enlace privado: quien lo tenga ve el calendario. Google lo actualiza cada algunas horas.</p>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

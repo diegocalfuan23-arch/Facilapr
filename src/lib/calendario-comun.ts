@@ -17,14 +17,6 @@ export const REPETICIONES = [
   { valor: "ANUAL", texto: "Cada año" },
 ] as const;
 
-export const AVISOS = [
-  { valor: "", texto: "Sin aviso" },
-  { valor: "10", texto: "10 minutos antes" },
-  { valor: "60", texto: "1 hora antes" },
-  { valor: "1440", texto: "1 día antes" },
-  { valor: "10080", texto: "1 semana antes" },
-] as const;
-
 export type Repeticion = (typeof REPETICIONES)[number]["valor"];
 
 /** Un evento anotado a mano, tal como se guarda: lo que necesita el formulario para editarlo. */
@@ -40,7 +32,6 @@ export type EventoPropio = {
   horaFin: string | null;
   repetir: Repeticion;
   repetirHasta: string | null;
-  aviso: number | null;
 };
 
 const aUtc = (iso: string) => {

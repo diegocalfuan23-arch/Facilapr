@@ -8,7 +8,7 @@ import { eventosComite } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import type { Plan } from "@/lib/planes";
 import { calendarioDisponible } from "@/lib/calendario";
-import { AVISOS, CATEGORIAS_EVENTO, REPETICIONES } from "@/lib/calendario-comun";
+import { CATEGORIAS_EVENTO, REPETICIONES } from "@/lib/calendario-comun";
 
 export type ResultadoEvento = { ok: true } | { ok: false; error: string };
 
@@ -29,7 +29,6 @@ const eventoSchema = z.object({
   horaFin: hora.nullable(),
   repetir: z.enum(REPETICIONES.map((r) => r.valor) as [string, ...string[]]),
   repetirHasta: fecha.nullable(),
-  aviso: z.enum(AVISOS.map((a) => a.valor) as [string, ...string[]]),
 });
 
 /** Crea un evento del calendario, o lo corrige si viene con `id` (con repetición, cambia todas las veces). */
@@ -49,7 +48,6 @@ export async function guardarEvento(_prev: ResultadoEvento | null, formData: For
     horaFin: aTexto(formData.get("horaFin")),
     repetir: formData.get("repetir") ?? "NO",
     repetirHasta: aTexto(formData.get("repetirHasta")),
-    aviso: String(formData.get("aviso") ?? ""),
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const d = parsed.data;
@@ -72,7 +70,6 @@ export async function guardarEvento(_prev: ResultadoEvento | null, formData: For
     horaFin,
     repetir: d.repetir,
     repetirHasta: d.repetir === "NO" ? null : d.repetirHasta,
-    aviso: d.aviso ? Number(d.aviso) : null,
     updatedAt: new Date(),
   };
 

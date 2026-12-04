@@ -2,12 +2,12 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Bell, Loader2, MapPin, Repeat, Trash2, X } from "lucide-react";
+import { Loader2, MapPin, Repeat, Trash2, X } from "lucide-react";
 import { eliminarEvento, guardarEvento, type ResultadoEvento } from "@/app/panel/calendario/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { AVISOS, CATEGORIAS_EVENTO, REPETICIONES, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
+import { CATEGORIAS_EVENTO, REPETICIONES, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
 import { cn } from "@/lib/utils";
 
 const GRIS = "text-[#5B5970]";
@@ -151,19 +151,6 @@ export function EventoDialog({ evento, fechaInicial, onCerrar }: { evento: Event
                   </select>
                 </div>
                 {repetir !== "NO" && <Input name="repetirHasta" type="date" min={fecha} defaultValue={evento?.repetirHasta ?? ""} aria-label="Repetir hasta" title="Hasta (vacío: siempre)" className={CAMPO} />}
-              </div>
-            </Fila>
-
-            <Fila id="ev-aviso" label="Aviso">
-              <div className="relative">
-                <Bell className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8F8CA3]" aria-hidden />
-                <select id="ev-aviso" name="aviso" defaultValue={evento?.aviso ? String(evento.aviso) : ""} className={cn(SELECT, "pl-9")}>
-                  {AVISOS.map((a) => (
-                    <option key={a.valor} value={a.valor}>
-                      {a.texto}
-                    </option>
-                  ))}
-                </select>
               </div>
             </Fila>
 

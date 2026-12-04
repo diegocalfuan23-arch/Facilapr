@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/apr-session";
 import type { Plan } from "@/lib/planes";
 import { calendarioDisponible, eventosDelComite, eventosPropios } from "@/lib/calendario";
-import { urlCalendario } from "@/lib/calendario-enlace";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 import { CalendarioVista, type Vista } from "@/components/panel/calendario-vista";
 
@@ -60,7 +59,6 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
       hasta={hasta}
       eventos={eventos}
       propios={propios}
-      enlace={urlCalendario(apr.id)}
     />
   );
 }

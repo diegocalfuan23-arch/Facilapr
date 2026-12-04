@@ -7,8 +7,8 @@ import { puede, type Plan } from "@/lib/planes";
 
 /**
  * El calendario del comité: los eventos que el comité anota a mano, más las fechas que ya están en los otros
- * módulos (labores, incidentes, ausencias, días sin operación y vencimientos de boletas). Lo usan la pantalla
- * Calendario y la suscripción para Google Calendar.
+ * módulos (labores, incidentes, ausencias, días sin operación y vencimientos de boletas). Lo usa la pantalla
+ * Calendario.
  */
 
 export type TipoEvento = "EVENTO" | "LABOR" | "INCIDENTE" | "AUSENCIA" | "FERIADO" | "VENCIMIENTO";
@@ -27,10 +27,9 @@ export type EventoCalendario = {
   detalle: string | null;
   /** Dónde se ve en el panel. */
   href: string;
-  /** Solo en los eventos anotados a mano: cuál es, su categoría y el aviso. */
+  /** Solo en los eventos anotados a mano: cuál es y su categoría. */
   eventoId?: string;
   categoria?: string;
-  aviso?: number | null;
   repite?: boolean;
 };
 
@@ -111,7 +110,6 @@ export async function eventosDelComite(aprId: string, plan: Plan, desde: string,
         href: "/panel/calendario",
         eventoId: p.id,
         categoria: p.categoria,
-        aviso: p.aviso,
         repite: p.repetir !== "NO",
       });
     }
@@ -225,7 +223,6 @@ export async function eventosPropios(aprId: string, desde: string, hasta: string
     horaFin: f.horaFin,
     repetir: f.repetir as Repeticion,
     repetirHasta: f.repetirHasta,
-    aviso: f.aviso,
   }));
 }
 
