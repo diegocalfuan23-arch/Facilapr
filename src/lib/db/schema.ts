@@ -1781,6 +1781,40 @@ export const diasCalendario = pgTable(
   (table) => [uniqueIndex("DiaCalendario_apr_fecha_key").on(table.aprId, table.fecha)]
 );
 
+/**
+ * Un evento que el comité anota en su calendario (asamblea, reunión, visita…). Puede durar varios días, tener
+ * hora y repetirse; las repeticiones no se guardan, se calculan al mostrar el calendario.
+ */
+export const eventosComite = pgTable(
+  "EventoComite",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    titulo: text("titulo").notNull(),
+    /** ASAMBLEA | REUNION | VISITA | MANTENCION | PLAZO | OTRO */
+    categoria: text("categoria").notNull().default("OTRO"),
+    descripcion: text("descripcion"),
+    lugar: text("lugar"),
+    /** Primer día y último día (incluido) de la primera vez. */
+    fecha: date("fecha", { mode: "string" }).notNull(),
+    fechaFin: date("fechaFin", { mode: "string" }).notNull(),
+    /** HH:MM de Chile; sin hora es un evento de día completo. */
+    hora: text("hora"),
+    horaFin: text("horaFin"),
+    /** NO | DIARIA | SEMANAL | MENSUAL | ANUAL */
+    repetir: text("repetir").notNull().default("NO"),
+    /** Última fecha en que puede empezar una repetición; sin fecha, se repite siempre. */
+    repetirHasta: date("repetirHasta", { mode: "string" }),
+    /** Minutos de anticipación del aviso en el teléfono (vía la suscripción). */
+    aviso: integer("aviso"),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("EventoComite_aprId_fecha_idx").on(table.aprId, table.fecha)]
+);
+
 /** Un arranque del comité: un punto de conexión a la red que abastece a uno o más socios. */
 export const arranques = pgTable(
   "Arranque",
