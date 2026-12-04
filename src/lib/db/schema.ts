@@ -1835,7 +1835,7 @@ export const arranques = pgTable(
   (table) => [index("Arranque_aprId_idx").on(table.aprId)]
 );
 
-/** Qué socios abastece cada arranque. Un socio pertenece a un solo arranque. */
+/** El titular de cada arranque: un arranque tiene un solo titular, y un socio puede ser titular de varios. */
 export const arranqueSocios = pgTable(
   "ArranqueSocio",
   {
@@ -1847,7 +1847,7 @@ export const arranqueSocios = pgTable(
       .notNull()
       .references(() => socios.id, { onDelete: "cascade" }),
   },
-  (table) => [uniqueIndex("ArranqueSocio_socioId_key").on(table.socioId), index("ArranqueSocio_arranqueId_idx").on(table.arranqueId)]
+  (table) => [uniqueIndex("ArranqueSocio_arranqueId_key").on(table.arranqueId), index("ArranqueSocio_socioId_idx").on(table.socioId)]
 );
 
 /**

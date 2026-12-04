@@ -74,7 +74,7 @@ export const CATEGORIAS: { nombre: Categoria; descripcion: string }[] = [
   },
   {
     nombre: "Operación",
-    descripcion: "Incidentes y el registro de arranques y los socios que abastecen (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
+    descripcion: "Incidentes y el registro de arranques con su titular (plan Grande). Las labores con materiales del inventario van en Gestión desde el plan Estándar.",
   },
   {
     nombre: "Tu plan",

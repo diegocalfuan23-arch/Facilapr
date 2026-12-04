@@ -11,7 +11,7 @@ import type { Punto } from "@/lib/arranques-comun";
 
 const GRIS = "text-[#5B5970]";
 
-/** Crear un arranque: su nombre, dónde está y, si se quiere, su punto con el GPS. Después se le asignan los socios. */
+/** Crear un arranque: su nombre, dónde está y, si se quiere, su punto con el GPS. Después se le asigna su titular. */
 export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => void; onCreado?: () => void }) {
   const [estado, enviar, pendiente] = useActionState<ResultadoArranques | null, FormData>(guardarArranque, null);
   const [punto, setPunto] = useState<Punto | null>(null);
@@ -51,10 +51,9 @@ export function NuevoArranqueDialog({ onCerrar, onCreado }: { onCerrar: () => vo
       <DialogContent className="max-w-[460px] overflow-hidden rounded-2xl p-0">
         <div className="bg-gradient-to-br from-[#3A0CE3] to-[#6B46F5] px-5 pt-5 pb-5 text-white">
           <DialogTitle className="text-lg font-semibold">Nuevo arranque</DialogTitle>
-          <DialogDescription className="mt-0.5 text-[13px] text-white/80">Después podrás asignarle socios.</DialogDescription>
+          <DialogDescription className="mt-0.5 text-[13px] text-white/80">Después le asignas su titular.</DialogDescription>
         </div>
         <form action={enviar} className="flex flex-col gap-4 p-5">
-          <input type="hidden" name="socios" value="[]" />
           {punto && (
             <>
               <input type="hidden" name="lat" value={punto.lat} />

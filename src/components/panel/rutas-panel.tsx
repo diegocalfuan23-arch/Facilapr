@@ -278,13 +278,13 @@ export function Editor({
     });
   }
 
-  /** Suma a la ruta todos los socios de un arranque (los que ya están no se repiten). */
+  /** Suma a la ruta el titular de un arranque (si ya está, no se repite). */
   function agregarArranque(arranqueId: string) {
     const a = arranques.find((x) => x.id === arranqueId);
     if (!a) return;
     const nuevos = a.socioIds.filter((id) => porId.has(id) && !enRuta.has(id));
     if (nuevos.length === 0) {
-      toast.message("Todos los socios de ese arranque ya están en la ruta.");
+      toast.message("El titular de ese arranque ya está en la ruta.");
       return;
     }
     setIds((l) => [...l, ...nuevos]);
@@ -353,9 +353,9 @@ export function Editor({
 
         {arranques.length > 0 ? (
           <div>
-            <p className="text-[13px] font-semibold">Agregar un arranque completo</p>
+            <p className="text-[13px] font-semibold">Agregar por arranque</p>
             <select
-              aria-label="Agregar un arranque completo"
+              aria-label="Agregar por arranque"
               value=""
               onChange={(e) => agregarArranque(e.target.value)}
               className="mt-1.5 h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -711,20 +711,20 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
     capacidad: "arranques",
     ruta: "/panel/arranques",
     titulo: "Arranques de la red",
-    resumen: "Las conexiones de tu red y los socios que abastece cada una.",
+    resumen: "Cada arranque con su titular. Un socio puede tener varios.",
     minutos: 2,
     pasos: [
       {
         selector: enMenu("arr-acciones"),
         titulo: "Crear y asignar",
         texto:
-          "Nuevo arranque: un punto de tu red, con su nombre y ubicación. Asignar socios: eliges qué socios abastece cada arranque. El botón se apaga si todavía no hay arranques o si todos los socios ya tienen uno.",
+          "Nuevo arranque: su nombre y ubicación. Después le asignas su titular desde el detalle.",
         lado: "bottom",
       },
       {
-        titulo: "Cuántos socios tienen arranque",
+        titulo: "Cuántos socios son titulares",
         texto:
-          "La barra muestra cuántos de tus socios ya están asignados a un arranque, para ver cuánto falta de catastrar.",
+          "La barra muestra cuántos de tus socios ya son titulares de al menos un arranque, y cuántos tienen más de uno.",
       },
       {
         selector: enMenu("arr-vista"),
@@ -736,7 +736,7 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
       {
         titulo: "El detalle de un arranque",
         texto:
-          "Al abrir uno ves su ubicación, con un enlace para abrir la ruta hasta ahí, y los socios que abastece. Desde ahí agregas o quitas socios.",
+          "Al abrir uno ves su ubicación, con un enlace para abrir la ruta hasta ahí, y su titular. Desde ahí lo asignas, lo cambias o lo quitas.",
       },
     ],
   },

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { arranqueSocios, arranques, socios } from "@/lib/db/schema";
@@ -31,7 +31,7 @@ function leerPunto(lat: FormDataEntryValue | null, lng: FormDataEntryValue | nul
 
 class ErrorArranque extends Error {}
 
-/** Crea un arranque, o lo corrige si viene con `id`, y deja asignados exactamente los socios que se mandan. */
+/** Crea un arranque, o lo corrige si viene con `id`. Si viene `titular`, lo deja como titular (vacío: sin titular). */
 export async function guardarArranque(_prev: ResultadoArranques | null, formData: FormData): Promise<ResultadoArranques> {
   const { apr } = await requireAdmin();
   if (!puede(apr.plan as Plan, "arranques")) return { ok: false, error: SIN_PLAN };
@@ -43,15 +43,8 @@ export async function guardarArranque(_prev: ResultadoArranques | null, formData
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
-  let ids: string[];
-  try {
-    const crudo = JSON.parse(String(formData.get("socios") ?? "[]"));
-    ids = z.array(z.string().min(1)).max(2000).parse(crudo);
-  } catch {
-    return { ok: false, error: "La lista de socios no es válida." };
-  }
-  ids = [...new Set(ids)];
-
+  const cambiaTitular = formData.has("titular");
+  const titular = aTexto(formData.get("titular"));
   const id = String(formData.get("id") ?? "");
   // El punto del mapa solo se toca si viene en el formulario (al editar sin mapa se conserva el que ya tenía).
   const punto = leerPunto(formData.get("lat"), formData.get("lng"));
@@ -59,26 +52,24 @@ export async function guardarArranque(_prev: ResultadoArranques | null, formData
 
   try {
     await db.transaction(async (tx) => {
-      // Los socios tienen que ser de este comité.
-      if (ids.length > 0) {
-        const validos = await tx.select({ id: socios.id }).from(socios).where(and(eq(socios.aprId, apr.id), inArray(socios.id, ids)));
-        if (validos.length !== ids.length) throw new ErrorArranque("Alguno de los socios ya no existe.");
+      if (titular) {
+        const [valido] = await tx.select({ id: socios.id }).from(socios).where(and(eq(socios.aprId, apr.id), eq(socios.id, titular)));
+        if (!valido) throw new ErrorArranque("Ese socio ya no existe.");
       }
 
       let arranqueId = id;
       if (id) {
         const [editado] = await tx.update(arranques).set(datos).where(and(eq(arranques.id, id), eq(arranques.aprId, apr.id))).returning({ id: arranques.id });
         if (!editado) throw new ErrorArranque("No encontramos ese arranque.");
-        await tx.delete(arranqueSocios).where(eq(arranqueSocios.arranqueId, id));
       } else {
         const [creado] = await tx.insert(arranques).values({ ...datos, aprId: apr.id }).returning({ id: arranques.id });
         arranqueId = creado.id;
       }
 
-      if (ids.length > 0) {
-        // Un socio pertenece a un solo arranque: si ya estaba en otro, se mueve a este.
-        await tx.delete(arranqueSocios).where(inArray(arranqueSocios.socioId, ids));
-        await tx.insert(arranqueSocios).values(ids.map((socioId) => ({ arranqueId, socioId })));
+      // Un arranque tiene un solo titular; el socio puede seguir siendo titular de otros.
+      if (cambiaTitular) {
+        await tx.delete(arranqueSocios).where(eq(arranqueSocios.arranqueId, arranqueId));
+        if (titular) await tx.insert(arranqueSocios).values({ arranqueId, socioId: titular });
       }
     });
   } catch (e) {
@@ -91,7 +82,7 @@ export async function guardarArranque(_prev: ResultadoArranques | null, formData
   return { ok: true };
 }
 
-/** Borra un arranque. Los socios no se borran: solo dejan de estar asignados a él. */
+/** Borra un arranque. Su titular no se borra: solo deja de serlo de este arranque. */
 export async function eliminarArranque(id: string): Promise<ResultadoArranques> {
   const { apr } = await requireAdmin();
   if (!puede(apr.plan as Plan, "arranques")) return { ok: false, error: SIN_PLAN };
@@ -132,45 +123,26 @@ export async function ubicarArranque(id: string, punto: { lat: number; lng: numb
   return { ok: true };
 }
 
-/** Asigna varios socios a un arranque. Un socio pertenece a un solo arranque: si ya estaba en otro, se mueve a este. */
-export async function asignarSocios(arranqueId: string, ids: string[]): Promise<ResultadoArranques> {
+/** Deja a un socio como titular de un arranque, o lo deja sin titular con null. El socio conserva sus otros arranques. */
+export async function asignarTitular(arranqueId: string, socioId: string | null): Promise<ResultadoArranques> {
   const { apr } = await requireAdmin();
   if (!puede(apr.plan as Plan, "arranques")) return { ok: false, error: SIN_PLAN };
-
-  const lista = [...new Set(z.array(z.string().min(1)).max(2000).safeParse(ids).data ?? [])];
-  if (lista.length === 0) return { ok: false, error: "Elige al menos un socio." };
 
   try {
     await db.transaction(async (tx) => {
       const [arranque] = await tx.select({ id: arranques.id }).from(arranques).where(and(eq(arranques.id, arranqueId), eq(arranques.aprId, apr.id)));
       if (!arranque) throw new ErrorArranque("No encontramos ese arranque.");
-      const validos = await tx.select({ id: socios.id }).from(socios).where(and(eq(socios.aprId, apr.id), inArray(socios.id, lista)));
-      if (validos.length !== lista.length) throw new ErrorArranque("Alguno de los socios ya no existe.");
-      await tx.delete(arranqueSocios).where(inArray(arranqueSocios.socioId, lista));
-      await tx.insert(arranqueSocios).values(lista.map((socioId) => ({ arranqueId, socioId })));
+      if (socioId) {
+        const [valido] = await tx.select({ id: socios.id }).from(socios).where(and(eq(socios.aprId, apr.id), eq(socios.id, socioId)));
+        if (!valido) throw new ErrorArranque("Ese socio ya no existe.");
+      }
+      await tx.delete(arranqueSocios).where(eq(arranqueSocios.arranqueId, arranqueId));
+      if (socioId) await tx.insert(arranqueSocios).values({ arranqueId, socioId });
     });
   } catch (e) {
     if (e instanceof ErrorArranque) return { ok: false, error: e.message };
-    console.error("Arranques: no se pudieron asignar los socios:", e);
-    return { ok: false, error: mensajeError(e, "No pudimos asignar los socios. Inténtalo de nuevo en un momento.") };
-  }
-
-  revalidatePath("/panel/arranques");
-  return { ok: true };
-}
-
-/** Quita a un socio de un arranque (el socio no se borra). */
-export async function quitarSocioDeArranque(arranqueId: string, socioId: string): Promise<ResultadoArranques> {
-  const { apr } = await requireAdmin();
-  if (!puede(apr.plan as Plan, "arranques")) return { ok: false, error: SIN_PLAN };
-
-  try {
-    const [arranque] = await db.select({ id: arranques.id }).from(arranques).where(and(eq(arranques.id, arranqueId), eq(arranques.aprId, apr.id)));
-    if (!arranque) return { ok: false, error: "No encontramos ese arranque." };
-    await db.delete(arranqueSocios).where(and(eq(arranqueSocios.arranqueId, arranqueId), eq(arranqueSocios.socioId, socioId)));
-  } catch (e) {
-    console.error("Arranques: no se pudo quitar al socio:", e);
-    return { ok: false, error: mensajeError(e, "No pudimos quitar al socio. Inténtalo de nuevo en un momento.") };
+    console.error("Arranques: no se pudo cambiar el titular:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos guardar el titular. Inténtalo de nuevo en un momento.") };
   }
 
   revalidatePath("/panel/arranques");

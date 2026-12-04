@@ -781,7 +781,7 @@ function Detalle({
   );
 }
 
-/** Suma un socio, o un arranque completo, al recorrido de la ruta, en la posición que se elija. */
+/** Suma un socio, o el titular de un arranque, al recorrido de la ruta, en la posición que se elija. */
 function AgregarSocios({
   ruta,
   socios,
@@ -830,7 +830,7 @@ function AgregarSocios({
           {(
             [
               ["socio", "Un socio"],
-              ["arranque", "Arranque completo"],
+              ["arranque", "Por arranque"],
             ] as const
           ).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={fuente === k} onClick={() => setFuente(k)} className={`h-9 rounded-md text-[13px] font-semibold ${fuente === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS}`}>
@@ -841,7 +841,7 @@ function AgregarSocios({
 
         {fuente === "arranque" ? (
           <ul role="radiogroup" aria-label="Arranque" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-6 py-3">
-            {arranques.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>Aún no hay arranques con socios.</li> : null}
+            {arranques.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>Aún no hay arranques con titular.</li> : null}
             {arranques.map((a) => {
               const n = a.socioIds.filter((id) => porId.has(id) && !yaEsta.has(id)).length;
               const on = arranqueId === a.id;
@@ -852,7 +852,7 @@ function AgregarSocios({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium">{a.nombre}</span>
                       <span className={`block text-xs ${GRIS}`}>
-                        {a.socioIds.length} {a.socioIds.length === 1 ? "socio" : "socios"} · {n ? `se suman ${n}` : "todos ya están en la ruta"}
+                        {n ? "Se suma su titular" : "Su titular ya está en la ruta"}
                       </span>
                     </span>
                   </button>
