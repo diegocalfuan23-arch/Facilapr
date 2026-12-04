@@ -11,7 +11,7 @@ import "leaflet/dist/leaflet.css";
 import { Layers, LocateFixed } from "lucide-react";
 import type { Punto } from "@/lib/arranques-comun";
 
-export type ArranqueMapa = { id: string; nombre: string; lat: number | null; lng: number | null; socios: number };
+export type ArranqueMapa = { id: string; nombre: string; lat: number | null; lng: number | null; titular: string | null };
 
 /** Centro por defecto del mapa cuando todavía no hay ningún arranque ubicado (La Araucanía). */
 const CENTRO_POR_DEFECTO: Punto = { lat: -38.7714, lng: -72.5937 };
@@ -36,7 +36,7 @@ const pin = (activo = true) =>
   });
 
 /** El nombre va en un nodo de texto (no en HTML) para que un nombre con símbolos no rompa ni inyecte nada. */
-const etiqueta = (nombre: string, n: number, activo: boolean) => {
+const etiqueta = (nombre: string, titular: string | null, activo: boolean) => {
   const raiz = document.createElement("div");
   raiz.style.cssText = "transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center";
   const chip = document.createElement("div");
@@ -44,7 +44,7 @@ const etiqueta = (nombre: string, n: number, activo: boolean) => {
   chip.append(document.createTextNode(`${nombre} `));
   const cuenta = document.createElement("span");
   cuenta.style.cssText = "opacity:.7;font-weight:500";
-  cuenta.textContent = `· ${n}`;
+  cuenta.textContent = titular ? `· ${titular}` : "· sin titular";
   chip.append(cuenta);
   const palo = document.createElement("div");
   palo.style.cssText = `width:2px;height:8px;background:${activo ? "#3A0CE3" : "#fff"}`;
@@ -154,7 +154,7 @@ export function MapaRed({ arranques, sel, onElegir, alto = 460 }: { arranques: A
         <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} />
         <SinPrefijo />
         {ubicados.map((a) => (
-          <Marker key={a.id} position={[a.lat, a.lng]} icon={etiqueta(a.nombre, a.socios, a.id === sel)} eventHandlers={{ click: () => onElegir(a.id) }} />
+          <Marker key={a.id} position={[a.lat, a.lng]} icon={etiqueta(a.nombre, a.titular, a.id === sel)} eventHandlers={{ click: () => onElegir(a.id) }} />
         ))}
         <Encuadrar clave={clavePuntos(puntos)} />
       </MapContainer>

@@ -7,8 +7,8 @@ import type { ArranqueFila, DatosArranques } from "@/lib/arranques-comun";
 export * from "@/lib/arranques-comun";
 
 /**
- * Los arranques del comité y a qué socios abastece cada uno, más todos los socios para poder
- * asignarlos. Si las tablas todavía no existen en la base, devuelve vacío y lo avisa.
+ * Los arranques del comité con su titular, más todos los socios para poder elegirlo. Un socio puede ser
+ * titular de varios arranques. Si las tablas todavía no existen en la base, devuelve vacío y lo avisa.
  */
 export async function listarArranques(aprId: string): Promise<DatosArranques> {
   const todosLosSocios = await db
@@ -26,24 +26,23 @@ export async function listarArranques(aprId: string): Promise<DatosArranques> {
       .where(eq(arranques.aprId, aprId));
 
     const sociosPorId = new Map(todosLosSocios.map((s) => [s.id, s]));
-    const arranquePorSocio = new Map(vinculos.map((v) => [v.socioId, v.arranqueId]));
-    const delArranque = new Map<string, ArranqueFila["socios"]>();
+    const arranquesDe = new Map<string, string[]>();
+    const titularDe = new Map<string, ArranqueFila["titular"]>();
     for (const v of vinculos) {
       const s = sociosPorId.get(v.socioId);
       if (!s) continue;
-      const lista = delArranque.get(v.arranqueId) ?? [];
-      lista.push({ id: s.id, nombre: s.nombre, numero: s.numero });
-      delArranque.set(v.arranqueId, lista);
+      titularDe.set(v.arranqueId, { id: s.id, nombre: s.nombre, numero: s.numero });
+      arranquesDe.set(s.id, [...(arranquesDe.get(s.id) ?? []), v.arranqueId]);
     }
 
     return {
       sinTablas: false,
-      arranques: filas.map((a) => ({ id: a.id, nombre: a.nombre, ubicacion: a.ubicacion, lat: a.lat, lng: a.lng, notas: a.notas, socios: delArranque.get(a.id) ?? [] })),
-      socios: todosLosSocios.map((s) => ({ ...s, arranqueId: arranquePorSocio.get(s.id) ?? null })),
+      arranques: filas.map((a) => ({ id: a.id, nombre: a.nombre, ubicacion: a.ubicacion, lat: a.lat, lng: a.lng, notas: a.notas, titular: titularDe.get(a.id) ?? null })),
+      socios: todosLosSocios.map((s) => ({ ...s, arranqueIds: arranquesDe.get(s.id) ?? [] })),
     };
   } catch (e) {
     if (!faltaEsquema(e)) throw e;
     console.error("Arranques: faltan las tablas en la base de datos:", e);
-    return { sinTablas: true, arranques: [], socios: todosLosSocios.map((s) => ({ ...s, arranqueId: null })) };
+    return { sinTablas: true, arranques: [], socios: todosLosSocios.map((s) => ({ ...s, arranqueIds: [] })) };
   }
 }

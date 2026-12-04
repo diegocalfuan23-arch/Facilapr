@@ -4,12 +4,12 @@ import dynamic from "next/dynamic";
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, ChevronRight, Droplet, Droplets, List, Loader2, Map as MapIcon, MapPin, Navigation, Pencil, Plus, Search, Trash2, TriangleAlert, UserPlus, Users, X } from "lucide-react";
-import { asignarSocios, eliminarArranque, quitarSocioDeArranque, ubicarArranque } from "@/app/panel/arranques/actions";
+import { asignarTitular, eliminarArranque, ubicarArranque } from "@/app/panel/arranques/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArranqueDialog } from "@/components/panel/arranque-dialog";
-import { AsignarSociosDialog } from "@/components/panel/asignar-socios-dialog";
+import { ElegirTitularDialog } from "@/components/panel/elegir-titular-dialog";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { NuevoArranqueDialog } from "@/components/panel/nuevo-arranque-dialog";
 import { useConfirmar } from "@/components/ui/confirmar";
@@ -25,24 +25,25 @@ const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 const GRIS = "text-[#5B5970]";
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Lo que muestra el panel de un arranque: su ubicación en el mapa y los socios que abastece. */
+/** Lo que muestra el panel de un arranque: su ubicación en el mapa y su titular. */
 function Detalle({
   a,
-  totalSocios,
+  delTitular,
   ocupado,
   onEditar,
-  onAgregar,
-  onQuitar,
+  onElegirTitular,
+  onQuitarTitular,
   onEliminar,
   onCerrar,
   onUbicar,
 }: {
   a: ArranqueFila;
-  totalSocios: number;
+  /** De cuántos arranques es titular su titular (contando este). */
+  delTitular: number;
   ocupado: boolean;
   onEditar: () => void;
-  onAgregar: () => void;
-  onQuitar: (socioId: string) => void;
+  onElegirTitular: () => void;
+  onQuitarTitular: () => void;
   onEliminar: () => void;
   onCerrar: () => void;
   onUbicar: (p: Punto) => void;
@@ -51,10 +52,6 @@ function Detalle({
   const [editando, setEditando] = useState(false);
   const punto = a.lat !== null && a.lng !== null ? { lat: a.lat, lng: a.lng } : undefined;
   const marcando = !punto || editando;
-  const [buscaSocio, setBuscaSocio] = useState("");
-  const q = sinTildes(buscaSocio.trim());
-  const sociosVistos = q ? a.socios.filter((s) => sinTildes(`${s.nombre} ${s.numero ?? ""}`).includes(q)) : a.socios;
-  const conBuscador = a.socios.length > 8;
 
   return (
     <div className="flex flex-col">
@@ -64,9 +61,7 @@ function Detalle({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg leading-tight font-semibold">{a.nombre}</h2>
-          <p className={cn("mt-0.5 text-[13px]", GRIS)}>
-            {a.socios.length} socio{a.socios.length === 1 ? "" : "s"} abastecido{a.socios.length === 1 ? "" : "s"}
-          </p>
+          <p className={cn("mt-0.5 text-[13px]", a.titular ? GRIS : "text-[#B86400]")}>{a.titular ? a.titular.nombre : "Sin titular"}</p>
         </div>
         <Button variant="ghost" size="icon" aria-label="Editar arranque" onClick={onEditar} className="size-9 rounded-lg">
           <Pencil className="size-4" />
@@ -75,19 +70,6 @@ function Detalle({
           <X />
         </Button>
       </div>
-
-      <dl className="grid grid-cols-3 divide-x divide-[#F0EEF6] border-b border-[#F0EEF6] text-center">
-        {[
-          ["Socios", String(a.socios.length)],
-          ["Ubicación", punto ? "Sí" : "Falta"],
-          ["De la red", `${totalSocios ? Math.round((a.socios.length / totalSocios) * 100) : 0}%`],
-        ].map(([k, v]) => (
-          <div key={k} className="px-2 py-3">
-            <dt className={cn("text-[11px] tracking-wide uppercase", GRIS)}>{k}</dt>
-            <dd className={cn("mt-0.5 text-[15px] font-semibold tabular-nums", v === "Falta" && "text-[#B86400]")}>{v}</dd>
-          </div>
-        ))}
-      </dl>
 
       <section aria-label="Ubicación" className="border-b border-[#F0EEF6] p-5">
         <p className={cn("mb-2 text-xs font-semibold tracking-wide uppercase", GRIS)}>Ubicación</p>
@@ -167,72 +149,45 @@ function Detalle({
         )}
       </section>
 
-      <section aria-label="Socios abastecidos" className="p-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className={cn("text-xs font-semibold tracking-wide uppercase", GRIS)}>Socios que abastece</p>
-          <Button variant="ghost" size="sm" onClick={onAgregar} className="-mr-2 h-8 rounded-lg px-2 text-[13px] font-semibold text-[#2A07A8]">
-            <UserPlus className="size-4" />
-            Agregar
-          </Button>
-        </div>
-        {conBuscador && (
-          <div className="relative mb-2">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A8799]" aria-hidden />
-            <Input value={buscaSocio} onChange={(e) => setBuscaSocio(e.target.value)} placeholder="Buscar socio o número" aria-label="Buscar entre los socios del arranque" className="h-9 pl-9 text-sm" />
+      <section aria-label="Titular" className="p-5">
+        <p className={cn("mb-2 text-xs font-semibold tracking-wide uppercase", GRIS)}>Titular</p>
+        {a.titular ? (
+          <div className="flex items-center gap-3">
+            <AvatarSocio id={a.titular.id} nombre={a.titular.nombre} className="size-10" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{a.titular.nombre}</span>
+              <span className={cn("block text-xs", GRIS)}>
+                {[a.titular.numero ? `N.° ${a.titular.numero}` : null, `titular de ${delTitular} arranque${delTitular === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <Button variant="ghost" size="sm" disabled={ocupado} onClick={onElegirTitular} className="h-8 rounded-lg px-2 text-[13px] font-semibold text-[#2A07A8]">
+              Cambiar
+            </Button>
+            <Button variant="ghost" size="icon" disabled={ocupado} aria-label={`Quitar a ${a.titular.nombre} como titular`} onClick={onQuitarTitular} className="size-8 rounded-lg text-[#8A8799] hover:bg-[#FDECEC] hover:text-[#A32020]">
+              <X className="size-4" />
+            </Button>
           </div>
-        )}
-        {a.socios.length ? (
-          <ul className="-mx-2 flex max-h-[26rem] flex-col overflow-y-auto">
-            {sociosVistos.length === 0 && <li className={cn("px-2 py-4 text-center text-sm", GRIS)}>Ningún socio coincide.</li>}
-            {sociosVistos.map((s) => (
-              <li key={s.id} className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-[#F8F7FC]">
-                <AvatarSocio id={s.id} nombre={s.nombre} className="size-8" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{s.nombre}</span>
-                  {s.numero && <span className={cn("block text-xs", GRIS)}>Socio N° {s.numero}</span>}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={ocupado}
-                  aria-label={`Quitar a ${s.nombre} de ${a.nombre}`}
-                  onClick={() => onQuitar(s.id)}
-                  className="size-8 rounded-lg text-[#8A8799] opacity-100 hover:bg-[#FDECEC] hover:text-[#A32020] lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-                >
-                  <X className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
         ) : (
           <div className="rounded-xl bg-[#F8F7FC] px-4 py-6 text-center">
-            <p className="text-sm font-medium">Este arranque no abastece a nadie todavía</p>
-            <Button onClick={onAgregar} className="mt-3 h-9 rounded-lg font-semibold">
+            <p className="text-sm font-medium">Este arranque no tiene titular</p>
+            <Button onClick={onElegirTitular} className="mt-4 h-9 rounded-lg font-semibold">
               <UserPlus />
-              Asignar socios
+              Asignar titular
             </Button>
           </div>
         )}
       </section>
       <div className="border-t border-[#F0EEF6] px-5 py-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={a.socios.length > 0 || ocupado}
-          onClick={onEliminar}
-          title={a.socios.length ? "Quita primero sus socios" : undefined}
-          className="-ml-2 h-8 rounded-lg px-2 text-xs font-semibold text-[#A32020] hover:bg-[#FDECEC] hover:text-[#A32020]"
-        >
+        <Button variant="ghost" size="sm" disabled={ocupado} onClick={onEliminar} className="-ml-2 h-8 rounded-lg px-2 text-xs font-semibold text-[#A32020] hover:bg-[#FDECEC] hover:text-[#A32020]">
           <Trash2 className="size-3.5" />
           Eliminar arranque
         </Button>
-        {a.socios.length > 0 && <span className={cn("ml-1 text-xs", GRIS)}>Quita sus socios antes de eliminarlo.</span>}
       </div>
     </div>
   );
 }
 
-/** Los arranques del comité (plan Grande): cada conexión de la red, dónde está y qué socios abastece. */
+/** Los arranques del comité (plan Grande): cada conexión, dónde está y su titular. Un socio puede ser titular de varios. */
 export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: ArranqueFila[]; socios: SocioAsignable[]; sinTablas: boolean }) {
   const { confirmar, dialogo } = useConfirmar();
   const [ocupado, iniciar] = useTransition();
@@ -240,21 +195,24 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
   const [sel, setSel] = useState<string | null>(null);
   const [movil, setMovil] = useState(false);
   const [vista, setVista] = useState<"lista" | "mapa">("lista");
-  const [asignando, setAsignando] = useState<{ destino?: string } | null>(null);
+  const [eligiendo, setEligiendo] = useState<ArranqueFila | null>(null);
   const [creando, setCreando] = useState(false);
   const [editando, setEditando] = useState<ArranqueFila | null>(null);
   const cerrarEdicion = useCallback(() => setEditando(null), []);
   const cerrarCreacion = useCallback(() => setCreando(false), []);
-  const cerrarAsignar = useCallback(() => setAsignando(null), []);
+  const cerrarEleccion = useCallback(() => setEligiendo(null), []);
 
-  const libres = socios.filter((s) => s.arranqueId === null);
+  const libres = socios.filter((s) => s.arranqueIds.length === 0);
   const nAsignados = socios.length - libres.length;
   const nLibres = libres.length;
+  const nVarios = socios.filter((s) => s.arranqueIds.length > 1).length;
   const cobertura = socios.length ? Math.round((nAsignados / socios.length) * 100) : 0;
+  const sinTitular = arranques.filter((a) => !a.titular);
+  const arranquesDe = new Map(socios.map((s) => [s.id, s.arranqueIds.length]));
   const sinUbicacion = arranques.filter((a) => a.lat === null || a.lng === null).length;
 
   const t = sinTildes(q.trim());
-  const visibles = arranques.filter((a) => !t || sinTildes(`${a.nombre} ${a.ubicacion ?? ""} ${a.socios.map((s) => s.nombre).join(" ")}`).includes(t));
+  const visibles = arranques.filter((a) => !t || sinTildes(`${a.nombre} ${a.ubicacion ?? ""} ${a.titular?.nombre ?? ""}`).includes(t));
   const actual = arranques.find((a) => a.id === sel) ?? arranques[0] ?? null;
   const sinPunto = visibles.filter((a) => a.lat === null || a.lng === null);
 
@@ -267,7 +225,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
   }
 
   async function eliminar(a: ArranqueFila) {
-    if (!(await confirmar({ titulo: `¿Borrar «${a.nombre}»?`, descripcion: "No tiene socios asignados. Esto no se puede deshacer.", boton: "Borrar" }))) return;
+    if (!(await confirmar({ titulo: `¿Borrar «${a.nombre}»?`, descripcion: a.titular ? `${a.titular.nombre} deja de ser su titular. Esto no se puede deshacer.` : "Esto no se puede deshacer.", boton: "Borrar" }))) return;
     ejecutar(() => eliminarArranque(a.id), "Arranque borrado");
   }
 
@@ -275,14 +233,10 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Arranques</h1>
-        <p className={cn("mt-0.5 text-[15px]", GRIS)}>Los arranques de tu red y los socios que abastece cada uno.</p>
+        <p className={cn("mt-0.5 text-[15px]", GRIS)}>Cada arranque con su titular. Un socio puede tener varios.</p>
       </div>
       {!sinTablas && (
         <div className="flex gap-2" data-tour="arr-acciones">
-          <Button variant="outline" onClick={() => setAsignando({})} disabled={arranques.length === 0 || nLibres === 0} className="h-10 flex-1 rounded-lg border-[#E4E1F0] bg-white font-semibold sm:flex-none">
-            <UserPlus />
-            Asignar socios
-          </Button>
           <Button onClick={() => setCreando(true)} className="h-10 flex-1 rounded-lg px-4 font-semibold sm:flex-none">
             <Plus />
             Nuevo arranque
@@ -309,11 +263,11 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
       <Detalle
         key={`${alMostrar}-${actual.id}`}
         a={actual}
-        totalSocios={socios.length}
+        delTitular={actual.titular ? (arranquesDe.get(actual.titular.id) ?? 1) : 0}
         ocupado={ocupado}
         onEditar={() => setEditando(actual)}
-        onAgregar={() => setAsignando({ destino: actual.id })}
-        onQuitar={(socioId) => ejecutar(() => quitarSocioDeArranque(actual.id, socioId), "Socio quitado del arranque")}
+        onElegirTitular={() => setEligiendo(actual)}
+        onQuitarTitular={() => ejecutar(() => asignarTitular(actual.id, null), "Arranque sin titular")}
         onEliminar={() => void eliminar(actual)}
         onCerrar={() => setMovil(false)}
         onUbicar={(p) => ejecutar(() => ubicarArranque(actual.id, p), "Ubicación guardada")}
@@ -338,22 +292,22 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
         </div>
         <div className={cn("rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
           <div className="flex items-center justify-between">
-            <p className={cn("text-[13px]", GRIS)}>Con arranque</p>
+            <p className={cn("text-[13px]", GRIS)}>Con titular</p>
             <span aria-hidden className="flex size-8 items-center justify-center rounded-lg bg-[#ECE8FD] text-[#3A0CE3]">
               <Users className="size-4" />
             </span>
           </div>
-          <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{nAsignados}</p>
-          <p className={cn("mt-2 text-xs", GRIS)}>{arranques.length ? `${Math.round(nAsignados / arranques.length)} por arranque en promedio` : "—"}</p>
+          <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{arranques.length - sinTitular.length}</p>
+          <p className={cn("mt-2 text-xs", sinTitular.length ? "text-[#B86400]" : GRIS)}>{arranques.length === 0 ? "—" : sinTitular.length ? `${sinTitular.length} sin titular` : "Todos con titular"}</p>
         </div>
         <div className={cn("col-span-2 rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className={cn("text-[13px]", GRIS)}>Cobertura de la red</p>
+              <p className={cn("text-[13px]", GRIS)}>Socios con arranque</p>
               <p className="mt-1 text-[28px] leading-none font-semibold tabular-nums">{cobertura}%</p>
             </div>
-            {nLibres > 0 && arranques.length > 0 && (
-              <button type="button" onClick={() => setAsignando({})} className="flex items-center gap-1 rounded-lg bg-[#FFF3E5] px-2.5 py-1.5 text-xs font-semibold text-[#8F4400] hover:bg-[#FFE9D1] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            {nLibres > 0 && sinTitular.length > 0 && (
+              <button type="button" onClick={() => setEligiendo(sinTitular[0])} className="flex items-center gap-1 rounded-lg bg-[#FFF3E5] px-2.5 py-1.5 text-xs font-semibold text-[#8F4400] hover:bg-[#FFE9D1] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                 <AlertTriangle className="size-3.5" aria-hidden />
                 {nLibres} sin arranque
                 <ChevronRight className="size-3.5" aria-hidden />
@@ -364,7 +318,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
             <span className="block h-full rounded-full bg-[#6B46F5]" style={{ width: `${Math.max(cobertura, nAsignados > 0 ? 1.5 : 0)}%` }} />
           </div>
           <p className={cn("mt-2 text-xs", GRIS)}>
-            {nAsignados} de {socios.length} socios tienen un arranque asignado
+            {nAsignados} de {socios.length} socios son titulares{nVarios ? ` · ${nVarios} con más de uno` : ""}
           </p>
         </div>
       </div>
@@ -407,7 +361,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
 
             {vista === "mapa" ? (
               <>
-                <MapaRed arranques={visibles.map((a) => ({ id: a.id, nombre: a.nombre, lat: a.lat, lng: a.lng, socios: a.socios.length }))} sel={actual?.id ?? null} onElegir={(id) => { setSel(id); setMovil(true); }} />
+                <MapaRed arranques={visibles.map((a) => ({ id: a.id, nombre: a.nombre, lat: a.lat, lng: a.lng, titular: a.titular?.nombre ?? null }))} sel={actual?.id ?? null} onElegir={(id) => { setSel(id); setMovil(true); }} />
                 {sinPunto.length > 0 && (
                   <div className="flex items-center gap-2 border-t border-[#F0EEF6] bg-[#FFF9F1] px-4 py-2.5 text-[13px] text-[#7A3B00] sm:px-5">
                     <MapPin className="size-4 shrink-0" aria-hidden />
@@ -430,7 +384,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
             ) : visibles.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <p className="font-semibold">{arranques.length ? "Sin resultados" : "Aún no hay arranques"}</p>
-                <p className={cn("mt-1 text-sm", GRIS)}>{arranques.length ? "Prueba con otro nombre, lugar o socio." : "Crea el primero para empezar a asignar socios. Así sabes a quién afecta si hay que cortar el agua en uno."}</p>
+                <p className={cn("mt-1 text-sm", GRIS)}>{arranques.length ? "Prueba con otro nombre, lugar o socio." : "Crea el primero y asígnale su titular."}</p>
                 {arranques.length === 0 && (
                   <Button onClick={() => setCreando(true)} className="mt-4 h-10 rounded-lg px-4 font-semibold">
                     <Plus />
@@ -470,18 +424,17 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
                             </span>
                           )}
                         </span>
-                        <span className="hidden min-w-0 items-center gap-3 sm:flex">
-                          <span className="flex -space-x-1.5">
-                            {a.socios.slice(0, 4).map((s) => (
-                              <AvatarSocio key={s.id} id={s.id} nombre={s.nombre} className="size-8 ring-2 ring-white" />
-                            ))}
-                            {a.socios.length > 4 && <span className="flex size-8 items-center justify-center rounded-full bg-[#F0EFF4] text-[11px] font-bold text-[#4A4760] ring-2 ring-white">+{a.socios.length - 4}</span>}
+                        {a.titular ? (
+                          <span className="hidden min-w-0 max-w-[45%] items-center gap-2 sm:flex">
+                            <AvatarSocio id={a.titular.id} nombre={a.titular.nombre} className="size-8" />
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium">{a.titular.nombre}</span>
+                              {(arranquesDe.get(a.titular.id) ?? 1) > 1 && <span className={cn("block text-xs", GRIS)}>{arranquesDe.get(a.titular.id)} arranques</span>}
+                            </span>
                           </span>
-                        </span>
-                        <span className="w-[72px] shrink-0 text-right">
-                          <span className="block text-[15px] font-semibold tabular-nums">{a.socios.length}</span>
-                          <span className={cn("block text-xs", GRIS)}>socio{a.socios.length === 1 ? "" : "s"}</span>
-                        </span>
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-[#FFF3E5] px-2 py-0.5 text-xs font-semibold text-[#8F4400]">Sin titular</span>
+                        )}
                         <ChevronRight className="size-4 shrink-0 text-[#B4B2C4] lg:hidden" aria-hidden />
                       </button>
                     </li>
@@ -491,19 +444,15 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
             )}
           </div>
 
-          {nLibres > 0 && arranques.length > 0 && (
+          {nLibres > 0 && sinTitular.length > 0 && (
             <div className={cn("min-w-0 overflow-hidden rounded-2xl bg-card", SOMBRA)}>
               <div className="flex flex-col gap-1 border-b border-[#F0EEF6] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
                   <h2 className="text-[15px] font-semibold">
                     Socios sin arranque <span className="ml-1 rounded-full bg-[#FFF3E5] px-2 py-0.5 text-xs font-semibold text-[#8F4400]">{nLibres}</span>
                   </h2>
-                  <p className={cn("mt-0.5 text-[13px]", GRIS)}>Asígnalos uno a uno aquí, o varios a la vez.</p>
+                  <p className={cn("mt-0.5 text-[13px]", GRIS)}>Hazlos titulares de un arranque sin titular.</p>
                 </div>
-                <Button variant="ghost" onClick={() => setAsignando({})} className="-ml-2 h-9 self-start rounded-lg px-2 font-semibold text-[#2A07A8] sm:ml-0 sm:self-auto">
-                  <UserPlus />
-                  Asignar varios
-                </Button>
               </div>
               <ul className="divide-y divide-[#F3F1F8]">
                 {libres.slice(0, 5).map((s, i) => (
@@ -513,12 +462,12 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
                       <span className="block truncate text-sm font-medium">{s.nombre}</span>
                       {s.numero && <span className={cn("block text-xs", GRIS)}>Socio N° {s.numero}</span>}
                     </span>
-                    <Select value={null} onValueChange={(v) => v && ejecutar(() => asignarSocios(v as string, [s.id]), `${s.nombre} asignado`)}>
+                    <Select value={null} onValueChange={(v) => v && ejecutar(() => asignarTitular(v as string, s.id), `${s.nombre} es titular`)}>
                       <SelectTrigger aria-label={`Asignar a ${s.nombre}`} disabled={ocupado} className="h-8 w-[150px] rounded-lg border-[#E4E1F0] bg-white px-2.5 text-[13px] sm:w-[170px]">
                         <SelectValue placeholder="Asignar a…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {arranques.map((a) => (
+                        {sinTitular.map((a) => (
                           <SelectItem key={a.id} value={a.id}>
                             {a.nombre}
                           </SelectItem>
@@ -528,11 +477,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
                   </li>
                 ))}
               </ul>
-              {nLibres > 5 && (
-                <button type="button" onClick={() => setAsignando({})} className="w-full border-t border-[#F0EEF6] bg-[#FAFAFD] px-5 py-3 text-center text-[13px] font-semibold text-[#2A07A8] hover:bg-[#F5F3FE] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
-                  Ver los {nLibres} socios sin arranque
-                </button>
-              )}
+              {nLibres > 5 && <p className={cn("border-t border-[#F0EEF6] bg-[#FAFAFD] px-5 py-3 text-center text-[13px]", GRIS)}>Y {nLibres - 5} más: asígnalos desde cada arranque.</p>}
             </div>
           )}
         </div>
@@ -541,7 +486,7 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
           <div className={cn("hidden overflow-hidden rounded-2xl bg-card lg:sticky lg:top-4 lg:block", SOMBRA)}>{panel("pc")}</div>
         ) : (
           <div className={cn("hidden rounded-2xl bg-card p-8 text-center lg:block", SOMBRA)}>
-            <p className={cn("text-sm", GRIS)}>Crea un arranque para ver sus socios.</p>
+            <p className={cn("text-sm", GRIS)}>Crea un arranque para ver su titular.</p>
           </div>
         )}
       </div>
@@ -563,8 +508,8 @@ export function ArranquesVista({ arranques, socios, sinTablas }: { arranques: Ar
       )}
 
       {creando && <NuevoArranqueDialog onCerrar={cerrarCreacion} />}
-      {asignando && <AsignarSociosDialog arranques={arranques} libres={libres} destinoInicial={asignando.destino} onCerrar={cerrarAsignar} />}
-      {editando && <ArranqueDialog key={editando.id} arranque={editando} arranques={arranques} socios={socios} onCerrar={cerrarEdicion} />}
+      {eligiendo && <ElegirTitularDialog key={eligiendo.id} arranque={eligiendo} socios={socios} onCerrar={cerrarEleccion} />}
+      {editando && <ArranqueDialog key={editando.id} arranque={editando} onCerrar={cerrarEdicion} />}
       {dialogo}
     </div>
   );

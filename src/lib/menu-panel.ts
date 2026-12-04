@@ -221,7 +221,7 @@ export const PALABRAS_CLAVE: Record<string, string> = {
   "/panel/prestamos": "anticipo adelanto prestamo cuotas descuento sueldo deuda trabajador",
   "/panel/labores": "trabajos mantencion reparacion materiales insumos descuento stock cambio medidor limpieza cloracion",
   "/panel/incidentes": "fallas fuga rotura corte bomba turbiedad averias reparacion emergencia",
-  "/panel/arranques": "conexiones red abastece socios sector ubicacion",
+  "/panel/arranques": "conexiones medidores titular socios ubicacion mapa",
   "/panel/activos": "bienes equipos bomba estanque terreno vehiculo depreciacion patrimonio inventario fijo",
   "/panel/tarifa": "tarifa tarifaria superintendencia siss subdireccion informe regulatorio macromedidor produccion agua no facturada perdidas",
   "/panel/caja": "plata dinero efectivo ingresos egresos saldo gastos",
