@@ -1,4 +1,4 @@
-# Boletas electrónicas al SII: estado y pasos
+﻿# Boletas electrónicas al SII: estado y pasos
 
 Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarlo al terminar cada paso.
 Última actualización: 03-12-2026 (noche).
@@ -27,14 +27,14 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 | Boleta impresa dice PAGADA / VENCIDA | 53c99f6 | — |
 | Reintento diario en Vercel (`/api/cron/sii`) y al abrir Boletas SII | ca657a4 | — |
 | Reloj de GitHub Actions cada 15 min | 707e915 | Corría muy de vez en cuando: reemplazado |
-| **Reloj en el servidor de chat** (DigitalOcean), cada 15 min de 08:00 a 24:00 | Facilapr-chat fda2f35, `src/reloj-sii.ts` | Falta cargar `SII_RELOJ_SECRET` allá |
+| **Reloj en el servidor de chat** (Railway), cada 15 min de 08:00 a 24:00 | Facilapr-chat fda2f35, `src/reloj-sii.ts` | Falta cargar `SII_RELOJ_SECRET` allá |
 | Talonario del período: un PDF con la hoja de cada socio (boleta electrónica o recibo) | 1d90964, `/recibos/periodo/[periodo]/pdf` | — |
 | Nota para los socios en la hoja (Configuración) | 0e1438f | — |
 
 ## Pendiente
 
 1. **Reparo del reporte de consumo de folios.** Sigue «Aceptado con Reparos []» sin detalle. Se envió la Secuencia 3 (01-12) con todo lo emitido en los días del set (966b44f). **Falta: que Diego mire el estado de la Secuencia 3.** No reenviar sin el detalle del SII.
-2. **Reloj:** movido al servidor de chat de DigitalOcean (03-12). **Falta: que Diego cargue `SII_RELOJ_SECRET` (el mismo de Vercel) en DigitalOcean y redespliegue.** El log debe decir «Reloj SII encendido». Después se puede borrar `.github/workflows/reloj-sii.yml`.
+2. **Reloj:** movido al servidor de chat de Railway (03-12). **Falta: que Diego cargue `SII_RELOJ_SECRET` (el mismo de Vercel) en las Variables del servicio en Railway (se redespliega solo).** El log debe decir «Reloj SII encendido». Después se puede borrar `.github/workflows/reloj-sii.yml`.
 3. **Certificar el primer comité real (piloto: APR Remolino, desde 2027).** Facilapr no es «sistema autorizado» (Res. 74: requiere 10 contribuyentes habilitados y 6 meses), así que cada comité se certifica:
    1. El comité necesita inicio de actividades en 1.ª categoría y certificado digital del representante legal.
    2. El representante postula en el sitio de certificación de boleta electrónica y da permiso de **Firmar y Enviar** al usuario que opera (Mantención de usuarios autorizados).
