@@ -32,7 +32,17 @@ export type EventoPropio = {
   horaFin: string | null;
   repetir: Repeticion;
   repetirHasta: string | null;
+  avisoSocios: AvisoSocios | null;
+  /** Cuándo se les avisó a los socios por WhatsApp (ISO), si ya se hizo. */
+  avisadoAt: string | null;
 };
+
+export const AVISOS_SOCIOS = [
+  { valor: "AL_CREAR", texto: "Al crear" },
+  { valor: "ANTES", texto: "1 día antes" },
+  { valor: "AMBOS", texto: "Ambos" },
+] as const;
+export type AvisoSocios = (typeof AVISOS_SOCIOS)[number]["valor"];
 
 const aUtc = (iso: string) => {
   const [a, m, d] = iso.split("-").map(Number);

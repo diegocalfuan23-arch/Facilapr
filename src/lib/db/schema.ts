@@ -1109,7 +1109,7 @@ export const avisosCorte = pgTable(
 
 /** Qué mensaje automático de WhatsApp es. */
 /** RETOMAR: la plantilla que reabre una conversación del chat pasadas las 24 h. */
-export type TipoMensajeWhatsapp = "BOLETA" | "COMPROBANTE" | "AVISO_CORTE" | "RETOMAR";
+export type TipoMensajeWhatsapp = "BOLETA" | "COMPROBANTE" | "AVISO_CORTE" | "RETOMAR" | "EVENTO";
 
 /** Cómo va un mensaje: lo que Meta avisa por el webhook. */
 export type EstadoMensajeWhatsapp = "ENVIADO" | "ENTREGADO" | "LEIDO" | "FALLIDO";
@@ -1820,6 +1820,12 @@ export const eventosComite = pgTable(
     repetirHasta: date("repetirHasta", { mode: "string" }),
     /** Minutos de anticipación del aviso en el teléfono (vía la suscripción). */
     aviso: integer("aviso"),
+    /** Aviso a los socios por WhatsApp: AL_CREAR | ANTES (un día antes) | AMBOS; sin valor, no se les avisa. */
+    avisoSocios: text("avisoSocios"),
+    /** Cuándo salió el aviso a los socios (el «al crear» o el del botón «Avisar a socios»). */
+    avisadoAt: timestamp("avisadoAt", { precision: 3 }),
+    /** El último día del evento cuyo recordatorio «un día antes» ya salió (con repetición, una vez por cada día). */
+    recordadoPara: date("recordadoPara", { mode: "string" }),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
   },

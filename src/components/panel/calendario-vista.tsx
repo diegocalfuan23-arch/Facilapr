@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
-import { eliminarEvento } from "@/app/panel/calendario/actions";
+import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Megaphone, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
+import { avisarSocios, eliminarEvento } from "@/app/panel/calendario/actions";
 import { consultarCalendario } from "@/app/panel/calendario/consulta-actions";
 import { EventoDialog, Hoja, TIPO_EVENTO } from "@/components/panel/evento-dialog";
 import type { EventoCalendario } from "@/lib/calendario";
@@ -105,6 +105,15 @@ function Detalle({ e, propio }: { e: EventoCalendario; propio?: EventoPropio }) 
         {propio?.lugar && fila(MapPin, propio.lugar)}
         {detalle && fila(Pencil, <p className="leading-relaxed text-[#5E5A78]">{detalle}</p>)}
       </div>
+      {propio && (
+        <div className={`mt-5 rounded-2xl p-4 ${propio.avisadoAt ? "bg-emerald-50" : "bg-[#F7F6FB]"}`}>
+          <p className={`flex items-center gap-2 text-[14px] font-medium ${propio.avisadoAt ? "text-emerald-800" : ""}`}>
+            <Megaphone className="size-4" />
+            {propio.avisadoAt ? "Socios avisados por WhatsApp" : "Los socios no han sido avisados"}
+          </p>
+          {!propio.avisadoAt && <p className="mt-1 pl-6 text-[12.5px] text-[#8D89A6]">Envía un comunicado con la fecha y el lugar. Descuenta de la cuota mensual de plantillas.</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -203,6 +212,17 @@ export function CalendarioVista({
         setAbierto(null);
         refrescar();
         avisar("Evento eliminado");
+      } else avisar(r.error);
+    });
+  }
+
+  function avisarASocios(p: EventoPropio) {
+    iniciar(async () => {
+      const r = await avisarSocios(p.id);
+      if (r.ok) {
+        setAbierto(null);
+        refrescar();
+        avisar(r.mensaje ?? "Socios avisados");
       } else avisar(r.error);
     });
   }
@@ -306,6 +326,7 @@ export function CalendarioVista({
                           </p>
                         )}
                         {una && alto > 90 && detalle && <p className="mt-1 line-clamp-2 text-[12px] text-[#6E6A86]">{detalle}</p>}
+                        {propioDe(e)?.avisadoAt && alto > 40 && <Megaphone className="absolute top-2 right-2 size-3.5 text-emerald-600" aria-label="Socios avisados" />}
                       </button>
                     );
                   })}
@@ -533,9 +554,12 @@ export function CalendarioVista({
                     return (
                       <button key={e.id} type="button" onClick={() => setAbierto(e)} className="block w-full rounded-xl bg-white px-3.5 py-2.5 text-left ring-1 ring-[#EEEDF5]" style={{ boxShadow: `inset 3px 0 0 ${TIPO_EVENTO[tipoDe(e)].c}` }}>
                         <p className="truncate text-[14px] font-semibold">{e.titulo}</p>
-                        <p className="mt-0.5 truncate text-[12.5px] text-[#8D89A6]">
-                          {horario(e)}
-                          {p?.lugar && ` · ${p.lugar}`}
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-[#8D89A6]">
+                          <span className="truncate">
+                            {horario(e)}
+                            {p?.lugar && ` · ${p.lugar}`}
+                          </span>
+                          {p?.avisadoAt && <Megaphone className="ml-auto size-3.5 shrink-0 text-emerald-600" aria-label="Socios avisados" />}
                         </p>
                       </button>
                     );
@@ -568,6 +592,12 @@ export function CalendarioVista({
                   <Pencil className="size-4" />
                   Editar
                 </button>
+                {!abiertoPropio.avisadoAt && (
+                  <button type="button" onClick={() => avisarASocios(abiertoPropio)} disabled={borrando} className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-[#3A0CE3] text-[14px] font-semibold text-white hover:bg-[#3209C9] disabled:opacity-60">
+                    {borrando ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
+                    Avisar a socios
+                  </button>
+                )}
               </div>
             ) : undefined
           }

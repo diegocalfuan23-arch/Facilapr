@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { guardarEvento, type ResultadoEvento } from "@/app/panel/calendario/actions";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { CATEGORIAS_EVENTO, REPETICIONES, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
+import { AVISOS_SOCIOS, CATEGORIAS_EVENTO, REPETICIONES, type AvisoSocios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
 
 /** Los tipos de evento con su color: las categorías de los eventos propios, más los feriados. */
 export const TIPO_EVENTO: Record<string, { texto: string; c: string; soft: string; ink: string }> = {
@@ -61,6 +61,8 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
   const [hora, setHora] = useState(evento?.hora ?? "10:00");
   const [horaFin, setHoraFin] = useState(evento?.horaFin ?? "11:00");
   const [repetir, setRepetir] = useState<Repeticion>(evento?.repetir ?? "NO");
+  const [avisar, setAvisar] = useState(Boolean(evento?.avisoSocios));
+  const [cuando, setCuando] = useState<AvisoSocios>(evento?.avisoSocios ?? "AL_CREAR");
 
   // Un evento de varios días conserva su duración al cambiarle la fecha.
   const dias = evento ? Math.round((aUtc(evento.fechaFin) - aUtc(evento.fecha)) / DIA) : 0;
@@ -69,7 +71,7 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
 
   useEffect(() => {
     if (resultado?.ok) {
-      onGuardado(editando ? "Evento actualizado" : "Evento guardado");
+      onGuardado(resultado.mensaje ?? (editando ? "Evento actualizado" : "Evento guardado"));
       onCerrar();
     }
   }, [resultado, editando, onCerrar, onGuardado]);
@@ -86,6 +88,7 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
           {editando && <input type="hidden" name="id" value={evento.id} />}
           <input type="hidden" name="categoria" value={categoria} />
           <input type="hidden" name="fechaFin" value={fechaFin} />
+          {avisar && <input type="hidden" name="avisoSocios" value={cuando} />}
           {evento?.repetirHasta && repetir !== "NO" && <input type="hidden" name="repetirHasta" value={evento.repetirHasta} />}
 
           <div className="flex shrink-0 items-center justify-between border-b border-[#F0EEF8] px-6 py-4">
@@ -164,6 +167,25 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
               <span className={ETIQUETA}>Detalle</span>
               <textarea name="descripcion" defaultValue={evento?.descripcion ?? ""} rows={3} maxLength={2000} placeholder="Tabla, materiales, responsables…" className={`${CAMPO} h-auto resize-none py-3 leading-relaxed`} />
             </label>
+
+            <div className={`rounded-2xl p-4 transition ${avisar ? "bg-[#F4F1FF]" : "bg-[#F7F6FB]"}`}>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={avisar} onChange={(e) => setAvisar(e.target.checked)} className="mt-0.5 size-4 accent-[#3A0CE3]" />
+                <span>
+                  <span className="block text-[14px] font-medium">Avisar a los socios por WhatsApp</span>
+                  <span className="block text-[12.5px] text-[#8D89A6]">Descuenta de la cuota mensual de plantillas.</span>
+                </span>
+              </label>
+              {avisar && (
+                <div role="radiogroup" aria-label="Cuándo avisar" className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-white p-1 ring-1 ring-[#E3DEFA]">
+                  {AVISOS_SOCIOS.map((a) => (
+                    <button key={a.valor} type="button" role="radio" aria-checked={cuando === a.valor} onClick={() => setCuando(a.valor)} className={`h-8 rounded-lg text-[12.5px] font-medium ${cuando === a.valor ? "bg-[#3A0CE3] text-white" : "text-[#5E5A78]"}`}>
+                      {a.texto}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {resultado && !resultado.ok && (
               <p className="text-[13px] text-[#A32020]" role="alert">

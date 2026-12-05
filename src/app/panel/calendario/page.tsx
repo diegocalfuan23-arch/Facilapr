@@ -8,6 +8,9 @@ import { hoyEnChile } from "@/lib/finanzas-comun";
 import { CalendarioVista } from "@/components/panel/calendario-vista";
 import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
+// Avisar a todos los socios por WhatsApp puede tomar más que lo normal.
+export const maxDuration = 300;
+
 export const metadata: Metadata = {
   title: "Calendario",
 };

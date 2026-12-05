@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-or
 import { db } from "@/lib/db";
 import { ausencias, boletas, diasCalendario, eventosComite, incidentes, labores, socios, trabajadores } from "@/lib/db/schema";
 import { FERIADOS_NACIONALES } from "@/lib/feriados";
-import { CATEGORIAS_EVENTO, finDe, inicios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
+import { CATEGORIAS_EVENTO, finDe, inicios, type AvisoSocios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
 import { puede, type Plan } from "@/lib/planes";
 
 /**
@@ -223,6 +223,8 @@ export async function eventosPropios(aprId: string, desde: string, hasta: string
     horaFin: f.horaFin,
     repetir: f.repetir as Repeticion,
     repetirHasta: f.repetirHasta,
+    avisoSocios: (f.avisoSocios as AvisoSocios | null) ?? null,
+    avisadoAt: f.avisadoAt?.toISOString() ?? null,
   }));
 }
 
