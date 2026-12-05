@@ -225,8 +225,8 @@ body {
 }
 
 /*
- * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja
- * (el riel deja 32px libres arriba y abajo). Está oculta y aparece solo con el mouse encima de lo que se
+ * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja.
+ * Está oculta y aparece solo con el mouse encima de lo que se
  * desplaza (el sidebar, una lista…).
  * Chrome, Edge y Safari usan las -webkit-, las únicas que permiten acortar el riel. Para que Chrome vuelva a
  * dibujar la barra al pasar el mouse, el color no se pone con «:hover::-webkit-scrollbar-thumb» (eso dejaba la
@@ -253,9 +253,16 @@ body {
     height: 8px;
   }
 
+  /* El riel ocupa solo el 40 % central de la caja: la barra nunca pasa de ese largo, aunque el contenido
+     apenas se desborde (en el sidebar la barra salía casi del alto completo). */
   ::-webkit-scrollbar-track {
     background: transparent;
-    margin: 32px;
+  }
+  ::-webkit-scrollbar-track:vertical {
+    margin-block: 30%;
+  }
+  ::-webkit-scrollbar-track:horizontal {
+    margin-inline: 30%;
   }
 
   ::-webkit-scrollbar-corner {
