@@ -520,7 +520,7 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
     );
 
   return (
-    <div className="-mx-4 -mt-4 min-h-[calc(100svh-3.5rem)] bg-[#EEF0FF] bg-[radial-gradient(ellipse_70%_60%_at_50%_45%,#D5D9FF_0%,#EDEEFF_50%,#FAFAFF_88%)] px-4 pt-4 pb-14 text-[#15132B] sm:-mx-6 sm:-mt-6 sm:px-8 sm:pt-6 lg:-mb-28">
+    <div className="text-[#15132B]">
       <div className="mx-auto max-w-[1320px]">
         {/* Título */}
         <div className="flex flex-wrap items-end justify-between gap-4">
