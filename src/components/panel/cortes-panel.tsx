@@ -134,6 +134,7 @@ export function CortesPanel({
   sociosConDeuda,
   socios,
   diasGracia,
+  boletasParaCorte,
   comite,
 }: {
   /** El plan incluye Labores: una reparación aprobada puede convertirse en labor. */
@@ -154,6 +155,7 @@ export function CortesPanel({
   acuerdosAlDia: number;
   socios: OpcionSocio[];
   diasGracia: number;
+  boletasParaCorte: number;
   comite: DatosComiteWhatsApp & { diasAviso: number; costoReconexion: number | null };
 }) {
   const { confirmar, dialogo } = useConfirmar();
@@ -701,7 +703,9 @@ export function CortesPanel({
                     {buscado
                       ? "Nadie coincide con la búsqueda."
                       : pestana === "morosos"
-                        ? `Nadie tiene deuda vencida hace más de ${diasGracia} días (los días de gracia de Configuración → Cortes).`
+                        ? boletasParaCorte > 1
+                          ? `Nadie tiene ${boletasParaCorte} boletas vencidas hace más de ${diasGracia} días (Configuración → Cortes).`
+                          : `Nadie tiene deuda vencida hace más de ${diasGracia} días (los días de gracia de Configuración → Cortes).`
                         : pestana === "terreno"
                           ? "No hay órdenes en terreno."
                           : pestana === "reponer"

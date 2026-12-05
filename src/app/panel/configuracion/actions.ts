@@ -218,6 +218,11 @@ export async function guardarCortes(
   const gracia = aEntero(formData.get("diasGraciaCorte")) ?? 5;
   const aviso = aEntero(formData.get("diasAvisoCorte")) ?? 3;
   const costo = aEntero(formData.get("costoReconexion")) ?? 0;
+  const boletas = aEntero(formData.get("boletasParaCorte")) ?? 1;
+
+  if (boletas < 1 || boletas > 24) {
+    return { ok: false, error: "Las boletas impagas para corte deben ir de 1 a 24." };
+  }
 
   if (gracia < 0 || gracia > 180) {
     return { ok: false, error: "Los días de gracia deben ir de 0 a 180." };
@@ -235,6 +240,7 @@ export async function guardarCortes(
     .update(aprs)
     .set({
       diasGraciaCorte: gracia,
+      boletasParaCorte: boletas,
       diasAvisoCorte: aviso,
       costoReconexion: costo,
       updatedAt: new Date(),

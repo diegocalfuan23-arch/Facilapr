@@ -81,6 +81,7 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
         alertaFugaConsumo: apr.alertaFugaConsumo,
         requiereFotoLectura: apr.requiereFotoLectura,
         diasGraciaCorte: apr.diasGraciaCorte,
+        boletasParaCorte: apr.boletasParaCorte,
         diasAvisoCorte: apr.diasAvisoCorte,
         costoReconexion: apr.costoReconexion,
         apareceEnBuscador: apr.apareceEnBuscador,

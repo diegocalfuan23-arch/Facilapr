@@ -37,7 +37,7 @@ export default async function CortesPage() {
   const alDia = [...acuerdos].filter(([, atraso]) => atraso === 0).map(([socioId]) => socioId);
   const atrasados = new Map([...acuerdos].filter(([, atraso]) => atraso > 0));
   const avisos = await ultimosAvisos(apr.id);
-  const morosos = await morososParaCorte(apr.id, apr.diasGraciaCorte, new Set([...excluir, ...alDia]), atrasados, avisos);
+  const morosos = await morososParaCorte(apr.id, apr.diasGraciaCorte, new Set([...excluir, ...alDia]), atrasados, avisos, apr.boletasParaCorte);
 
   // Lo que debe hoy cada cortado: quien ya pagó queda «por reponer».
   const deudaCortados = await deudaDeSocios(cortados.map((o) => o.socioId));
@@ -70,6 +70,7 @@ export default async function CortesPage() {
       sociosConDeuda={sociosConDeuda}
       socios={padron}
       diasGracia={apr.diasGraciaCorte}
+      boletasParaCorte={apr.boletasParaCorte}
       comite={{
         nombre: apr.nombre,
         slug: apr.slug,

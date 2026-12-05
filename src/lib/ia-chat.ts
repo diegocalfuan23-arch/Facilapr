@@ -358,6 +358,8 @@ export function construirPrompt(d: {
   /** Cortes por morosidad y solicitudes del socio, y las reglas del comité. */
   servicio: {
     diasGracia: number;
+    /** Boletas vencidas (pasada la gracia) que hacen falta para cortar. */
+    boletasParaCorte: number;
     diasAviso: number;
     costoReconexion: number | null;
     cortados: { arranque: string; desde: Date }[];
@@ -507,8 +509,12 @@ export function seccionesServicio(
       (min, b) => (!min || b.fechaVencimiento < min ? b.fechaVencimiento : min),
       null
     );
+    const minimo = d.servicio.boletasParaCorte;
+    const pasadas = vencidas.filter((b) => ahora - b.fechaVencimiento.getTime() > d.servicio.diasGracia * 86_400_000).length;
     const lineas: string[] = [
-      `Política de cortes del comité: se corta el servicio por morosidad a quienes llevan más de ${d.servicio.diasGracia} días con deuda vencida, y antes se avisa con ${d.servicio.diasAviso} días.`,
+      minimo > 1
+        ? `Política de cortes del comité: se corta el servicio por morosidad a quienes tienen ${minimo} o más boletas vencidas hace más de ${d.servicio.diasGracia} días, y antes se avisa con ${d.servicio.diasAviso} días.`
+        : `Política de cortes del comité: se corta el servicio por morosidad a quienes llevan más de ${d.servicio.diasGracia} días con deuda vencida, y antes se avisa con ${d.servicio.diasAviso} días.`,
       d.servicio.costoReconexion ? `Costo de reconexión: ${clp.format(d.servicio.costoReconexion)}.` : "",
     ].filter(Boolean);
 
@@ -522,9 +528,11 @@ export function seccionesServicio(
       const dias = Math.floor((ahora - masAntigua.getTime()) / 86_400_000);
       lineas.push(
         `Su deuda más antigua lleva ${dias} días vencida. ${
-          dias > d.servicio.diasGracia
+          pasadas >= minimo
             ? "Ya pasó el plazo de gracia: el comité puede ordenar el corte."
-            : `Le quedan ${d.servicio.diasGracia - dias} días de gracia antes de que se pueda ordenar el corte.`
+            : dias > d.servicio.diasGracia
+              ? `Tiene ${pasadas} ${pasadas === 1 ? "boleta vencida" : "boletas vencidas"} fuera de plazo; el corte se ordena recién con ${minimo}.`
+              : `Le quedan ${d.servicio.diasGracia - dias} días de gracia antes de que se pueda ordenar el corte.`
         }`
       );
     } else {
@@ -553,7 +561,7 @@ export function seccionesServicio(
  */
 export async function contextoServicioSocio(
   socio: { id: string; aprId: string; rut: string | null },
-  apr: { diasGraciaCorte: number; diasAvisoCorte: number; costoReconexion: number | null }
+  apr: { diasGraciaCorte: number; boletasParaCorte: number; diasAvisoCorte: number; costoReconexion: number | null }
 ) {
   // La persona: todos sus arranques (mismo RUT) con sus datos propios.
   const filas = await db.query.socios.findMany({
@@ -579,6 +587,7 @@ export async function contextoServicioSocio(
 
   const servicio: DatosPrompt["servicio"] = {
     diasGracia: apr.diasGraciaCorte,
+    boletasParaCorte: apr.boletasParaCorte,
     diasAviso: apr.diasAvisoCorte,
     costoReconexion: apr.costoReconexion,
     cortados: cortados.map((o) => ({ arranque: o.socioNombre, desde: new Date(o.creada) })),

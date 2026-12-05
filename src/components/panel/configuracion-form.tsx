@@ -85,6 +85,7 @@ export type DatosConfiguracion = {
   alertaFugaConsumo: number;
   requiereFotoLectura: boolean;
   diasGraciaCorte: number;
+  boletasParaCorte: number;
   diasAvisoCorte: number;
   costoReconexion: number;
   /** Sale en el buscador público de socios. */
@@ -702,7 +703,19 @@ export function ConfiguracionForm({
         <Tarjeta icono={Scissors} titulo="Cortes">
 <Formulario accion={guardarCortes}>
 <Fila titulo="Cortes por morosidad" sub="Días de espera tras el vencimiento y plazo desde el aviso.">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo
+              id="boletasParaCorte"
+              label="Boletas impagas para corte"
+              ayuda="Boletas vencidas que debe tener el socio para aparecer en la lista de morosos."
+            >
+              <Input
+                id="boletasParaCorte"
+                name="boletasParaCorte"
+                inputMode="numeric"
+                defaultValue={datos.boletasParaCorte}
+              />
+            </Campo>
             <Campo
               id="diasGraciaCorte"
               label="Días de gracia"
