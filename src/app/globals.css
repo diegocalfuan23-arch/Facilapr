@@ -225,22 +225,28 @@ body {
 }
 
 /*
- * Barra de desplazamiento de todas las páginas: fina, azul de la marca y sin fondo.
- * Chrome, Edge y Firefox usan las propiedades estándar; Safari, las -webkit- (más abajo):
- * Chrome ignora las -webkit- cuando hay estándar, así que no se pisan.
+ * Barra de desplazamiento de todas las páginas: azul de la marca, sin fondo y más corta que la caja.
+ * Chrome, Edge y Safari usan las -webkit- (permiten ancho exacto y acortar el riel); las estándar
+ * quedan solo para Firefox, porque si Chrome las ve, ignora las -webkit-.
  */
 @layer base {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+    }
   }
 
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
 
-  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 12px;
+  }
+
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
@@ -261,6 +267,8 @@ body {
 
 /* Se mantiene por las pantallas que ya la usan: ahora es la misma barra azul de todo el panel. */
 @utility scroll-fino {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+  }
 }
