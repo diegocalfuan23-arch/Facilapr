@@ -320,9 +320,9 @@ export function CalendarioVista({
   const abiertoPropio = abierto ? propioDe(abierto) : undefined;
 
   return (
-    <div className="-mx-4 -mt-4 text-[#15132B] sm:-mx-6 sm:-mt-6 lg:-mb-28 lg:grid lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[288px_1fr]">
+    <div className="-mx-4 -mt-4 text-[#15132B] sm:-mx-6 sm:-mt-6 lg:-mb-28 lg:grid lg:h-[calc(100svh-3.5rem)] lg:grid-cols-[288px_1fr] lg:overflow-hidden">
       {/* ── Columna izquierda ── */}
-      <aside className="hidden flex-col gap-6 border-r border-[#E9E7F2] bg-white px-5 py-6 lg:flex">
+      <aside className="hidden flex-col gap-6 overflow-y-auto border-r border-[#E9E7F2] bg-white px-5 py-6 lg:flex">
         <button
           type="button"
           onClick={() => crearEn(sel)}
@@ -418,10 +418,10 @@ export function CalendarioVista({
           </div>
         </div>
 
-        {vista !== "mes" && <div className="mx-4 mb-6 overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6">{grilla(vista === "semana" ? semana : [sel])}</div>}
+        {vista !== "mes" && <div className="mx-4 mb-6 overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">{grilla(vista === "semana" ? semana : [sel])}</div>}
 
         {/* PC y tablet: la grilla */}
-        <div className={`mx-4 mb-4 hidden min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6 sm:mb-6 ${vista === "mes" ? "md:flex" : ""}`}>
+        <div className={`mx-4 mb-4 hidden min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6 sm:mb-6 ${vista === "mes" ? "md:flex" : ""}`}>
           <div className="grid grid-cols-7 border-b border-[#F0EEF8]">
             {DIAS.map((d, i) => (
               <p key={d} className={`px-3 py-2.5 text-[12px] font-medium ${i > 4 ? "text-[#A9A6B8]" : "text-[#6E6A86]"}`}>
