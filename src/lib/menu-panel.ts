@@ -120,7 +120,7 @@ const atencion: Enlace[] = [
 ];
 
 /** Los roles que entran al panel. */
-export type RolMenu = "ADMIN" | "OPERADOR" | "TESORERO";
+export type RolMenu = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR";
 
 /** Lo que ve un TESORERO: Finanzas y el inventario que mueven las compras. */
 const soloTesorero: Enlace[] = [{ href: "/panel/inventario", label: "Inventario", icon: Package }];
@@ -153,7 +153,7 @@ export function gruposDelMenu({
   conSubsidios?: boolean;
 }): GrupoMenu[] {
   const subsidios = conSubsidios ? [subsidiosEnlace] : [];
-  if (rol === "TESORERO") {
+  if (rol === "TESORERO" || rol === "REVISOR") {
     return [
       { titulo: "Finanzas", icono: Landmark, enlaces: finanzas },
       ...(conFinanzas ? [{ titulo: "Bodega", icono: Package, enlaces: soloTesorero }] : []),
@@ -190,7 +190,7 @@ export function gruposDelMenu({
 
 /** Destinos que no están en el menú pero se buscan igual: la cuenta y atajos a acciones frecuentes. */
 export function destinosExtra({ rol, conFinanzas }: { rol: RolMenu; conFinanzas: boolean }) {
-  if (rol === "TESORERO") return [{ href: "/panel/perfil", label: "Mi perfil", icon: UserRound, grupo: "Cuenta" }];
+  if (rol === "TESORERO" || rol === "REVISOR") return [{ href: "/panel/perfil", label: "Mi perfil", icon: UserRound, grupo: "Cuenta" }];
   if (rol !== "ADMIN") return [];
   const cuenta: (Enlace & { grupo: string })[] = [
     { href: "/panel/plan", label: "Mi plan", icon: CreditCard, grupo: "Cuenta" },

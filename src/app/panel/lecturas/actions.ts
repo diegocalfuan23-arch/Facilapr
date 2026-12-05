@@ -664,11 +664,11 @@ export type ResultadoInvitacion =
   | { ok: true; url: string; comite: string }
   | { ok: false; error: string };
 
-export async function generarInvitacionOperador(rol: "OPERADOR" | "TESORERO" = "OPERADOR"): Promise<ResultadoInvitacion> {
+export async function generarInvitacionOperador(rol: "OPERADOR" | "TESORERO" | "REVISOR" = "OPERADOR"): Promise<ResultadoInvitacion> {
   const { apr } = await requireAdmin();
 
-  // El tesorero lleva las finanzas: solo tiene sentido en los planes que las incluyen.
-  if (rol === "TESORERO" && !puede(apr.plan as Plan, "finanzas")) {
+  // El tesorero y el revisor de cuentas trabajan con las finanzas: solo tienen sentido en los planes que las incluyen.
+  if (rol !== "OPERADOR" && !puede(apr.plan as Plan, "finanzas")) {
     return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
   }
 

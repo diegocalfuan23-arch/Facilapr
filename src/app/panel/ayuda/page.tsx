@@ -8,6 +8,6 @@ export const metadata: Metadata = {
 };
 
 export default async function AyudaPanelPage() {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   return <AyudaRecorridos plan={apr.plan as Plan} />;
 }

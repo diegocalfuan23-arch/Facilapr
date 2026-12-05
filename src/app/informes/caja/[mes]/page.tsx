@@ -89,7 +89,7 @@ export default async function InformeCajaPage({ params }: Props) {
   const { mes } = await params;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) notFound();
 
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "finanzas")) redirect("/panel/caja");
 
   const lineas = await libroDelMes(apr.id, mes);

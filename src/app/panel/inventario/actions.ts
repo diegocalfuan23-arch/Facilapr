@@ -28,7 +28,7 @@ export type DatosInventario = { insumos: Insumo[]; categoriasPropias: CategoriaP
 
 /** Lo que muestra Inventario, para que la pantalla lo vuelva a pedir sin recargar la página (la usa TanStack Query). */
 export async function consultarInventario(): Promise<DatosInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "inventario")) return { insumos: [], categoriasPropias: [], historial: [] };
   // Una labor que terminó a su hora descuenta materiales: se aplica antes de mostrar el stock.
   await avanzarLaboresVencidas(apr.id);

@@ -29,20 +29,22 @@ export default async function InvitacionPage({
     );
   }
 
-  const tesorero = apr.rol === "TESORERO";
+  const cargo = apr.rol === "TESORERO" ? "tesorero" : apr.rol === "REVISOR" ? "revisor de cuentas" : "operador";
+  const texto =
+    apr.rol === "TESORERO"
+      ? "Crea tu cuenta para llevar las finanzas del comité: pagos, caja, compras e inventario."
+      : apr.rol === "REVISOR"
+        ? "Crea tu cuenta para revisar las finanzas del comité: pagos, caja, compras y rendiciones. Solo lectura."
+        : "Crea tu cuenta para cargar lecturas de terreno. El administrador del comité revisa y aprueba cada lectura antes de que se cobre.";
 
   return (
     <div className="w-full max-w-[440px]">
       <h1 className="text-[1.4rem] font-semibold tracking-tight">
-        Únete como {tesorero ? "tesorero" : "operador"} de {apr.nombre}
+        Únete como {cargo} de {apr.nombre}
       </h1>
-      <p className="mt-2 text-[0.95rem] text-muted-foreground">
-        {tesorero
-          ? "Crea tu cuenta para llevar las finanzas del comité: pagos, caja, compras e inventario."
-          : "Crea tu cuenta para cargar lecturas de terreno. El administrador del comité revisa y aprueba cada lectura antes de que se cobre."}
-      </p>
+      <p className="mt-2 text-[0.95rem] text-muted-foreground">{texto}</p>
 
-      <InvitacionForm codigo={codigo} apr={apr} cargo={tesorero ? "tesorero" : "operador"} />
+      <InvitacionForm codigo={codigo} apr={apr} cargo={cargo} />
     </div>
   );
 }

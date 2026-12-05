@@ -52,7 +52,7 @@ const aTexto = (v: FormDataEntryValue | null) => {
 /** Anota un ingreso o un egreso del comité. Solo la directiva, y solo con un plan que incluya Finanzas. */
 /** Los datos de la Caja de un día o un mes, para que la pantalla los vuelva a pedir sin recargar la página (la usa TanStack Query). */
 export async function consultarCaja(modo: "dia" | "mes", desde: string): Promise<DatosCaja> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "finanzas")) throw new Error("Las finanzas están disponibles desde el plan Estándar.");
   const esDia = modo === "dia";
   const dia = diaValido(desde);

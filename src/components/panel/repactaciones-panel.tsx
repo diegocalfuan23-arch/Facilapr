@@ -202,7 +202,7 @@ function TarjetaAcuerdo({
       {r.nota && <p className="text-[0.8rem] text-muted-foreground">{r.nota}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={onCuota}>
+        <Button data-solo-edicion size="sm" onClick={onCuota}>
           Registrar pago de cuota
         </Button>
         <Button size="sm" variant="outline" onClick={onCancelar} disabled={cancelando}>

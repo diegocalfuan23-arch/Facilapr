@@ -12,7 +12,7 @@ const TIPOS = ["application/pdf", "image/png", "image/jpeg"];
  * comité impide abrir el archivo de otro, y solo se sirven los tipos que se aceptan al adjuntar (PDF o imagen).
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "finanzas")) return new Response("No disponible en tu plan.", { status: 403 });
 
   const { id } = await params;

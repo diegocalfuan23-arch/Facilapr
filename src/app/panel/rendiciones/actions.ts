@@ -12,7 +12,7 @@ import { periodoBienFormado, periodoYaEmpezo, type PeriodoRendicion } from "@/li
 
 /** Los datos de la rendición de un período, para que la pantalla los pida al cambiar de período sin recargar (la usa TanStack Query). */
 export async function consultarRendicion(periodo: PeriodoRendicion): Promise<DatosRendicion> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
   if (!puede(plan, "finanzas")) throw new Error("Las finanzas están disponibles desde el plan Estándar.");
   const hoy = hoyEnChile();

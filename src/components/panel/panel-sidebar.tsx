@@ -272,7 +272,7 @@ export function PanelSidebar({
   conSubsidios?: boolean;
 }) {
   const pathname = usePathname();
-  const inicio = rol === "ADMIN" ? "/panel" : rol === "TESORERO" ? "/panel/caja" : "/panel/lecturas";
+  const inicio = rol === "ADMIN" ? "/panel" : rol === "TESORERO" || rol === "REVISOR" ? "/panel/caja" : "/panel/lecturas";
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">

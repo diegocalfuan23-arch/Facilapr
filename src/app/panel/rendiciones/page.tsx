@@ -17,7 +17,7 @@ export const metadata: Metadata = {
  * para revisarlas y bajarlas en PDF o Excel. La dirección recuerda el período: ?tipo=trimestre&anio=2026&numero=2.
  */
 export default async function RendicionesPage({ searchParams }: { searchParams: Promise<{ tipo?: string; anio?: string; numero?: string; c?: string }> }) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
 
   // Un plan que no incluye Finanzas no tiene este módulo: no se muestra ni por la dirección directa.

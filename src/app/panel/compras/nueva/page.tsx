@@ -13,8 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default async function NuevaCompraPage({ searchParams }: { searchParams: Promise<{ proveedor?: string; insumo?: string }> }) {
-  const { apr } = await requireFinanzas();
-  if (!puede(apr.plan as Plan, "finanzas")) redirect("/panel/compras");
+  const { apr, user } = await requireFinanzas({ lectura: true });
+  if (!puede(apr.plan as Plan, "finanzas") || user.rol === "REVISOR") redirect("/panel/compras");
 
   const { proveedor, insumo } = await searchParams;
   const [proveedores, insumos] = await Promise.all([listarProveedores(apr.id), listarInsumos(apr.id)]);

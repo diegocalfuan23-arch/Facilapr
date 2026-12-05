@@ -237,7 +237,7 @@ function Detalle({
           </div>
         </section>
 
-        <section className="px-5 py-4">
+        <section data-solo-edicion className="px-5 py-4">
           <p className="mb-2 text-[13px] font-semibold">Ajustar stock</p>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="icon" aria-label="Restar" onClick={() => poner(delta - 1)} className="size-10 rounded-lg border-[#E4E1F0]">

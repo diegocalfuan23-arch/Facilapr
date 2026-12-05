@@ -51,7 +51,7 @@ export async function cuentasDelPanel(aprId: string): Promise<CuentaPanel[]> {
     const filas = await db
       .select({ nombre: usuarios.name, email: usuarios.email, rol: usuarios.rol })
       .from(usuarios)
-      .where(and(eq(usuarios.aprId, aprId), inArray(usuarios.rol, ["ADMIN", "OPERADOR", "TESORERO", "DESACTIVADO", "DESACTIVADO_TESORERO"])));
+      .where(and(eq(usuarios.aprId, aprId), inArray(usuarios.rol, ["ADMIN", "OPERADOR", "TESORERO", "REVISOR", "DESACTIVADO", "DESACTIVADO_TESORERO", "DESACTIVADO_REVISOR"])));
     return filas.map((f) => ({
       nombre: f.nombre,
       email: f.email.toLowerCase(),

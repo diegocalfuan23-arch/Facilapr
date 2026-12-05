@@ -10,12 +10,13 @@ export const TEXTO_CONTRATO: Record<Contrato, string> = {
 export const CARGOS_SUGERIDOS = ["Operador", "Tesorero", "Administrativo", "Presidente", "Secretario", "Gasfíter", "Otro"];
 
 /** Con qué rol entra al panel quien tiene cuenta (o «DESACTIVADO» si la directiva le quitó el acceso). */
-export type AccesoPanel = "ADMIN" | "OPERADOR" | "TESORERO" | "DESACTIVADO";
+export type AccesoPanel = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR" | "DESACTIVADO";
 
 export const TEXTO_ACCESO: Record<AccesoPanel, string> = {
   ADMIN: "Administrador",
   OPERADOR: "Operador",
   TESORERO: "Tesorero",
+  REVISOR: "Revisor de cuentas",
   DESACTIVADO: "Acceso quitado",
 };
 

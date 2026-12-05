@@ -13,7 +13,7 @@ export type ResultadoProduccion = { ok: true } | { ok: false; error: string };
 
 /** Lo que muestra la pantalla de un año: la consulta de TanStack la vuelve a pedir al cambiar de año o guardar. */
 export async function consultarTarifa(anio: number) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "finanzas")) throw new Error("No disponible en tu plan.");
   const hoy = hoyEnChile();
   const d = await datosTarifa(apr.id, anioPedido(String(anio), hoy), hoy, { activos: false });

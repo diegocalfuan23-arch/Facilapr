@@ -5,7 +5,7 @@ import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { invitaciones } from "@/lib/db/schema";
 import { session as sessionTable, user as userTable } from "@/lib/db/auth-schema";
-import { requireAdmin } from "@/lib/apr-session";
+import { requireAdmin, ROLES_DESACTIVADOS, ROLES_EQUIPO, rolDeEquipo, rolDesactivado, type RolEquipo } from "@/lib/apr-session";
 import { LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
 
 export type ResultadoAccion = { ok: true } | { ok: false; error: string };
@@ -39,7 +39,7 @@ export async function desactivarOperador(userId: string): Promise<ResultadoAccio
     where: and(
       eq(userTable.id, userId),
       eq(userTable.aprId, apr.id),
-      inArray(userTable.rol, ["OPERADOR", "TESORERO"])
+      inArray(userTable.rol, [...ROLES_EQUIPO])
     ),
     columns: { id: true, rol: true },
   });
@@ -47,7 +47,7 @@ export async function desactivarOperador(userId: string): Promise<ResultadoAccio
 
   await db
     .update(userTable)
-    .set({ rol: tecnico.rol === "TESORERO" ? "DESACTIVADO_TESORERO" : "DESACTIVADO", updatedAt: new Date() })
+    .set({ rol: rolDesactivado(rolDeEquipo(tecnico.rol)), updatedAt: new Date() })
     .where(eq(userTable.id, tecnico.id));
   await db.delete(sessionTable).where(eq(sessionTable.userId, tecnico.id));
 
@@ -62,7 +62,7 @@ export async function reactivarOperador(userId: string): Promise<ResultadoAccion
     where: and(
       eq(userTable.id, userId),
       eq(userTable.aprId, apr.id),
-      inArray(userTable.rol, ["DESACTIVADO", "DESACTIVADO_TESORERO"])
+      inArray(userTable.rol, ROLES_DESACTIVADOS)
     ),
     columns: { id: true, rol: true },
   });
@@ -70,7 +70,7 @@ export async function reactivarOperador(userId: string): Promise<ResultadoAccion
 
   await db
     .update(userTable)
-    .set({ rol: tecnico.rol === "DESACTIVADO_TESORERO" ? "TESORERO" : "OPERADOR", updatedAt: new Date() })
+    .set({ rol: rolDeEquipo(tecnico.rol), updatedAt: new Date() })
     .where(eq(userTable.id, tecnico.id));
 
   revalidatePath("/panel/tecnicos");
@@ -90,14 +90,15 @@ export async function renovarInvitacion(invitacionId: string): Promise<Resultado
   return { ok: true };
 }
 
-/** Cambia a una persona activa entre operador y tesorero. El tesorero solo existe en los planes con Finanzas. */
-export async function cambiarRolEquipo(userId: string, rol: "OPERADOR" | "TESORERO"): Promise<ResultadoAccion> {
+/** Cambia el rol de una persona activa. El tesorero y el revisor solo existen en los planes con Finanzas. */
+export async function cambiarRolEquipo(userId: string, rol: RolEquipo): Promise<ResultadoAccion> {
   const { apr } = await requireAdmin();
   const plan = apr.plan as Plan;
-  if (rol === "TESORERO" && !puede(plan, "finanzas")) return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
+  if (!ROLES_EQUIPO.includes(rol)) return { ok: false, error: "Rol no válido." };
+  if (rol !== "OPERADOR" && !puede(plan, "finanzas")) return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
 
   const persona = await db.query.user.findFirst({
-    where: and(eq(userTable.id, userId), eq(userTable.aprId, apr.id), inArray(userTable.rol, ["OPERADOR", "TESORERO"])),
+    where: and(eq(userTable.id, userId), eq(userTable.aprId, apr.id), inArray(userTable.rol, [...ROLES_EQUIPO])),
     columns: { id: true, rol: true },
   });
   if (!persona) return { ok: false, error: "No encontramos a esa persona." };

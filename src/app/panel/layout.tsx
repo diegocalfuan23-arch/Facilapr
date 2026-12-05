@@ -32,7 +32,8 @@ export default async function PanelLayout({
 }) {
   const { user, apr } = await requireApr({ tesorero: true });
   const diasPrueba = diasDePrueba(apr.pruebaHasta);
-  const rol = user.rol === "OPERADOR" ? "OPERADOR" : user.rol === "TESORERO" ? "TESORERO" : "ADMIN";
+  const rol = user.rol === "OPERADOR" || user.rol === "TESORERO" || user.rol === "REVISOR" ? user.rol : "ADMIN";
+  const revisor = rol === "REVISOR";
   // El operador trabaja desde el teléfono en terreno: en pantalla chica el
   // marco se vuelve una app (encabezado compacto fijo, sin menú lateral); en
   // escritorio (md:) queda el panel de siempre.
@@ -42,7 +43,7 @@ export default async function PanelLayout({
   // Lo que espera acción: el operador, órdenes por hacer; la directiva, solicitudes por
   // resolver y evidencias por dar de alta. Si la consulta falla, simplemente no hay número.
   const insignias: Record<string, number> = {};
-  if (rol !== "TESORERO") try {
+  if (rol !== "TESORERO" && !revisor) try {
     const [f] = await db
       .select({ n: count() })
       .from(ordenes)
@@ -92,6 +93,11 @@ export default async function PanelLayout({
     <TooltipProvider>
       {/* Cambia la fuente de todo el panel, también la de los diálogos, que se dibujan fuera de él. Se quita sola al salir del panel. */}
       <style>{`html:root{--font-sans:${fuente.style.fontFamily},system-ui,sans-serif}`}</style>
+      {/* El revisor de cuentas solo mira: se esconden los botones de crear, editar y borrar (también en los
+          diálogos, que se dibujan fuera del panel). El servidor igual rechaza cualquier cambio suyo. */}
+      {revisor && (
+        <style>{`body button:has(>[class*="lucide-plus"]),body button:has(>[class*="lucide-pencil"]),body button:has(>[class*="lucide-pen"]),body button:has(>[class*="lucide-square-pen"]),body button:has(>[class*="lucide-trash"]),body a:has(>[class*="lucide-plus"]),body a[href$="/nueva"],body [data-solo-edicion]{display:none!important}`}</style>
+      )}
       <SidebarProvider>
         <PanelSidebar
           apr={apr.nombre}

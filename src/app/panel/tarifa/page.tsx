@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TarifaPage({ searchParams }: { searchParams: Promise<{ anio?: string }> }) {
-  const { apr, user } = await requireFinanzas();
+  const { apr, user } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
   if (!puede(plan, "finanzas")) redirect("/panel");
 

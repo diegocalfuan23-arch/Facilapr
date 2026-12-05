@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { invitaciones } from "@/lib/db/schema";
 import { session as sessionTable, user as userTable } from "@/lib/db/auth-schema";
-import { requireAdmin } from "@/lib/apr-session";
+import { requireAdmin, ROLES_DESACTIVADOS, ROLES_EQUIPO, rolDeEquipo, type RolEquipo } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { cuentasDelPanel, listarTrabajadores } from "@/lib/personal";
 import { TecnicosPanel } from "@/components/panel/tecnicos-panel";
@@ -39,7 +39,7 @@ export default async function TecnicosPage() {
   const tecnicos = await db.query.user.findMany({
     where: and(
       eq(userTable.aprId, apr.id),
-      inArray(userTable.rol, ["OPERADOR", "TESORERO", "DESACTIVADO", "DESACTIVADO_TESORERO"])
+      inArray(userTable.rol, [...ROLES_EQUIPO, ...ROLES_DESACTIVADOS])
     ),
     orderBy: [desc(userTable.createdAt)],
     columns: { id: true, name: true, email: true, createdAt: true, rol: true },
@@ -83,8 +83,8 @@ export default async function TecnicosPage() {
           cargo: cargoPorCorreo.get(t.email.toLowerCase()) ?? null,
           desde: t.createdAt ? t.createdAt.toISOString() : null,
           acceso: haceCuanto(ultimoPorUsuario.get(t.id) ?? null, ahora),
-          activo: t.rol === "OPERADOR" || t.rol === "TESORERO",
-          rol: (t.rol.endsWith("TESORERO") ? "TESORERO" : "OPERADOR") as "OPERADOR" | "TESORERO" | null,
+          activo: (ROLES_EQUIPO as readonly string[]).includes(t.rol),
+          rol: rolDeEquipo(t.rol) as RolEquipo | null,
         })),
         ...sinCuenta.map((f) => ({
           id: `ficha:${f.id}`,
@@ -94,7 +94,7 @@ export default async function TecnicosPage() {
           desde: null as string | null,
           acceso: null as string | null,
           activo: true,
-          rol: null as "OPERADOR" | "TESORERO" | null,
+          rol: null as RolEquipo | null,
         })),
       ]}
       invitacionesPendientes={pendientes.map((i) => ({
@@ -103,7 +103,7 @@ export default async function TecnicosPage() {
         quedan: Math.ceil((i.expiraEn.getTime() - ahora) / DIA_MS),
         expira: i.expiraEn.toISOString(),
         creada: i.createdAt.toISOString(),
-        rol: i.rol === "TESORERO" ? ("TESORERO" as const) : ("OPERADOR" as const),
+        rol: rolDeEquipo(i.rol),
       }))}
       puedeTesorero={puede(apr.plan as Plan, "finanzas")}
     />

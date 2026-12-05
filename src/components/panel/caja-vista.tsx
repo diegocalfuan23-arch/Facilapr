@@ -188,7 +188,7 @@ function TarjetaLugar({ lugar, saldo, antes, onAjustarSaldo }: { lugar: "efectiv
               <ArrowLeftRight className="size-3.5" />
               {efectivo ? "Registrar giro" : "Registrar depósito"}
             </Link>
-            <Button size="sm" variant="ghost" onClick={onAjustarSaldo} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-[#7A3B00] hover:bg-[#FCEBD5]">
+            <Button data-solo-edicion size="sm" variant="ghost" onClick={onAjustarSaldo} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-[#7A3B00] hover:bg-[#FCEBD5]">
               Ajustar saldo inicial
             </Button>
           </div>
@@ -343,7 +343,7 @@ function Arqueo({ resumen, onVerCierre, onDefinirSaldo }: { resumen: ResumenPeri
                 {estado.error}
               </p>
             )}
-            <Button type="submit" disabled={!contado || pendiente} className="mt-auto h-10 w-full rounded-lg font-semibold">
+            <Button data-solo-edicion type="submit" disabled={!contado || pendiente} className="mt-auto h-10 w-full rounded-lg font-semibold">
               {pendiente ? <Loader2 className="animate-spin" /> : <Lock />}
               Cerrar caja del día
             </Button>

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PagosPage({ searchParams }: { searchParams: Promise<{ mp?: string; detalle?: string; registrar?: string }> }) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const { mp, detalle, registrar } = await searchParams;
   const conexionMp = apr.mercadoPagoHabilitado ? await estadoConexion(apr.id) : null;
   const datos = await datosPagos(apr);

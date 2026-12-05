@@ -235,11 +235,11 @@ export function GirosVista({ datos }: { datos: DatosGiros }) {
           <p className="mt-4 text-lg font-semibold">Aún no hay giros ni depósitos</p>
           <p className={`mt-1 max-w-[460px] text-sm ${GRIS}`}>Registra aquí cada vez que lleves la recaudación al banco o saques plata para pagos en efectivo. Así la caja y la cuenta siempre cuadran.</p>
           <div className="mt-5 flex gap-2">
-            <Button variant="outline" onClick={() => setCreando(TIPO_GIRO)} className="h-11 rounded-xl border-[#E4E1F0] font-semibold">
+            <Button data-solo-edicion variant="outline" onClick={() => setCreando(TIPO_GIRO)} className="h-11 rounded-xl border-[#E4E1F0] font-semibold">
               <ArrowUpFromLine className="size-4" />
               Registrar giro
             </Button>
-            <Button onClick={() => setCreando(TIPO_DEPOSITO)} className="h-11 rounded-xl px-5 font-semibold">
+            <Button data-solo-edicion onClick={() => setCreando(TIPO_DEPOSITO)} className="h-11 rounded-xl px-5 font-semibold">
               <ArrowDownToLine className="size-4" />
               Registrar depósito
             </Button>

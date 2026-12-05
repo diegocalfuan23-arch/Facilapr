@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default async function ReciboPage({ params }: Props) {
   const { id } = await params;
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
 
   const recibo = await reciboDeComite(apr.id, id);
   if (!recibo) notFound();

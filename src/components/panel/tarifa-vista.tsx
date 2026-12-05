@@ -213,7 +213,7 @@ export function TarifaVista({
               <p className={cn("text-[15px] font-semibold tabular-nums", agua.noFacturada === null && "text-[#C3C0D2]")}>{agua.noFacturada === null ? "? %" : porcentaje(agua.noFacturada)}</p>
             </div>
           </div>
-          <button type="button" onClick={() => setRegistrando(true)} className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#3A0CE3] text-[13.5px] font-semibold text-white hover:bg-[#3209C9] lg:mt-auto">
+          <button data-solo-edicion type="button" onClick={() => setRegistrando(true)} className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#3A0CE3] text-[13.5px] font-semibold text-white hover:bg-[#3209C9] lg:mt-auto">
             <Gauge className="size-4" aria-hidden />
             Registrar macromedidor
           </button>

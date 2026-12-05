@@ -8,7 +8,7 @@ import { generarTarifaPdf } from "@/lib/tarifa-pdf";
 
 /** Los antecedentes tarifarios de un año en PDF: ?anio=2026. Solo quien ve Finanzas, y solo en planes que lo incluyen. */
 export async function GET(req: NextRequest) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
   if (!puede(plan, "finanzas")) return new Response("No disponible en tu plan.", { status: 403 });
 

@@ -521,7 +521,7 @@ export type PagoRegistrado = {
 
 /** Los pagos ya registrados de una boleta, del más reciente al más antiguo. */
 export async function pagosDeBoleta(boletaId: string): Promise<PagoRegistrado[]> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const filas = await db
     .select({
       id: pagos.id,

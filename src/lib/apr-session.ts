@@ -8,13 +8,23 @@ import { session as sessionTable, user as userTable } from "@/lib/db/auth-schema
 import { basePortal } from "@/lib/portal-socio";
 import { cerrarPruebaSiVencio } from "@/lib/prueba";
 
-export type RolPanel = "ADMIN" | "OPERADOR" | "TESORERO";
+export type RolPanel = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR";
+
+/** Los roles que el administrador invita desde Equipo. El revisor de cuentas ve Finanzas sin poder cambiar nada. */
+export const ROLES_EQUIPO = ["OPERADOR", "TESORERO", "REVISOR"] as const;
+export type RolEquipo = (typeof ROLES_EQUIPO)[number];
 
 /**
- * Un usuario desactivado por la directiva. Se guarda el rol que tenía (operador o tesorero) en el
- * propio valor, para poder devolvérselo al reactivarlo.
+ * Un usuario desactivado por la directiva. Se guarda el rol que tenía en el propio valor
+ * (DESACTIVADO es el operador; DESACTIVADO_TESORERO, DESACTIVADO_REVISOR), para devolvérselo al reactivarlo.
  */
-export const estaDesactivado = (rol: string | null | undefined) => rol === "DESACTIVADO" || rol === "DESACTIVADO_TESORERO";
+export const estaDesactivado = (rol: string | null | undefined) => !!rol?.startsWith("DESACTIVADO");
+export const rolDesactivado = (rol: RolEquipo) => (rol === "OPERADOR" ? "DESACTIVADO" : `DESACTIVADO_${rol}`);
+export const ROLES_DESACTIVADOS = ROLES_EQUIPO.map(rolDesactivado);
+/** El rol de equipo que tenía (o tiene) una cuenta, esté activa o desactivada. */
+export const rolDeEquipo = (rol: string): RolEquipo => (rol.endsWith("TESORERO") ? "TESORERO" : rol.endsWith("REVISOR") ? "REVISOR" : "OPERADOR");
+/** Los que solo entran a Finanzas: el tesorero y el revisor de cuentas. */
+const soloFinanzas = (rol: string | null | undefined) => rol === "TESORERO" || rol === "REVISOR";
 
 /**
  * Devuelve la sesión y el APR al que pertenece el usuario. Redirige a /login
@@ -52,8 +62,8 @@ export async function requireApr(opciones: { tesorero?: boolean } = {}) {
       if (user.rol === "SOCIO") {
         redirect(apr.slug ? await basePortal(apr.slug) : "/login");
       }
-      // El tesorero solo entra a Finanzas: todo lo demás lo devuelve a su Caja.
-      if (user.rol === "TESORERO" && !opciones.tesorero) redirect("/panel/caja");
+      // El tesorero y el revisor solo entran a Finanzas: todo lo demás los devuelve a la Caja.
+      if (soloFinanzas(user.rol) && !opciones.tesorero) redirect("/panel/caja");
       // Si la prueba gratuita ya terminó, el comité vuelve a su plan antes de mostrar nada.
       return { user, apr: await cerrarPruebaSiVencio(apr) };
     }
@@ -105,9 +115,16 @@ export async function requireAdmin() {
 /**
  * Para las pantallas y acciones de Finanzas (pagos, caja, compras, reportes, inventario): las puede
  * usar el administrador y el tesorero. Un operador vuelve a sus lecturas.
+ * El revisor de cuentas solo pasa con `lectura: true` (pantallas, PDF y consultas). Todo lo que
+ * guarda, edita o borra llama sin esa opción, así que el revisor nunca puede cambiar nada.
  */
-export async function requireFinanzas() {
+export async function requireFinanzas(opciones: { lectura?: boolean } = {}) {
   const { user, apr } = await requireApr({ tesorero: true });
+
+  if (user.rol === "REVISOR") {
+    if (!opciones.lectura) throw new Error("El revisor de cuentas solo puede ver, no hacer cambios.");
+    return { user, apr };
+  }
 
   if (user.rol !== "ADMIN" && user.rol !== "TESORERO") {
     redirect("/panel/lecturas");

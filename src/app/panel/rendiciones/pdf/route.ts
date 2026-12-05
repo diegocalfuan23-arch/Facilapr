@@ -11,7 +11,7 @@ import { periodoDeParametros } from "@/lib/rendicion-periodo";
  * quien ve Finanzas, y solo en planes que lo incluyen. Dirección: ?tipo=trimestre&anio=2026&numero=2
  */
 export async function GET(req: NextRequest) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
   if (!puede(plan, "finanzas")) return new Response("No disponible en tu plan.", { status: 403 });
 

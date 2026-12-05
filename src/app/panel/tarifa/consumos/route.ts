@@ -18,7 +18,7 @@ const celda = (v: string | number) => {
  * para calcular la tarifa no se necesitan.
  */
 export async function GET(req: NextRequest) {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ lectura: true });
   if (!puede(apr.plan as Plan, "finanzas")) return new Response("No disponible en tu plan.", { status: 403 });
 
   const anio = anioPedido(req.nextUrl.searchParams.get("anio"), hoyEnChile());
