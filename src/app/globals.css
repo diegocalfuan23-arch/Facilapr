@@ -225,7 +225,8 @@ body {
 }
 
 /*
- * Barra de desplazamiento de todas las páginas: azul de la marca, sin fondo y más corta que la caja.
+ * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja.
+ * Está oculta y aparece solo con el mouse encima de lo que se desplaza (el sidebar, una lista…).
  * Chrome, Edge y Safari usan las -webkit- (permiten ancho exacto y acortar el riel); las estándar
  * quedan solo para Firefox, porque si Chrome las ve, ignora las -webkit-.
  */
@@ -233,7 +234,10 @@ body {
   @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+      scrollbar-color: transparent transparent;
+    }
+    *:hover {
+      scrollbar-color: color-mix(in oklch, var(--primary) 30%, transparent) transparent;
     }
   }
 
@@ -256,19 +260,27 @@ body {
   }
 
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--primary) 55%, transparent);
+    background: transparent;
     border-radius: 999px;
   }
 
+  :hover::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--primary);
+    background: color-mix(in oklch, var(--primary) 55%, transparent);
   }
 }
 
-/* Se mantiene por las pantallas que ya la usan: ahora es la misma barra azul de todo el panel. */
+/* Se mantiene por las pantallas que ya la usan: ahora es la misma barra de todo el panel. */
 @utility scroll-fino {
   @supports not selector(::-webkit-scrollbar) {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
+    scrollbar-color: transparent transparent;
+
+    &:hover {
+      scrollbar-color: color-mix(in oklch, var(--primary) 30%, transparent) transparent;
+    }
   }
 }
