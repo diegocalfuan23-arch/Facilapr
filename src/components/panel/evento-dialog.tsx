@@ -1,21 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, Loader2, Plus, X } from "lucide-react";
 import { guardarEvento, type ResultadoEvento } from "@/app/panel/calendario/actions";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { AVISOS_SOCIOS, CATEGORIAS_EVENTO, REPETICIONES, type AvisoSocios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
-
-/** Los tipos de evento con su color: las categorías de los eventos propios, más los feriados. */
-export const TIPO_EVENTO: Record<string, { texto: string; c: string; soft: string; ink: string }> = {
-  ASAMBLEA: { texto: "Asamblea", c: "#10B981", soft: "#ECFDF5", ink: "#065F46" },
-  REUNION: { texto: "Reunión", c: "#3A0CE3", soft: "#F1EEFF", ink: "#2A07A8" },
-  VISITA: { texto: "Visita", c: "#0EA5E9", soft: "#F0F9FF", ink: "#075985" },
-  MANTENCION: { texto: "Mantención", c: "#64748B", soft: "#F1F5F9", ink: "#334155" },
-  PLAZO: { texto: "Plazo o trámite", c: "#F59E0B", soft: "#FFFBEB", ink: "#92400E" },
-  OTRO: { texto: "Otro", c: "#A9A6B8", soft: "#F6F5FA", ink: "#4B4766" },
-  FERIADO: { texto: "Feriado", c: "#F43F5E", soft: "#FFF1F2", ink: "#9F1239" },
-};
+import { AVISOS_SOCIOS, mapaDeTipos, REPETICIONES, type AvisoSocios, type EventoPropio, type Repeticion, type TipoEvento } from "@/lib/calendario-comun";
+import { CrearTipo } from "@/components/panel/tipos-evento";
 
 const DIA = 86_400_000;
 const aUtc = (iso: string) => {
@@ -50,12 +40,17 @@ const CAMPO = "h-11 w-full min-w-0 rounded-xl bg-[#F6F5FA] px-3.5 text-[14px] ou
 const ETIQUETA = "mb-1.5 block text-[12.5px] font-medium text-[#6E6A86]";
 
 /** Crear o editar un evento del calendario. Con `evento` null, parte en `fechaInicial`. */
-export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { evento: EventoPropio | null; fechaInicial: string; onCerrar: () => void; onGuardado: (mensaje: string) => void }) {
+export function EventoDialog({ evento, fechaInicial, tipos: tiposComite, onCerrar, onGuardado, onTipoCreado }: { evento: EventoPropio | null; fechaInicial: string; tipos: TipoEvento[]; onCerrar: () => void; onGuardado: (mensaje: string) => void; onTipoCreado: (nombre: string) => void }) {
   const [resultado, enviar, pendiente] = useActionState<ResultadoEvento | null, FormData>(guardarEvento, null);
   const editando = evento !== null;
 
   const [titulo, setTitulo] = useState(evento?.titulo ?? "");
-  const [categoria, setCategoria] = useState(evento?.categoria ?? "REUNION");
+  // Los tipos creados aquí se ven al tiro, antes de que la lista del comité se vuelva a pedir.
+  const [creados, setCreados] = useState<TipoEvento[]>([]);
+  const [creando, setCreando] = useState(false);
+  const tipos = [...tiposComite, ...creados.filter((n) => !tiposComite.some((t) => t.clave === n.clave))];
+  const estilos = mapaDeTipos(tipos);
+  const [categoria, setCategoria] = useState(evento?.categoria ?? (tipos.some((t) => t.clave === "REUNION") ? "REUNION" : (tipos[0]?.clave ?? "OTRO")));
   const [todoElDia, setTodoElDia] = useState(evento ? !evento.hora : false);
   const [fecha, setFecha] = useState(evento?.fecha ?? fechaInicial);
   const [hora, setHora] = useState(evento?.hora ?? "10:00");
@@ -115,8 +110,8 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
             <div>
               <span className={ETIQUETA}>Tipo</span>
               <div role="radiogroup" aria-label="Tipo" className="grid grid-cols-3 gap-1.5">
-                {CATEGORIAS_EVENTO.map(({ valor }) => {
-                  const c = TIPO_EVENTO[valor];
+                {tipos.map(({ clave: valor }) => {
+                  const c = estilos[valor];
                   const on = categoria === valor;
                   return (
                     <button
@@ -125,7 +120,8 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
                       role="radio"
                       aria-checked={on}
                       onClick={() => setCategoria(valor)}
-                      className="flex h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-medium transition"
+                      title={c.texto}
+                      className="flex h-10 min-w-0 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-medium transition"
                       style={on ? { background: c.soft, color: c.ink, boxShadow: `inset 0 0 0 1.5px ${c.c}` } : { boxShadow: "inset 0 0 0 1px #ECEAF4", color: "#5E5A78" }}
                     >
                       <span className="size-2 shrink-0 rounded-full" style={{ background: c.c }} />
@@ -133,9 +129,28 @@ export function EventoDialog({ evento, fechaInicial, onCerrar, onGuardado }: { e
                     </button>
                   );
                 })}
+                {!creando && (
+                  <button type="button" onClick={() => setCreando(true)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#D6D1EC] text-[13px] font-medium text-[#3A0CE3] hover:bg-[#F8F6FF]">
+                    <Plus className="size-3.5" />
+                    Nuevo tipo
+                  </button>
+                )}
               </div>
+              {creando && (
+                <div className="mt-2">
+                  <CrearTipo
+                    usados={tipos.map((t) => t.color)}
+                    onCancelar={() => setCreando(false)}
+                    onCreado={(clave, nombre, color) => {
+                      setCreados((l) => [...l, { clave, nombre, color }]);
+                      setCategoria(clave);
+                      setCreando(false);
+                      onTipoCreado(nombre);
+                    }}
+                  />
+                </div>
+              )}
             </div>
-
             <div className="space-y-2">
               <span className={ETIQUETA}>Cuándo</span>
               <input type="date" name="fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha" required className={CAMPO} />

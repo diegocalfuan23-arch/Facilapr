@@ -5,16 +5,16 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Megaphone, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
 import { avisarSocios, eliminarEvento } from "@/app/panel/calendario/actions";
 import { consultarCalendario } from "@/app/panel/calendario/consulta-actions";
-import { EventoDialog, Hoja, TIPO_EVENTO } from "@/components/panel/evento-dialog";
+import { EventoDialog, Hoja } from "@/components/panel/evento-dialog";
+import { GestionTipos } from "@/components/panel/tipos-evento";
 import type { EventoCalendario } from "@/lib/calendario";
-import { rangoDelMes, REPETICIONES, type EventoPropio } from "@/lib/calendario-comun";
+import { mapaDeTipos, rangoDelMes, REPETICIONES, TIPO_FERIADO, TIPO_OTRO, type EstiloTipo, type EventoPropio } from "@/lib/calendario-comun";
 import type { DatosCalendario } from "@/lib/calendario-datos";
 import { avisarCambio, INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-const TIPOS = Object.keys(TIPO_EVENTO);
 
 const DIA = 86_400_000;
 const aUtc = (iso: string) => {
@@ -63,21 +63,17 @@ const minutoChile = () => {
   return Number(h) * 60 + Number(m);
 };
 
-/** El tipo con que se muestra un evento: su categoría, o el más parecido si viene de otro módulo. */
-function tipoDe(e: EventoCalendario) {
-  if (e.tipo === "EVENTO") return e.categoria && TIPO_EVENTO[e.categoria] ? e.categoria : "OTRO";
-  if (e.tipo === "FERIADO") return "FERIADO";
-  if (e.tipo === "VENCIMIENTO") return "PLAZO";
-  if (e.tipo === "AUSENCIA") return "OTRO";
-  return "MANTENCION";
+/** El tipo con que se muestra un evento: su categoría, o el más parecido si viene de otro módulo (o «Otro» si el comité lo eliminó). */
+function tipoSegun(e: EventoCalendario, mapa: Record<string, EstiloTipo>) {
+  const pedido = e.tipo === "EVENTO" ? e.categoria : e.tipo === "FERIADO" ? TIPO_FERIADO : e.tipo === "VENCIMIENTO" ? "PLAZO" : e.tipo === "AUSENCIA" ? TIPO_OTRO : "MANTENCION";
+  return pedido && mapa[pedido] ? pedido : TIPO_OTRO;
 }
 
 const horario = (e: EventoCalendario) =>
   e.hora ? (e.horaFin ? `${e.hora} – ${e.horaFin}` : e.hora) : e.hasta > e.desde ? `Del ${Number(e.desde.slice(8))} al ${Number(e.hasta.slice(8))}, todo el día` : "Todo el día";
 const ordenar = (a: EventoCalendario, b: EventoCalendario) => (a.hora ? 1 : 0) - (b.hora ? 1 : 0) || (a.hora ?? "").localeCompare(b.hora ?? "");
 
-function Detalle({ e, propio }: { e: EventoCalendario; propio?: EventoPropio }) {
-  const c = TIPO_EVENTO[tipoDe(e)];
+function Detalle({ e, propio, c }: { e: EventoCalendario; propio?: EventoPropio; c: EstiloTipo }) {
   const fila = (Icono: LucideIcon, contenido: React.ReactNode) => (
     <div className="flex gap-3 py-3">
       <Icono className="mt-0.5 size-4 shrink-0 text-[#A9A6B8]" aria-hidden />
@@ -154,7 +150,11 @@ export function CalendarioVista({
     placeholderData: keepPreviousData,
     refetchInterval: INTERVALO_RAPIDO,
   });
-  const { eventos, propios, proximo } = data ?? datos;
+  const { eventos, propios, proximo, tipos } = data ?? datos;
+  const TIPO_EVENTO = mapaDeTipos(tipos);
+  const TIPOS = Object.keys(TIPO_EVENTO);
+  const tipoDe = (e: EventoCalendario) => tipoSegun(e, TIPO_EVENTO);
+  const [gestionando, setGestionando] = useState(false);
   // Deja listos el mes anterior y el siguiente, para que cambiar de mes sea instantáneo.
   useEffect(() => {
     for (const n of [-1, 1]) {
@@ -391,7 +391,13 @@ export function CalendarioVista({
         </div>
 
         <div>
-          <p className="px-1 text-[11.5px] font-semibold tracking-[0.08em] text-[#A9A6B8] uppercase">Tipos de evento</p>
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[11.5px] font-semibold tracking-[0.08em] text-[#A9A6B8] uppercase">Tipos de evento</p>
+            <button type="button" onClick={() => setGestionando(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold text-[#3A0CE3] hover:bg-[#F1EEFF]">
+              <Pencil className="size-3" />
+              Editar
+            </button>
+          </div>
           <ul className="mt-2 space-y-0.5">
             {TIPOS.map((t) => {
               const off = ocultos.includes(t);
@@ -410,6 +416,12 @@ export function CalendarioVista({
               );
             })}
           </ul>
+          <button type="button" onClick={() => setGestionando(true)} className="mt-1 flex w-full items-center gap-3 rounded-lg px-1.5 py-1.5 text-[13.5px] font-medium text-[#3A0CE3] hover:bg-[#F7F6FB]">
+            <span className="grid size-[18px] place-items-center rounded-[5px] border-[1.5px] border-dashed border-[#B9ACFF]">
+              <Plus className="size-3" />
+            </span>
+            Agregar tipo
+          </button>
         </div>
 
         {proximo && (
@@ -602,11 +614,24 @@ export function CalendarioVista({
             ) : undefined
           }
         >
-          <Detalle e={abierto} propio={abiertoPropio} />
+          <Detalle e={abierto} propio={abiertoPropio} c={TIPO_EVENTO[tipoDe(abierto)]} />
         </Hoja>
       )}
 
-      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={cerrarEditor} onGuardado={guardado} />}
+      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} tipos={tipos} onCerrar={cerrarEditor} onGuardado={guardado} onTipoCreado={(n) => guardado(`Tipo "${n}" creado`)} />}
+      {gestionando && (
+        <Hoja titulo="Tipos de evento del comité" onCerrar={() => setGestionando(false)}>
+          <GestionTipos
+            tipos={tipos}
+            uso={(clave) => propios.filter((p) => p.categoria === clave).length}
+            usoFeriados={eventos.filter((e) => e.tipo === "FERIADO").length}
+            onCambio={(m) => {
+              refrescar();
+              if (m) avisar(m);
+            }}
+          />
+        </Hoja>
+      )}
       {aviso && (
         <div role="status" className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl bg-[#110C2E] px-4 py-2.5 text-[13.5px] font-medium text-white shadow-xl">
           {aviso}

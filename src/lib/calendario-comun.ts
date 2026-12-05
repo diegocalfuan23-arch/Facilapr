@@ -1,13 +1,56 @@
 /** Lo del calendario que usan tanto el servidor como la pantalla (sin base de datos). */
 
-export const CATEGORIAS_EVENTO = [
-  { valor: "ASAMBLEA", texto: "Asamblea" },
-  { valor: "REUNION", texto: "Reunión" },
-  { valor: "VISITA", texto: "Visita" },
-  { valor: "MANTENCION", texto: "Mantención" },
-  { valor: "PLAZO", texto: "Plazo o trámite" },
-  { valor: "OTRO", texto: "Otro" },
+/** Los colores que puede elegir el comité para un tipo de evento: el color, su fondo suave y su tinta. */
+export const PALETA_TIPOS = [
+  { c: "#3A0CE3", soft: "#F1EEFF", ink: "#2A07A8" },
+  { c: "#10B981", soft: "#ECFDF5", ink: "#065F46" },
+  { c: "#0EA5E9", soft: "#F0F9FF", ink: "#075985" },
+  { c: "#F59E0B", soft: "#FFFBEB", ink: "#92400E" },
+  { c: "#EC4899", soft: "#FDF2F8", ink: "#9D174D" },
+  { c: "#8B5CF6", soft: "#F5F3FF", ink: "#5B21B6" },
+  { c: "#14B8A6", soft: "#F0FDFA", ink: "#115E59" },
+  { c: "#64748B", soft: "#F1F5F9", ink: "#334155" },
 ] as const;
+
+/** «Otro»: no se puede eliminar; ahí caen los eventos de un tipo eliminado. */
+export const TIPO_OTRO = "OTRO";
+const OTRO_ESTILO = { c: "#A9A6B8", soft: "#F6F5FA", ink: "#4B4766" };
+/** Los feriados se cargan solos: no son un tipo que el comité edite. */
+export const TIPO_FERIADO = "FERIADO";
+export const FERIADO_ESTILO = { texto: "Feriados", c: "#F43F5E", soft: "#FFF1F2", ink: "#9F1239" };
+
+/** Los tipos con que parte cada comité. */
+export const TIPOS_DE_FABRICA = [
+  { clave: "ASAMBLEA", nombre: "Asamblea", color: PALETA_TIPOS[1].c },
+  { clave: "REUNION", nombre: "Reunión", color: PALETA_TIPOS[0].c },
+  { clave: "VISITA", nombre: "Visita", color: PALETA_TIPOS[2].c },
+  { clave: "MANTENCION", nombre: "Mantención", color: PALETA_TIPOS[7].c },
+  { clave: "PLAZO", nombre: "Plazo o trámite", color: PALETA_TIPOS[3].c },
+  { clave: TIPO_OTRO, nombre: "Otro", color: OTRO_ESTILO.c },
+] as const;
+
+/** Un tipo de evento del comité. */
+export type TipoEvento = { clave: string; nombre: string; color: string };
+
+export type EstiloTipo = { texto: string; c: string; soft: string; ink: string };
+
+/** El fondo y la tinta de un color de la paleta (o gris si no está). */
+export function estiloDeColor(color: string) {
+  return PALETA_TIPOS.find((p) => p.c === color) ?? (color === OTRO_ESTILO.c ? OTRO_ESTILO : { c: color, soft: "#F6F5FA", ink: "#4B4766" });
+}
+
+/** Los tipos del comité con su estilo, más los feriados al final. */
+export function mapaDeTipos(tipos: TipoEvento[]): Record<string, EstiloTipo> {
+  // Los feriados van justo después de «Otro», como en la lista del comité; los tipos nuevos, al final.
+  const mapa: Record<string, EstiloTipo> = {};
+  for (const t of tipos) {
+    mapa[t.clave] = { texto: t.nombre, ...estiloDeColor(t.color) };
+    if (t.clave === TIPO_OTRO) mapa[TIPO_FERIADO] = FERIADO_ESTILO;
+  }
+  if (!mapa[TIPO_OTRO]) mapa[TIPO_OTRO] = { texto: "Otro", ...OTRO_ESTILO };
+  if (!mapa[TIPO_FERIADO]) mapa[TIPO_FERIADO] = FERIADO_ESTILO;
+  return mapa;
+}
 
 export const REPETICIONES = [
   { valor: "NO", texto: "No se repite" },

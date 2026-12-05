@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-or
 import { db } from "@/lib/db";
 import { ausencias, boletas, diasCalendario, eventosComite, incidentes, labores, socios, trabajadores } from "@/lib/db/schema";
 import { FERIADOS_NACIONALES } from "@/lib/feriados";
-import { CATEGORIAS_EVENTO, finDe, inicios, type AvisoSocios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
+import { TIPOS_DE_FABRICA, finDe, inicios, type AvisoSocios, type EventoPropio, type Repeticion } from "@/lib/calendario-comun";
 import { puede, type Plan } from "@/lib/planes";
 
 /**
@@ -96,7 +96,7 @@ export async function eventosDelComite(aprId: string, plan: Plan, desde: string,
   const eventos: EventoCalendario[] = [];
 
   for (const p of filasPropios) {
-    const categoria = CATEGORIAS_EVENTO.find((c) => c.valor === p.categoria)?.texto ?? "Evento";
+    const categoria = TIPOS_DE_FABRICA.find((c) => c.clave === p.categoria)?.nombre ?? "Evento";
     for (const inicio of inicios(p, desde, hasta)) {
       eventos.push({
         id: p.repetir === "NO" ? `evento-${p.id}` : `evento-${p.id}-${inicio}`,

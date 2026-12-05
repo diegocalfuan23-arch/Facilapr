@@ -1832,6 +1832,28 @@ export const eventosComite = pgTable(
   (table) => [index("EventoComite_aprId_fecha_idx").on(table.aprId, table.fecha)]
 );
 
+/**
+ * Los tipos de evento de cada comité (Asamblea, Reunión… o los que cree). `clave` es lo que guarda el evento en
+ * `categoria`: las de fábrica en mayúsculas (ASAMBLEA, OTRO…), las nuevas un id. Uno eliminado queda archivado, para que
+ * no vuelvan los de fábrica. Los feriados no son un tipo: se cargan solos.
+ */
+export const tiposEvento = pgTable(
+  "TipoEvento",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    clave: text("clave").notNull(),
+    nombre: text("nombre").notNull(),
+    /** Uno de los colores de la paleta (hex). */
+    color: text("color").notNull(),
+    archivado: boolean("archivado").notNull().default(false),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("TipoEvento_aprId_clave_key").on(table.aprId, table.clave)]
+);
+
 /** Un arranque del comité: un punto de conexión a la red que abastece a uno o más socios. */
 export const arranques = pgTable(
   "Arranque",
