@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
 import { eliminarEvento } from "@/app/panel/calendario/actions";
+import { consultarCalendario } from "@/app/panel/calendario/consulta-actions";
 import { EventoDialog, Hoja, TIPO_EVENTO } from "@/components/panel/evento-dialog";
 import type { EventoCalendario } from "@/lib/calendario";
-import { REPETICIONES, type EventoPropio } from "@/lib/calendario-comun";
+import { rangoDelMes, REPETICIONES, type EventoPropio } from "@/lib/calendario-comun";
+import type { DatosCalendario } from "@/lib/calendario-datos";
+import { avisarCambio, INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -110,25 +112,15 @@ function Detalle({ e, propio }: { e: EventoCalendario; propio?: EventoPropio }) 
 export function CalendarioVista({
   vista: vistaInicial,
   fecha,
-  mes,
   hoy,
-  desde,
-  hasta,
-  eventos,
-  propios,
-  proximo,
+  datos,
 }: {
   vista: VistaCalendario;
   /** El día elegido al abrir. */
   fecha: string;
-  /** El primer día del mes que se muestra. */
-  mes: string;
   hoy: string;
-  desde: string;
-  hasta: string;
-  eventos: EventoCalendario[];
-  propios: EventoPropio[];
-  proximo: EventoCalendario | null;
+  /** Los eventos del mes de `fecha`, ya cargados por el servidor. */
+  datos: DatosCalendario;
 }) {
   const [aviso, setAviso] = useState("");
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -138,14 +130,45 @@ export function CalendarioVista({
     reloj.current = setTimeout(() => setAviso(""), 2200);
   }, []);
   const [borrando, iniciar] = useTransition();
-  const router = useRouter();
+  const cliente = useQueryClient();
   const [vista, setVista] = useState(vistaInicial);
   const [sel, setSel] = useState(fecha);
   const ahora = useSyncExternalStore(suscribirReloj, minutoChile, () => null);
+
+  // El mes del día elegido: se pide al servidor (y se guarda) cada vez que cambia; mientras llega, se ve el anterior.
+  const { mes, desde, hasta } = rangoDelMes(sel);
+  const mesInicial = rangoDelMes(fecha).mes;
+  const { data } = useQuery({
+    queryKey: ["calendario", mes],
+    queryFn: () => consultarCalendario(mes),
+    initialData: mes === mesInicial ? datos : undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: INTERVALO_RAPIDO,
+  });
+  const { eventos, propios, proximo } = data ?? datos;
+  // Deja listos el mes anterior y el siguiente, para que cambiar de mes sea instantáneo.
+  useEffect(() => {
+    for (const n of [-1, 1]) {
+      const otro = sumarMeses(mes, n);
+      void cliente.prefetchQuery({ queryKey: ["calendario", otro], queryFn: () => consultarCalendario(otro), staleTime: 60_000 });
+    }
+  }, [cliente, mes]);
+  const refrescar = useCallback(() => {
+    void cliente.invalidateQueries({ queryKey: ["calendario"] });
+    avisarCambio("calendario");
+  }, [cliente]);
+  const guardado = useCallback(
+    (mensaje: string) => {
+      refrescar();
+      avisar(mensaje);
+    },
+    [refrescar, avisar],
+  );
   const [ocultos, setOcultos] = useState<string[]>([]);
   const [abierto, setAbierto] = useState<EventoCalendario | null>(null);
   // null: cerrado; { evento: null }: uno nuevo.
   const [editor, setEditor] = useState<{ evento: EventoPropio | null; fecha: string } | null>(null);
+  const cerrarEditor = () => setEditor(null);
 
   const visibles = eventos.filter((e) => !ocultos.includes(tipoDe(e)));
   const delDia = (d: string) => visibles.filter((e) => e.desde <= d && e.hasta >= d).sort(ordenar);
@@ -157,17 +180,15 @@ export function CalendarioVista({
   const semanaSel = Math.floor(Math.max(0, celdas.indexOf(sel)) / 7) * 7;
 
   const url = (f: string, v: VistaCalendario = vista) => `/panel/calendario?fecha=${f}${v === "mes" ? "" : `&vista=${v}`}`;
-  // Dentro de las semanas ya cargadas se mueve sin pedir nada; fuera, pide ese mes al servidor.
+  // Cambia el día y la vista sin recargar; la dirección queda al día por si se recarga o se comparte.
   const irA = (d: string, v: VistaCalendario = vista) => {
-    if (d >= desde && d <= hasta) {
-      setSel(d);
-      setVista(v);
-      window.history.replaceState(null, "", url(d, v));
-    } else router.push(url(d, v));
+    setSel(d);
+    setVista(v);
+    window.history.replaceState(null, "", url(d, v));
   };
   const lunesSel = sumar(sel, -dow(sel));
   const semana = Array.from({ length: 7 }, (_, i) => sumar(lunesSel, i));
-  const mover = (n: number) => (vista === "mes" ? router.push(url(sumarMeses(mes, n))) : irA(sumar(sel, n * (vista === "semana" ? 7 : 1))));
+  const mover = (n: number) => irA(vista === "mes" ? sumarMeses(mes, n) : sumar(sel, n * (vista === "semana" ? 7 : 1)));
   const propioDe = (e: EventoCalendario) => (e.eventoId ? propios.find((p) => p.id === e.eventoId) : undefined);
   const alternar = (t: string) => setOcultos((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
   const crearEn = (d: string) => {
@@ -180,6 +201,7 @@ export function CalendarioVista({
       const r = await eliminarEvento(p.id);
       if (r.ok) {
         setAbierto(null);
+        refrescar();
         avisar("Evento eliminado");
       } else avisar(r.error);
     });
@@ -316,12 +338,12 @@ export function CalendarioVista({
               {MESES[Number(mes.slice(5, 7)) - 1]} {mes.slice(0, 4)}
             </p>
             <div className="flex">
-              <Link href={url(sumarMeses(mes, -1))} aria-label="Mes anterior" className="grid size-7 place-items-center rounded-lg text-[#6E6A86] hover:bg-[#F4F3FA]">
+              <button type="button" onClick={() => irA(sumarMeses(mes, -1))} aria-label="Mes anterior" className="grid size-7 place-items-center rounded-lg text-[#6E6A86] hover:bg-[#F4F3FA]">
                 <ChevronLeft className="size-4" />
-              </Link>
-              <Link href={url(sumarMeses(mes, 1))} aria-label="Mes siguiente" className="grid size-7 place-items-center rounded-lg text-[#6E6A86] hover:bg-[#F4F3FA]">
+              </button>
+              <button type="button" onClick={() => irA(sumarMeses(mes, 1))} aria-label="Mes siguiente" className="grid size-7 place-items-center rounded-lg text-[#6E6A86] hover:bg-[#F4F3FA]">
                 <ChevronRight className="size-4" />
-              </Link>
+              </button>
             </div>
           </div>
           <div className="mt-2 grid grid-cols-7 text-center">
@@ -554,7 +576,7 @@ export function CalendarioVista({
         </Hoja>
       )}
 
-      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={() => setEditor(null)} onGuardado={avisar} />}
+      {editor && <EventoDialog evento={editor.evento} fechaInicial={editor.fecha} onCerrar={cerrarEditor} onGuardado={guardado} />}
       {aviso && (
         <div role="status" className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl bg-[#110C2E] px-4 py-2.5 text-[13.5px] font-medium text-white shadow-xl">
           {aviso}

@@ -6,6 +6,9 @@ import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Gauge, Inf
 import { cambiarTitular, crearArranque, editarArranque, quitarArranque, ubicarArranque, type ResultadoArranques } from "@/app/panel/arranques/actions";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useConfirmar } from "@/components/ui/confirmar";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { consultarArranques } from "@/app/panel/arranques/consulta-actions";
+import { avisarCambio, INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { MOTIVOS_TRASPASO, SEGMENTOS_SSR, type ArranqueDePersona, type PersonaConArranques, type Punto, type SiguienteNumero } from "@/lib/arranques-comun";
 
 // Leaflet necesita `window`: los mapas se cargan solo en el navegador.
@@ -422,7 +425,15 @@ function Transferir({ a, dueno, personas, onCerrar, onListo }: { a: ArranqueDePe
 type ModalAbierto = { tipo: "nuevo"; pre: PersonaConArranques | null } | { tipo: "editar"; a: ArranqueDePersona } | { tipo: "transferir"; a: ArranqueDePersona; dueno: PersonaConArranques } | null;
 
 /** Los arranques del comité (desde el plan Estándar): cada titular con sus arranques, por arranque o en el mapa. */
-export function ArranquesVista({ personas, siguiente, ivaComite }: { personas: PersonaConArranques[]; siguiente: SiguienteNumero; ivaComite: boolean }) {
+export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicial, ivaComite }: { personas: PersonaConArranques[]; siguiente: SiguienteNumero; ivaComite: boolean }) {
+  const cliente = useQueryClient();
+  // Parte con lo que trajo el servidor y se mantiene al día sola: cada pocos segundos y al volver a la pestaña.
+  const { data } = useQuery({ queryKey: ["arranques"], queryFn: () => consultarArranques(), initialData: { personas: iniciales, siguiente: siguienteInicial }, refetchInterval: INTERVALO_RAPIDO });
+  const { personas, siguiente } = data;
+  const refrescar = useCallback(() => {
+    void cliente.invalidateQueries({ queryKey: ["arranques"] });
+    avisarCambio("arranques", "socios");
+  }, [cliente]);
   const { confirmar, dialogo } = useConfirmar();
   const [ocupado, iniciar] = useTransition();
   const [vista, setVista] = useState<"titulares" | "arranques" | "mapa">("titulares");
@@ -443,9 +454,10 @@ export function ArranquesVista({ personas, siguiente, ivaComite }: { personas: P
   const listo = useCallback(
     (m: string) => {
       setModal(null);
+      refrescar();
       avisar(m);
     },
-    [avisar],
+    [avisar, refrescar],
   );
 
   const todos = personas.flatMap((p) => p.arranques.map((a) => ({ a, p })));
@@ -475,6 +487,7 @@ export function ArranquesVista({ personas, siguiente, ivaComite }: { personas: P
   function ubicar(a: ArranqueDePersona, punto: Punto) {
     iniciar(async () => {
       const r = await ubicarArranque(a.id, punto);
+      if (r.ok) refrescar();
       avisar(r.ok ? (r.mensaje ?? "Arranque ubicado") : r.error);
     });
   }
@@ -483,7 +496,10 @@ export function ArranquesVista({ personas, siguiente, ivaComite }: { personas: P
     if (!(await confirmar({ titulo: `¿Quitar el arranque N.º ${num(a)}?`, descripcion: "Si ya tiene lecturas o boletas, queda de baja y se guarda su historial.", boton: "Quitar" }))) return;
     iniciar(async () => {
       const r = await quitarArranque(a.id);
-      if (r.ok) setModal(null);
+      if (r.ok) {
+        setModal(null);
+        refrescar();
+      }
       avisar(r.ok ? (r.mensaje ?? "Arranque quitado") : r.error);
     });
   }

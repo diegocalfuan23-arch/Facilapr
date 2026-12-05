@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { listarPersonasConArranques } from "@/lib/arranques";
 import { ArranquesVista } from "@/components/panel/arranques-vista";
+import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
 export const metadata: Metadata = {
   title: "Arranques",
@@ -16,5 +17,9 @@ export default async function ArranquesPage() {
   if (!puede(apr.plan as Plan, "arranques")) redirect("/panel");
 
   const { personas, siguiente } = await listarPersonasConArranques(apr.id);
-  return <ArranquesVista personas={personas} siguiente={siguiente} ivaComite={apr.incluyeIva} />;
+  return (
+    <ConsultasProvider>
+      <ArranquesVista personas={personas} siguiente={siguiente} ivaComite={apr.incluyeIva} />
+    </ConsultasProvider>
+  );
 }

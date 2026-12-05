@@ -85,3 +85,17 @@ export function inicios(e: Pick<EventoPropio, "fecha" | "fechaFin" | "repetir" |
 export function finDe(e: Pick<EventoPropio, "fecha" | "fechaFin">, inicio: string) {
   return aIso(aUtc(inicio) + (aUtc(e.fechaFin) - aUtc(e.fecha)));
 }
+
+/**
+ * Las semanas que muestra la grilla del mes de `fecha`, de lunes a domingo: incluye los días del mes anterior y del
+ * siguiente que caen en ellas. Devuelve `mes` (su primer día), `desde` y `hasta`.
+ */
+export function rangoDelMes(fecha: string) {
+  const [a, m] = fecha.split("-").map(Number);
+  const primero = new Date(Date.UTC(a, m - 1, 1));
+  const ultimo = new Date(Date.UTC(a, m, 0));
+  const DIA = 86_400_000;
+  const desde = new Date(primero.getTime() - ((primero.getUTCDay() + 6) % 7) * DIA);
+  const hasta = new Date(ultimo.getTime() + ((7 - ultimo.getUTCDay()) % 7) * DIA);
+  return { mes: primero.toISOString().slice(0, 10), desde: desde.toISOString().slice(0, 10), hasta: hasta.toISOString().slice(0, 10) };
+}
