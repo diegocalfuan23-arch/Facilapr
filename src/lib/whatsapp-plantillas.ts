@@ -10,7 +10,8 @@ type Definicion = { nombre: string; texto: string; ejemplos: string[] };
 export const PLANTILLAS_FACILAPR: Definicion[] = [
   {
     nombre: PLANTILLA_EVENTO,
-    texto: "Hola {{1}}, {{2}} te avisa: {{3}}, el {{4}}. Lugar: {{5}}.\n\nTe esperamos.",
+    texto:
+      "Hola {{1}}, te escribimos de parte de {{2}} para avisarte de una actividad del comité de agua.\n\nActividad: {{3}}\nFecha y hora: {{4}}\nLugar: {{5}}\n\nTu participación es importante para el comité y para toda la comunidad. Te esperamos.",
     ejemplos: ["Juan", "APR Los Aromos", "Asamblea general", "sábado 13 de diciembre a las 15:00", "Sede social"],
   },
 ];

@@ -11,8 +11,8 @@ import { cupoWhatsapp } from "@/lib/whatsapp-cupo";
 
 /**
  * Plantilla de utilidad en la cuenta de Facilapr (Meta), idioma es_CL. Cuerpo:
- * «Hola {{1}}, {{2}} te avisa: {{3}}, el {{4}}. Lugar: {{5}}.\n\nTe esperamos.» (se crea desde el superadmin:
- * ver whatsapp-plantillas.ts).
+ * {{1}} nombre, {{2}} comité, {{3}} actividad, {{4}} fecha y hora, {{5}} lugar. El texto está en
+ * whatsapp-plantillas.ts, desde donde la crea el superadmin.
  */
 export const PLANTILLA_EVENTO = "evento_comite";
 
