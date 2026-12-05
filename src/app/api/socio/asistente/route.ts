@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
     where: eq(socios.userId, session.user.id),
     with: {
       apr: {
-        columns: { nombre: true, plan: true, diasGraciaCorte: true, diasAvisoCorte: true, costoReconexion: true },
+        columns: { nombre: true, plan: true, diasGraciaCorte: true, boletasParaCorte: true, diasAvisoCorte: true, costoReconexion: true },
       },
     },
   });

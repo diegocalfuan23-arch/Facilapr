@@ -138,7 +138,9 @@ export async function morososParaCorte(
   /** Socios con acuerdo de pago activo que va atrasado: se listan, avisando que tienen un acuerdo. */
   acuerdosAtrasados: Map<string, number> = new Map(),
   /** El último aviso de cada socio: solo cuenta si es posterior al vencimiento de su boleta más antigua. */
-  avisos: Map<string, Date> = new Map()
+  avisos: Map<string, Date> = new Map(),
+  /** Boletas vencidas que debe tener el socio para listarse (Configuración → Cortes). */
+  minBoletas = 1
 ): Promise<MorosoFila[]> {
   const limite = new Date(Date.now() - diasGracia * 86_400_000);
   const ahora = Date.now();
@@ -168,7 +170,7 @@ export async function morososParaCorte(
     .groupBy(socios.id, socios.nombre, socios.rut, socios.direccion, socios.telefono);
 
   return filas
-    .filter((f) => !excluirSocioIds.has(f.socioId))
+    .filter((f) => !excluirSocioIds.has(f.socioId) && f.cantidad >= minBoletas)
     .map((f) => ({
       socioId: f.socioId,
       nombre: f.nombre,
