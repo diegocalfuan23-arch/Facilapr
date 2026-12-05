@@ -107,7 +107,7 @@ function Detalle({ e, propio, c }: { e: EventoCalendario; propio?: EventoPropio;
             <Megaphone className="size-4" />
             {propio.avisadoAt ? "Socios avisados por WhatsApp" : "Los socios no han sido avisados"}
           </p>
-          {!propio.avisadoAt && <p className="mt-1 pl-6 text-[12.5px] text-[#8D89A6]">Envía un comunicado con la fecha y el lugar. Descuenta de la cuota mensual de plantillas.</p>}
+          {!propio.avisadoAt && <p className="mt-1 pl-6 text-[12.5px] text-[#8D89A6]">Les llega un WhatsApp con la fecha y el lugar. Descuenta de la cuota mensual de plantillas.</p>}
         </div>
       )}
     </div>
@@ -607,7 +607,7 @@ export function CalendarioVista({
                 {!abiertoPropio.avisadoAt && (
                   <button type="button" onClick={() => avisarASocios(abiertoPropio)} disabled={borrando} className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-[#3A0CE3] text-[14px] font-semibold text-white hover:bg-[#3209C9] disabled:opacity-60">
                     {borrando ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
-                    Avisar a socios
+                    Avisar por WhatsApp
                   </button>
                 )}
               </div>
