@@ -341,9 +341,9 @@ export function CalendarioVista({
   const abiertoPropio = abierto ? propioDe(abierto) : undefined;
 
   return (
-    <div className="-mx-4 -mt-4 text-[#15132B] sm:-mx-6 sm:-mt-6 lg:-mb-28 lg:grid lg:h-[calc(100svh-3.5rem)] lg:grid-cols-[288px_1fr] lg:overflow-hidden">
+    <div className="-mx-4 -mt-4 text-[#15132B] sm:-mx-6 sm:-mt-6 lg:-mb-28 lg:grid lg:h-[calc(100svh-3.5rem)] lg:grid-cols-[288px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
       {/* ── Columna izquierda ── */}
-      <aside className="hidden flex-col gap-6 overflow-y-auto border-r border-[#E9E7F2] bg-white px-5 py-6 lg:flex">
+      <aside className="hidden min-h-0 flex-col gap-6 overflow-y-auto border-r border-[#E9E7F2] bg-white px-5 py-6 *:shrink-0 lg:flex">
         <button
           type="button"
           onClick={() => crearEn(sel)}
