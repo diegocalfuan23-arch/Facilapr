@@ -1,16 +1,26 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { exigirSecreto, respuesta } from "@/lib/interno";
-import { PLANTILLAS_FACILAPR, crearPlantilla, plantillasEnMeta } from "@/lib/whatsapp-plantillas";
+import { PLANTILLAS_FACILAPR, crearPlantilla, crearPlantillaLibre, plantillasEnMeta } from "@/lib/whatsapp-plantillas";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Plantillas de WhatsApp del número de Facilapr, pedidas por el panel de super admin: sin `crear` las lista; con
- * `crear` pide a Meta crear esa plantilla (solo las de PLANTILLAS_FACILAPR) y devuelve la lista actualizada.
+ * Plantillas de WhatsApp del número de Facilapr, pedidas por el panel de super admin. Sin nada, las lista; con
+ * `crear`, pide a Meta una de las de PLANTILLAS_FACILAPR; con `nueva`, una escrita a mano. Siempre devuelve la lista.
  * El token de Meta no sale de aquí. Protegido por el secreto compartido (SUPERADMIN_API_SECRET).
  */
-const cuerpoSchema = z.object({ crear: z.string().max(100).optional() });
+const cuerpoSchema = z.object({
+  crear: z.string().max(100).optional(),
+  nueva: z
+    .object({
+      nombre: z.string().max(512),
+      categoria: z.enum(["UTILITY", "MARKETING"]),
+      texto: z.string().max(1024),
+      ejemplos: z.array(z.string().max(200)).max(30),
+    })
+    .optional(),
+});
 
 export async function POST(req: NextRequest) {
   const noAutorizado = exigirSecreto(req);
@@ -19,8 +29,9 @@ export async function POST(req: NextRequest) {
   const parsed = cuerpoSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return respuesta(400, { error: "Datos inválidos." });
 
-  if (parsed.data.crear) {
-    const c = await crearPlantilla(parsed.data.crear);
+  const { crear, nueva } = parsed.data;
+  if (crear || nueva) {
+    const c = crear ? await crearPlantilla(crear) : await crearPlantillaLibre(nueva!);
     if (!c.ok) return respuesta(400, { error: c.error });
   }
 

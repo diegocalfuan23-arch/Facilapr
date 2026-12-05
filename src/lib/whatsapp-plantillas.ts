@@ -66,6 +66,28 @@ export async function plantillasEnMeta(): Promise<Resultado<PlantillaMeta[]>> {
 export async function crearPlantilla(nombre: string): Promise<Resultado<{ estado: string }>> {
   const p = PLANTILLAS_FACILAPR.find((x) => x.nombre === nombre);
   if (!p) return { ok: false, error: "Esa plantilla no está en la lista de Facilapr." };
+  return enviarAMeta({ ...p, categoria: "UTILITY" });
+}
+
+export type NuevaPlantilla = { nombre: string; categoria: "UTILITY" | "MARKETING"; texto: string; ejemplos: string[] };
+
+/** Las variables {{n}} del texto, en orden y sin repetir. */
+export const variablesDe = (texto: string) => [...new Set([...texto.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+
+/** Una plantilla escrita a mano en el superadmin: se revisa lo que Meta rechazaría sin explicar bien. */
+export async function crearPlantillaLibre(p: NuevaPlantilla): Promise<Resultado<{ estado: string }>> {
+  if (!/^[a-z0-9_]{1,512}$/.test(p.nombre)) return { ok: false, error: "El nombre solo admite minúsculas, números y guion bajo." };
+  const texto = p.texto.trim();
+  if (!texto) return { ok: false, error: "Falta el texto." };
+  const vars = variablesDe(texto);
+  if (vars.some((n, i) => n !== i + 1)) return { ok: false, error: "Las variables deben ir seguidas: {{1}}, {{2}}, {{3}}…" };
+  if (/^\{\{\d+\}\}/.test(texto) || /\{\{\d+\}\}$/.test(texto)) return { ok: false, error: "El texto no puede empezar ni terminar con una variable." };
+  const ejemplos = p.ejemplos.slice(0, vars.length).map((e) => e.trim());
+  if (ejemplos.length !== vars.length || ejemplos.some((e) => !e)) return { ok: false, error: "Falta un ejemplo para cada variable." };
+  return enviarAMeta({ nombre: p.nombre, categoria: p.categoria, texto, ejemplos });
+}
+
+async function enviarAMeta(p: NuevaPlantilla): Promise<Resultado<{ estado: string }>> {
   const c = credenciales();
   if (!c.ok) return c;
   const r = await llamar<{ status?: string }>(graph(`${c.datos.waba}/message_templates`), {
@@ -74,8 +96,8 @@ export async function crearPlantilla(nombre: string): Promise<Resultado<{ estado
     body: JSON.stringify({
       name: p.nombre,
       language: idioma(),
-      category: "UTILITY",
-      components: [{ type: "BODY", text: p.texto, example: { body_text: [p.ejemplos] } }],
+      category: p.categoria,
+      components: [{ type: "BODY", text: p.texto, ...(p.ejemplos.length ? { example: { body_text: [p.ejemplos] } } : {}) }],
     }),
   });
   if (!r.ok) return r;
