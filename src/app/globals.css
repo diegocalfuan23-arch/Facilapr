@@ -225,20 +225,26 @@ body {
 }
 
 /*
- * Barra de desplazamiento de todas las páginas: azul suave de la marca y sin fondo. Está oculta y aparece solo
- * con el mouse encima de lo que se desplaza (el sidebar, una lista…).
- * Chrome, Edge y Firefox usan las propiedades estándar: son las únicas que Chrome vuelve a dibujar al pasar el
- * mouse (con «:hover::-webkit-scrollbar-thumb» la barra quedaba invisible para siempre). Safari, que no las
- * tiene, usa las -webkit- de más abajo, siempre visibles y suaves.
+ * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja
+ * (el riel deja 32px libres arriba y abajo). Está oculta y aparece solo con el mouse encima de lo que se
+ * desplaza (el sidebar, una lista…).
+ * Chrome, Edge y Safari usan las -webkit-, las únicas que permiten acortar el riel. Para que Chrome vuelva a
+ * dibujar la barra al pasar el mouse, el color no se pone con «:hover::-webkit-scrollbar-thumb» (eso dejaba la
+ * barra invisible) sino con la variable --barra del propio elemento: al cambiar su estilo, Chrome redibuja.
+ * Firefox, que no tiene las -webkit-, usa las estándar (ahí el largo lo decide el navegador).
  */
 @layer base {
-  @supports (scrollbar-color: auto) {
+  * {
+    --barra: transparent;
+  }
+  *:hover {
+    --barra: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
-    }
-    *:hover {
-      scrollbar-color: color-mix(in oklch, var(--primary) 35%, transparent) transparent;
+      scrollbar-color: var(--barra) transparent;
     }
   }
 
@@ -249,7 +255,7 @@ body {
 
   ::-webkit-scrollbar-track {
     background: transparent;
-    margin: 12px;
+    margin: 32px;
   }
 
   ::-webkit-scrollbar-corner {
@@ -261,7 +267,7 @@ body {
   }
 
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--primary) 25%, transparent);
+    background: var(--barra);
     border-radius: 999px;
   }
 
@@ -272,12 +278,9 @@ body {
 
 /* Se mantiene por las pantallas que ya la usan: ahora es la misma barra de todo el panel. */
 @utility scroll-fino {
-  @supports (scrollbar-color: auto) {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+  --barra: transparent;
 
-    &:hover {
-      scrollbar-color: color-mix(in oklch, var(--primary) 35%, transparent) transparent;
-    }
+  &:hover {
+    --barra: color-mix(in oklch, var(--primary) 35%, transparent);
   }
 }
