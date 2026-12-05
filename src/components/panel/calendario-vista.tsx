@@ -605,9 +605,9 @@ export function CalendarioVista({
                   Editar
                 </button>
                 {!abiertoPropio.avisadoAt && (
-                  <button type="button" onClick={() => avisarASocios(abiertoPropio)} disabled={borrando} className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-[#3A0CE3] text-[14px] font-semibold text-white hover:bg-[#3209C9] disabled:opacity-60">
+                  <button type="button" onClick={() => avisarASocios(abiertoPropio)} disabled={borrando} className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#3A0CE3] px-4 text-[14px] font-semibold text-white hover:bg-[#3209C9] disabled:opacity-60">
                     {borrando ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
-                    Avisar por WhatsApp
+                    Enviar WhatsApp
                   </button>
                 )}
               </div>
