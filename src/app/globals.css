@@ -225,35 +225,42 @@ body {
 }
 
 /*
- * Barra de desplazamiento fina y suave: un pulgar redondeado de gris claro, que se
- * oscurece al pasar el mouse, y sin las flechas de la barra nativa de Windows.
+ * Barra de desplazamiento de todas las páginas: fina, azul de la marca y sin fondo.
+ * Chrome, Edge y Firefox usan las propiedades estándar; Safari, las -webkit- (más abajo):
+ * Chrome ignora las -webkit- cuando hay estándar, así que no se pisan.
  */
-@utility scroll-fino {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
-
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
   }
 
-  &::-webkit-scrollbar-track {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
-  &::-webkit-scrollbar-button {
+  ::-webkit-scrollbar-button {
     display: none;
   }
 
-  &::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--foreground) 18%, transparent);
-    border: 2px solid transparent;
-    background-clip: padding-box;
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--primary) 55%, transparent);
     border-radius: 999px;
   }
 
-  &::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklch, var(--foreground) 34%, transparent);
-    background-clip: padding-box;
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--primary);
   }
+}
+
+/* Se mantiene por las pantallas que ya la usan: ahora es la misma barra azul de todo el panel. */
+@utility scroll-fino {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--primary) 55%, transparent) transparent;
 }
