@@ -19,7 +19,7 @@ const aFecha = (iso: string) => {
 /** El lunes de la semana de una fecha. */
 const lunes = (d: Date) => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DIA);
 
-export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ fecha?: string }> }) {
+export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ fecha?: string; vista?: string }> }) {
   const { apr } = await requireAdmin();
   const plan = apr.plan as Plan;
   if (!calendarioDisponible(plan)) redirect("/panel");
@@ -47,5 +47,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
   const proximo = siguientes.find((e) => e.tipo !== "FERIADO" && e.desde >= hoy) ?? null;
   const propiosTodos = [...propios, ...propiosSiguientes.filter((p) => !propios.some((q) => q.id === p.id))];
 
-  return <CalendarioVista key={`${desde}`} mes={`${fecha.slice(0, 7)}-01`} hoy={hoy} desde={desde} hasta={hasta} eventos={eventos} propios={propiosTodos} proximo={proximo} />;
+  const vista = pedido.vista === "semana" || pedido.vista === "dia" ? pedido.vista : "mes";
+
+  return <CalendarioVista key={`${desde}`} vista={vista} fecha={fecha} mes={`${fecha.slice(0, 7)}-01`} hoy={hoy} desde={desde} hasta={hasta} eventos={eventos} propios={propiosTodos} proximo={proximo} />;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Pencil, Plus, Repeat, Trash2, type LucideIcon } from "lucide-react";
 import { eliminarEvento } from "@/app/panel/calendario/actions";
 import { EventoDialog, Hoja, TIPO_EVENTO } from "@/components/panel/evento-dialog";
@@ -31,6 +32,34 @@ const largo = (iso: string) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 const diasEntre = (a: string, b: string) => Math.round((aUtc(b).getTime() - aUtc(a).getTime()) / DIA);
+const corto = (iso: string) => `${Number(iso.slice(8))} ${MESES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
+
+export type VistaCalendario = "mes" | "semana" | "dia";
+const VISTAS: [VistaCalendario, string][] = [
+  ["mes", "Mes"],
+  ["semana", "Semana"],
+  ["dia", "Día"],
+];
+
+/* La grilla por horas de Semana y Día: de 07:00 a 22:00, 52 px por hora. */
+const H0 = 7;
+const H1 = 22;
+const PX = 52;
+const minutos = (h: string) => {
+  const [a, b] = h.split(":").map(Number);
+  return a * 60 + (b || 0);
+};
+const enGrilla = (m: number) => Math.min(Math.max(m - H0 * 60, 0), (H1 - H0) * 60);
+
+/** La hora de ahora en Chile, en minutos; null en el servidor. Se actualiza cada minuto. */
+const suscribirReloj = (aviso: () => void) => {
+  const id = setInterval(aviso, 60_000);
+  return () => clearInterval(id);
+};
+const minutoChile = () => {
+  const [h, m] = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).split(":");
+  return Number(h) * 60 + Number(m);
+};
 
 /** El tipo con que se muestra un evento: su categoría, o el más parecido si viene de otro módulo. */
 function tipoDe(e: EventoCalendario) {
@@ -79,6 +108,8 @@ function Detalle({ e, propio }: { e: EventoCalendario; propio?: EventoPropio }) 
 }
 
 export function CalendarioVista({
+  vista: vistaInicial,
+  fecha,
   mes,
   hoy,
   desde,
@@ -87,6 +118,9 @@ export function CalendarioVista({
   propios,
   proximo,
 }: {
+  vista: VistaCalendario;
+  /** El día elegido al abrir. */
+  fecha: string;
   /** El primer día del mes que se muestra. */
   mes: string;
   hoy: string;
@@ -104,7 +138,10 @@ export function CalendarioVista({
     reloj.current = setTimeout(() => setAviso(""), 2200);
   }, []);
   const [borrando, iniciar] = useTransition();
-  const [sel, setSel] = useState(hoy.slice(0, 7) === mes.slice(0, 7) ? hoy : mes);
+  const router = useRouter();
+  const [vista, setVista] = useState(vistaInicial);
+  const [sel, setSel] = useState(fecha);
+  const ahora = useSyncExternalStore(suscribirReloj, minutoChile, () => null);
   const [ocultos, setOcultos] = useState<string[]>([]);
   const [abierto, setAbierto] = useState<EventoCalendario | null>(null);
   // null: cerrado; { evento: null }: uno nuevo.
@@ -119,7 +156,18 @@ export function CalendarioVista({
   const diasConEventos = celdas.filter((d) => delMes(d) && delDia(d).length > 0);
   const semanaSel = Math.floor(Math.max(0, celdas.indexOf(sel)) / 7) * 7;
 
-  const url = (f: string) => `/panel/calendario?fecha=${f}`;
+  const url = (f: string, v: VistaCalendario = vista) => `/panel/calendario?fecha=${f}${v === "mes" ? "" : `&vista=${v}`}`;
+  // Dentro de las semanas ya cargadas se mueve sin pedir nada; fuera, pide ese mes al servidor.
+  const irA = (d: string, v: VistaCalendario = vista) => {
+    if (d >= desde && d <= hasta) {
+      setSel(d);
+      setVista(v);
+      window.history.replaceState(null, "", url(d, v));
+    } else router.push(url(d, v));
+  };
+  const lunesSel = sumar(sel, -dow(sel));
+  const semana = Array.from({ length: 7 }, (_, i) => sumar(lunesSel, i));
+  const mover = (n: number) => (vista === "mes" ? router.push(url(sumarMeses(mes, n))) : irA(sumar(sel, n * (vista === "semana" ? 7 : 1))));
   const propioDe = (e: EventoCalendario) => (e.eventoId ? propios.find((p) => p.id === e.eventoId) : undefined);
   const alternar = (t: string) => setOcultos((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
   const crearEn = (d: string) => {
@@ -138,18 +186,114 @@ export function CalendarioVista({
   }
 
   const navegacion = (
-    <div className="flex items-center rounded-xl bg-white ring-1 ring-[#E4E0F2]">
-      <Link href={url(sumarMeses(mes, -1))} aria-label="Mes anterior" className="grid size-10 place-items-center text-[#5E5A78] hover:text-[#16132B]">
-        <ChevronLeft className="size-4" />
-      </Link>
-      <Link href={url(hoy)} onClick={() => setSel(hoy)} className="grid h-10 place-items-center border-x border-[#F0EEF8] px-3.5 text-[13.5px] font-semibold">
-        Hoy
-      </Link>
-      <Link href={url(sumarMeses(mes, 1))} aria-label="Mes siguiente" className="grid size-10 place-items-center text-[#5E5A78] hover:text-[#16132B]">
-        <ChevronRight className="size-4" />
-      </Link>
-    </div>
+    <>
+      <div role="tablist" aria-label="Vista" className="flex rounded-xl bg-white p-1 ring-1 ring-[#E4E0F2]">
+        {VISTAS.map(([v, texto]) => (
+          <button key={v} type="button" role="tab" aria-selected={vista === v} onClick={() => irA(sel, v)} className={`h-8 rounded-lg px-3 text-[13px] font-medium transition ${vista === v ? "bg-[#110C2E] text-white" : "text-[#5E5A78] hover:text-[#16132B]"}`}>
+            {texto}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center rounded-xl bg-white ring-1 ring-[#E4E0F2]">
+        <button type="button" onClick={() => mover(-1)} aria-label="Anterior" className="grid size-10 place-items-center text-[#5E5A78] hover:text-[#16132B]">
+          <ChevronLeft className="size-4" />
+        </button>
+        <button type="button" onClick={() => irA(hoy)} className="grid h-10 place-items-center border-x border-[#F0EEF8] px-3.5 text-[13.5px] font-semibold">
+          Hoy
+        </button>
+        <button type="button" onClick={() => mover(1)} aria-label="Siguiente" className="grid size-10 place-items-center text-[#5E5A78] hover:text-[#16132B]">
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+    </>
   );
+
+  /** La grilla por horas de uno o varios días (Semana y Día). */
+  const grilla = (ds: string[]) => {
+    const una = ds.length === 1;
+    const columnas = { gridTemplateColumns: `56px repeat(${ds.length}, minmax(0,1fr))` };
+    return (
+      <div className="overflow-x-auto">
+        <div className={una ? "" : "min-w-[680px]"}>
+          <div className="grid border-b border-[#F0EEF8]" style={columnas}>
+            <span />
+            {ds.map((d) => (
+              <button key={d} type="button" onClick={() => irA(d, "dia")} className={`flex items-center gap-2 border-l border-[#F0EEF8] px-3 py-2.5 text-left ${una ? "" : "justify-center"}`}>
+                <span className={`text-[12px] font-medium ${dow(d) > 4 ? "text-[#A9A6B8]" : "text-[#6E6A86]"}`}>{una ? DIAS_LARGOS[dow(d)].replace(/^./, (c) => c.toUpperCase()) : DIAS[dow(d)]}</span>
+                <span className={`grid size-7 place-items-center rounded-full text-[14px] font-semibold tabular-nums ${d === hoy ? "bg-[#3A0CE3] text-white" : d === sel && !una ? "bg-[#EEEAFF] text-[#3A0CE3]" : ""}`}>{Number(d.slice(8))}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid border-b border-[#F0EEF8]" style={columnas}>
+            <span className="py-2 pr-2 text-right text-[11px] text-[#A9A6B8]">Día</span>
+            {ds.map((d) => (
+              <div key={d} className="min-h-[34px] space-y-0.5 border-l border-[#F0EEF8] p-1">
+                {delDia(d)
+                  .filter((e) => !e.hora)
+                  .map((e) => {
+                    const c = TIPO_EVENTO[tipoDe(e)];
+                    return (
+                      <button key={e.id} type="button" onClick={() => setAbierto(e)} className="block w-full truncate rounded-md px-2 py-[3px] text-left text-[12px] font-medium" style={{ background: c.soft, color: c.ink, boxShadow: `inset 3px 0 0 ${c.c}` }}>
+                        {e.titulo}
+                      </button>
+                    );
+                  })}
+              </div>
+            ))}
+          </div>
+          <div className="grid" style={columnas}>
+            <div className="relative" style={{ height: (H1 - H0) * PX }}>
+              {Array.from({ length: H1 - H0 }, (_, h) => (
+                <p key={h} style={{ top: h * PX - (h ? 7 : 0) }} className="absolute right-2 text-[11px] text-[#A9A6B8] tabular-nums">
+                  {String(h + H0).padStart(2, "0")}:00
+                </p>
+              ))}
+            </div>
+            {ds.map((d) => (
+              <div
+                key={d}
+                onDoubleClick={() => crearEn(d)}
+                className={`relative border-l border-[#F0EEF8] ${dow(d) > 4 ? "bg-[#FBFAFD]" : ""}`}
+                style={{ height: (H1 - H0) * PX, backgroundImage: "linear-gradient(#F1F0F6 1px, transparent 1px)", backgroundSize: `100% ${PX}px` }}
+              >
+                {d === hoy && ahora !== null && ahora >= H0 * 60 && ahora <= H1 * 60 && (
+                  <div className="pointer-events-none absolute inset-x-0 z-10 flex items-center" style={{ top: (enGrilla(ahora) / 60) * PX }}>
+                    <span className="-ml-1 size-2 rounded-full bg-rose-500" />
+                    <span className="h-px flex-1 bg-rose-500" />
+                  </div>
+                )}
+                {delDia(d)
+                  .filter((e) => e.hora)
+                  .map((e) => {
+                    const c = TIPO_EVENTO[tipoDe(e)];
+                    const ini = minutos(e.hora as string);
+                    const fin = e.horaFin && minutos(e.horaFin) > ini ? minutos(e.horaFin) : ini + 60;
+                    const top = (enGrilla(ini) / 60) * PX;
+                    const alto = Math.max(30, ((enGrilla(fin) - enGrilla(ini)) / 60) * PX - 3);
+                    const lugar = propioDe(e)?.lugar;
+                    const detalle = propioDe(e)?.descripcion ?? e.detalle;
+                    return (
+                      <button key={e.id} type="button" onClick={() => setAbierto(e)} style={{ top, height: alto, background: c.soft, boxShadow: `inset 3px 0 0 ${c.c}` }} className="absolute inset-x-1 overflow-hidden rounded-lg px-2.5 py-1.5 text-left transition hover:brightness-[0.98]">
+                        <p className="truncate text-[12.5px] font-semibold" style={{ color: c.ink }}>
+                          {e.titulo}
+                        </p>
+                        {alto > 40 && (
+                          <p className="truncate text-[11.5px] text-[#6E6A86] tabular-nums">
+                            {horario(e)}
+                            {una && lugar ? ` · ${lugar}` : ""}
+                          </p>
+                        )}
+                        {una && alto > 90 && detalle && <p className="mt-1 line-clamp-2 text-[12px] text-[#6E6A86]">{detalle}</p>}
+                      </button>
+                    );
+                  })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const abiertoPropio = abierto ? propioDe(abierto) : undefined;
 
@@ -192,7 +336,7 @@ export function CalendarioVista({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => setSel(d)}
+                  onClick={() => irA(d)}
                   className={`relative mx-auto grid size-8 place-items-center rounded-full text-[12.5px] tabular-nums transition ${d === hoy ? "bg-[#3A0CE3] font-semibold text-white" : d === sel ? "bg-[#EEEAFF] font-semibold text-[#3A0CE3]" : !delMes(d) ? "text-[#CFCCDC]" : "text-[#3F3B58] hover:bg-[#F4F3FA]"}`}
                 >
                   {Number(d.slice(8))}
@@ -241,10 +385,10 @@ export function CalendarioVista({
       <main className="flex min-h-0 min-w-0 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <h1 className="text-[24px] font-semibold tracking-[-0.02em] sm:text-[28px]">
-            {MESES[Number(mes.slice(5, 7)) - 1]}
-            <span className="ml-2 font-normal text-[#A9A6B8]">{mes.slice(0, 4)}</span>
+            {vista === "mes" ? MESES[Number(mes.slice(5, 7)) - 1] : vista === "semana" ? `${corto(semana[0])} – ${corto(semana[6])}` : largo(sel)}
+            {vista !== "dia" && <span className="ml-2 font-normal text-[#A9A6B8]">{vista === "semana" ? semana[6].slice(0, 4) : mes.slice(0, 4)}</span>}
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {navegacion}
             <button type="button" onClick={() => crearEn(sel)} aria-label="Nuevo evento" className="grid size-10 place-items-center rounded-xl bg-[#3A0CE3] text-white lg:hidden">
               <Plus className="size-4" />
@@ -252,8 +396,10 @@ export function CalendarioVista({
           </div>
         </div>
 
+        {vista !== "mes" && <div className="mx-4 mb-6 overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6">{grilla(vista === "semana" ? semana : [sel])}</div>}
+
         {/* PC y tablet: la grilla */}
-        <div className="mx-4 mb-4 hidden min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6 sm:mb-6 md:flex">
+        <div className={`mx-4 mb-4 hidden min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white ring-1 ring-[#E9E7F2] sm:mx-6 sm:mb-6 ${vista === "mes" ? "md:flex" : ""}`}>
           <div className="grid grid-cols-7 border-b border-[#F0EEF8]">
             {DIAS.map((d, i) => (
               <p key={d} className={`px-3 py-2.5 text-[12px] font-medium ${i > 4 ? "text-[#A9A6B8]" : "text-[#6E6A86]"}`}>
@@ -275,7 +421,12 @@ export function CalendarioVista({
                 >
                   <div className="flex items-center justify-between pb-0.5 pl-1.5">
                     <span
-                      className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12.5px] tabular-nums ${d === hoy ? "bg-[#3A0CE3] font-semibold text-white" : fuera ? "text-[#CFCCDC]" : d === sel ? "font-semibold text-[#3A0CE3]" : "font-medium text-[#4B4766]"}`}
+                      onClick={(x) => {
+                        x.stopPropagation();
+                        irA(d, "dia");
+                      }}
+                      title="Ver día"
+                      className={`grid h-6 min-w-6 cursor-pointer place-items-center rounded-full px-1 text-[12.5px] tabular-nums hover:ring-1 hover:ring-[#D9D1FF] ${d === hoy ? "bg-[#3A0CE3] font-semibold text-white" : fuera ? "text-[#CFCCDC]" : d === sel ? "font-semibold text-[#3A0CE3]" : "font-medium text-[#4B4766]"}`}
                     >
                       {d.slice(8) === "01" ? `1 ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}` : Number(d.slice(8))}
                     </span>
@@ -319,7 +470,7 @@ export function CalendarioVista({
         </div>
 
         {/* Celular: la semana del día elegido y la agenda del mes */}
-        <div className="md:hidden">
+        <div className={vista === "mes" ? "md:hidden" : "hidden"}>
           <div className="mx-4 grid grid-cols-7 rounded-2xl bg-white p-1.5 ring-1 ring-[#E9E7F2]">
             {celdas.slice(semanaSel, semanaSel + 7).map((d, i) => (
               <button key={d} type="button" onClick={() => setSel(d)} className={`flex flex-col items-center gap-0.5 rounded-xl py-2 ${d === sel ? "bg-[#110C2E] text-white" : ""}`}>
