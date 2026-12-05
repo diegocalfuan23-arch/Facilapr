@@ -225,19 +225,20 @@ body {
 }
 
 /*
- * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja.
- * Está oculta y aparece solo con el mouse encima de lo que se desplaza (el sidebar, una lista…).
- * Chrome, Edge y Safari usan las -webkit- (permiten ancho exacto y acortar el riel); las estándar
- * quedan solo para Firefox, porque si Chrome las ve, ignora las -webkit-.
+ * Barra de desplazamiento de todas las páginas: azul suave de la marca y sin fondo. Está oculta y aparece solo
+ * con el mouse encima de lo que se desplaza (el sidebar, una lista…).
+ * Chrome, Edge y Firefox usan las propiedades estándar: son las únicas que Chrome vuelve a dibujar al pasar el
+ * mouse (con «:hover::-webkit-scrollbar-thumb» la barra quedaba invisible para siempre). Safari, que no las
+ * tiene, usa las -webkit- de más abajo, siempre visibles y suaves.
  */
 @layer base {
-  @supports not selector(::-webkit-scrollbar) {
+  @supports (scrollbar-color: auto) {
     * {
       scrollbar-width: thin;
       scrollbar-color: transparent transparent;
     }
     *:hover {
-      scrollbar-color: color-mix(in oklch, var(--primary) 30%, transparent) transparent;
+      scrollbar-color: color-mix(in oklch, var(--primary) 35%, transparent) transparent;
     }
   }
 
@@ -260,12 +261,8 @@ body {
   }
 
   ::-webkit-scrollbar-thumb {
-    background: transparent;
+    background: color-mix(in oklch, var(--primary) 25%, transparent);
     border-radius: 999px;
-  }
-
-  :hover::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--primary) 30%, transparent);
   }
 
   ::-webkit-scrollbar-thumb:hover {
@@ -275,12 +272,12 @@ body {
 
 /* Se mantiene por las pantallas que ya la usan: ahora es la misma barra de todo el panel. */
 @utility scroll-fino {
-  @supports not selector(::-webkit-scrollbar) {
+  @supports (scrollbar-color: auto) {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
 
     &:hover {
-      scrollbar-color: color-mix(in oklch, var(--primary) 30%, transparent) transparent;
+      scrollbar-color: color-mix(in oklch, var(--primary) 35%, transparent) transparent;
     }
   }
 }
