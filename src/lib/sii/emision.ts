@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
@@ -36,8 +36,8 @@ export async function boletasSinEmitir(aprId: string, cuales: string | string[],
       consumoM3: boletas.consumoM3,
       observacion: boletas.observacion,
       fechaVencimiento: boletas.fechaVencimiento,
-      nombre: socios.nombre,
-      rut: socios.rut,
+      nombre: sql<string>`coalesce(${boletas.titularNombre}, ${socios.nombre})`,
+      rut: sql<string | null>`coalesce(${boletas.titularRut}, ${socios.rut})`,
       direccion: socios.direccion,
       numeroCliente: socios.numeroCliente,
       pideFactura: socios.pideFactura,
@@ -233,8 +233,8 @@ export async function reemitir(aprId: string, documentoId: string): Promise<{ ok
           consumoM3: boletas.consumoM3,
           observacion: boletas.observacion,
           fechaVencimiento: boletas.fechaVencimiento,
-          nombre: socios.nombre,
-          rut: socios.rut,
+          nombre: sql<string>`coalesce(${boletas.titularNombre}, ${socios.nombre})`,
+          rut: sql<string | null>`coalesce(${boletas.titularRut}, ${socios.rut})`,
           direccion: socios.direccion,
           numeroCliente: socios.numeroCliente,
           pideFactura: socios.pideFactura,

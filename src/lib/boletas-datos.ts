@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { boletas, socios } from "@/lib/db/schema";
 import { anterioresDelComite } from "@/lib/lectura-anterior";
@@ -27,8 +27,8 @@ export async function datosBoletas(apr: { id: string; plan: string }): Promise<D
       .select({
         id: boletas.id,
         socioId: boletas.socioId,
-        socioNombre: socios.nombre,
-        socioRut: socios.rut,
+        socioNombre: sql<string>`coalesce(${boletas.titularNombre}, ${socios.nombre})`,
+        socioRut: sql<string | null>`coalesce(${boletas.titularRut}, ${socios.rut})`,
         socioTelefono: socios.telefono,
         socioConsentimiento: socios.whatsappConsentimiento,
         periodo: boletas.periodo,

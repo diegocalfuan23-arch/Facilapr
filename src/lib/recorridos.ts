@@ -711,20 +711,20 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
     capacidad: "arranques",
     ruta: "/panel/arranques",
     titulo: "Arranques",
-    resumen: "Los arranques de cada socio: cuántos tiene, agregarlos, quitarlos y ubicarlos.",
+    resumen: "Los arranques de cada titular: agregarlos, editarlos, cambiarles el titular y ubicarlos.",
     minutos: 1,
     pasos: [
       {
         selector: enMenu("arr-vista"),
-        titulo: "Lista o mapa",
+        titulo: "Por titular, por arranque o mapa",
         texto:
-          "En Lista ves a cada socio con sus arranques; buscas por nombre, RUT o número. En Mapa ves dónde está cada arranque.",
+          "Por titular ves a cada persona con sus arranques; Por arranque, cada uno con su dirección y medidor; en Mapa, dónde está cada uno.",
         lado: "bottom",
       },
       {
-        titulo: "El detalle de un socio",
+        titulo: "La ficha del titular",
         texto:
-          "Al abrir un socio ves sus arranques. Desde ahí le agregas uno, se lo quitas o lo ubicas en el mapa. Si el arranque ya tiene lecturas o boletas, al quitarlo queda de baja y se guarda su historial.",
+          "Al abrir un titular ves sus arranques. Desde ahí le agregas otro, lo editas, le cambias el titular o lo ubicas tocando el mapa. Al cambiar el titular, las boletas ya emitidas siguen a nombre del anterior.",
       },
     ],
   },

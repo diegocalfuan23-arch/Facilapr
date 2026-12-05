@@ -1,4 +1,4 @@
-import { desc, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { urlComprobante } from "@/lib/comprobante-enlace";
 import { db } from "@/lib/db";
 import { boletas, pagos } from "@/lib/db/schema";
@@ -14,9 +14,13 @@ export async function boletasDelPortal(
 ) {
   const cuentas = await cuentasDelSocio(socio);
   const lista = await db.query.boletas.findMany({
-    where: inArray(
-      boletas.socioId,
-      cuentas.map((c) => c.id)
+    // Si un arranque cambió de titular, cada uno ve solo las boletas emitidas a su nombre.
+    where: and(
+      inArray(
+        boletas.socioId,
+        cuentas.map((c) => c.id)
+      ),
+      socio.rut ? or(isNull(boletas.titularRut), eq(boletas.titularRut, socio.rut)) : undefined
     ),
     orderBy: [desc(boletas.fechaEmision)],
     limit: porCuenta * cuentas.length,

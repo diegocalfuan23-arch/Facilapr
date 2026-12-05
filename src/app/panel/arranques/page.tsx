@@ -16,5 +16,5 @@ export default async function ArranquesPage() {
   if (!puede(apr.plan as Plan, "arranques")) redirect("/panel");
 
   const { personas, siguiente } = await listarPersonasConArranques(apr.id);
-  return <ArranquesVista personas={personas} siguiente={siguiente} />;
+  return <ArranquesVista personas={personas} siguiente={siguiente} ivaComite={apr.incluyeIva} />;
 }

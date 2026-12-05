@@ -202,6 +202,8 @@ export const socios = pgTable(
     direccion: text("direccion"),
     /** N.º de arranque dentro de su tipo (el socio 3 y el usuario 3 son distintos). */
     numeroCliente: text("numeroCliente"),
+    /** El número que trae el medidor del arranque (ej.: MD-20410). */
+    medidor: text("medidor"),
     activo: boolean("activo").notNull().default(true),
     /** La directiva pausó la IA del chat solo en la conversación de este arranque. */
     iaPausada: boolean("iaPausada").notNull().default(false),
@@ -314,6 +316,13 @@ export const boletas = pgTable(
     montoSubsidio: integer("montoSubsidio").notNull().default(0),
 
     observacion: text("observacion"),
+
+    /**
+     * A nombre de quién se emitió: el titular del arranque ese día. Lo llena la base al crear la boleta (trigger
+     * Boleta_titular), así una boleta vieja sigue a nombre del dueño anterior si el arranque cambia de titular.
+     */
+    titularNombre: text("titularNombre"),
+    titularRut: text("titularRut"),
 
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
@@ -2064,4 +2073,28 @@ export const siiDocumentos = pgTable(
       .on(table.boletaId, table.ambiente)
       .where(sql`${table.boletaId} IS NOT NULL AND ${table.estado} <> 'ANULADA'`),
   ]
+);
+
+/** Cada cambio de titular de un arranque: quién lo tenía, quién lo tiene ahora y por qué. */
+export const traspasosArranque = pgTable(
+  "TraspasoArranque",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    /** El arranque (fila de Socio). */
+    socioId: text("socioId")
+      .notNull()
+      .references(() => socios.id, { onDelete: "cascade" }),
+    anteriorNombre: text("anteriorNombre").notNull(),
+    anteriorRut: text("anteriorRut"),
+    nuevoNombre: text("nuevoNombre").notNull(),
+    nuevoRut: text("nuevoRut"),
+    /** COMPRAVENTA, HERENCIA, ARRIENDO o CORRECCION. */
+    motivo: text("motivo").notNull(),
+    porId: text("porId"),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("TraspasoArranque_socioId_idx").on(table.socioId)]
 );
