@@ -50,7 +50,9 @@ export function EventoDialog({ evento, fechaInicial, tipos: tiposComite, onCerra
   const [creando, setCreando] = useState(false);
   const tipos = [...tiposComite, ...creados.filter((n) => !tiposComite.some((t) => t.clave === n.clave))];
   const estilos = mapaDeTipos(tipos);
-  const [categoria, setCategoria] = useState(evento?.categoria ?? (tipos.some((t) => t.clave === "REUNION") ? "REUNION" : (tipos[0]?.clave ?? "OTRO")));
+  const [elegida, setCategoria] = useState(evento?.categoria ?? (tipos.some((t) => t.clave === "REUNION") ? "REUNION" : (tipos[0]?.clave ?? "OTRO")));
+  // Si el tipo elegido se eliminó mientras el formulario estaba abierto (o la lista venía vieja), se usa el primero vigente.
+  const categoria = tipos.some((t) => t.clave === elegida) ? elegida : (tipos.find((t) => t.clave === "OTRO")?.clave ?? tipos[0]?.clave ?? "OTRO");
   const [todoElDia, setTodoElDia] = useState(evento ? !evento.hora : false);
   const [fecha, setFecha] = useState(evento?.fecha ?? fechaInicial);
   const [hora, setHora] = useState(evento?.hora ?? "10:00");
@@ -202,12 +204,14 @@ export function EventoDialog({ evento, fechaInicial, tipos: tiposComite, onCerra
               )}
             </div>
 
-            {resultado && !resultado.ok && (
-              <p className="text-[13px] text-[#A32020]" role="alert">
-                {resultado.error}
-              </p>
-            )}
           </div>
+
+          {/* El error va pegado a los botones: al fondo del formulario quedaba fuera de la vista. */}
+          {resultado && !resultado.ok && (
+            <p className="shrink-0 border-t border-[#F6D7D9] bg-[#FDF2F2] px-6 py-3 text-[13px] text-[#A32020]" role="alert">
+              {resultado.error}
+            </p>
+          )}
 
           <div className="flex shrink-0 gap-2 border-t border-[#F0EEF8] bg-white px-6 py-4">
             <button type="button" onClick={onCerrar} className="h-11 flex-1 rounded-xl text-[14px] font-semibold text-[#5E5A78] ring-1 ring-[#E7E5F0] hover:bg-[#F7F6FB]">
