@@ -31,8 +31,12 @@ const cuerpoSchema = z.discriminatedUnion("accion", [
 
 const ES_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** «03-12-2026 16:20», hora de Chile: el superadmin la usa para el historial y el tiempo de respuesta. */
 function fechaCorta() {
-  return new Date().toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const ahora = new Date();
+  const dia = ahora.toLocaleDateString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric" });
+  const hora = ahora.toLocaleTimeString("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${dia} ${hora}`;
 }
 
 export async function POST(req: NextRequest) {
