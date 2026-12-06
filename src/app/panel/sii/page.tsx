@@ -79,7 +79,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="flex max-w-[720px] flex-col gap-4">
       <SiiVista
-        comite={{ nombre: apr.nombre, razonSocial: apr.razonSocial, rut: apr.rut, direccion: apr.direccion, comuna: apr.comuna }}
+        comite={{ nombre: apr.nombre, razonSocial: apr.razonSocial, rut: apr.rut, direccion: apr.direccion, comuna: apr.comuna, incluyeIva: apr.incluyeIva }}
         listo={cifradoListo()}
         emisor={config ?? null}
         folios={folios}

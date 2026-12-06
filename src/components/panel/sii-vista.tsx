@@ -76,7 +76,7 @@ export function SiiVista({
   ambiente,
   puedeVolver,
 }: {
-  comite: { nombre: string; razonSocial: string | null; rut: string | null; direccion: string | null; comuna: string | null };
+  comite: { nombre: string; razonSocial: string | null; rut: string | null; direccion: string | null; comuna: string | null; incluyeIva: boolean };
   listo: boolean;
   emisor: Emisor | null;
   folios: Folio[];
@@ -122,6 +122,13 @@ export function SiiVista({
       }
     });
 
+  // La Configuración del comité y el tipo de boleta del SII no se hablan: si dicen cosas distintas, se avisa.
+  const avisoIva =
+    emisor?.tipoBoleta === 41 && comite.incluyeIva
+      ? "La Configuración dice que las boletas llevan IVA, pero emites boleta exenta."
+      : emisor?.tipoBoleta === 39 && !comite.incluyeIva
+        ? "La Configuración dice que las boletas no llevan IVA, pero emites boleta afecta."
+        : null;
   const conEmisor = Boolean(emisor?.rutEmisor);
   const conCertificado = Boolean(emisor?.certificadoNombre);
   const disponibles = folios.filter((f) => f.tipo === emisor?.tipoBoleta).reduce((s, f) => s + foliosDisponibles(f), 0);
@@ -172,6 +179,7 @@ export function SiiVista({
                   </option>
                 ))}
               </select>
+              {avisoIva ? <p className="text-xs text-[#8A4B00]">{avisoIva}</p> : null}
             </div>
             {campo("resolucionNumero", "N.º de resolución · opcional", emisor?.resolucionNumero?.toString() ?? "", { required: false, inputMode: "numeric" })}
             {campo("resolucionFecha", "Fecha de resolución · opcional", emisor?.resolucionFecha ?? "", { required: false, type: "date" })}
