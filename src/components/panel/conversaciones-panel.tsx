@@ -203,11 +203,10 @@ export function ConversacionesPanel({
   };
 
   return (
-    <div className="flex h-[calc(100dvh-9rem)] flex-col lg:h-[calc(100vh-7rem)]">
-      <div className={cn("mb-4 items-end justify-between gap-3", verChat ? "hidden lg:flex" : "flex")}>
+    <div className="flex h-[calc(100dvh-9rem)] flex-col lg:h-[calc(100vh-5rem)]">
+      <div className={cn("mb-3 items-center justify-between gap-3", verChat ? "hidden lg:flex" : "flex")}>
         <div>
-          <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Conversaciones</h1>
-          <p className={cn("mt-0.5 hidden text-[15px] sm:block", GRIS)}>Mensajes de los socios desde su cuenta en línea. La IA responde lo simple y te pasa lo que necesita una persona.</p>
+          <h1 className="text-[24px] leading-tight font-semibold tracking-tight">Conversaciones</h1>
         </div>
         <BotonAsistente estado={estado} onClick={() => setConfigurando(true)} />
       </div>
