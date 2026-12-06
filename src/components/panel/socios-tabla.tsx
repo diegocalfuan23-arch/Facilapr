@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import {
   alternarActivo,
+  activarSocios,
   desactivarSocios,
   cambiarUsoSocios,
   marcarConsentimientoWhatsapp,
@@ -227,7 +228,7 @@ export function SociosTabla({
   });
   const [pagina, setPagina] = useState(1);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
-  const [accionMasiva, setAccionMasiva] = useState<"desactivar" | "eliminar" | null>(null);
+  const [accionMasiva, setAccionMasiva] = useState<AccionMasiva | null>(null);
   const [soloConTelefono, setSoloConTelefono] = useState(false);
   const [soloSinDireccion, setSoloSinDireccion] = useState(false);
   const [soloSinNumero, setSoloSinNumero] = useState(false);
@@ -823,10 +824,18 @@ export function SociosTabla({
                 >
                   Sin WhatsApp
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setAccionMasiva("desactivar")}>
-                  <UserX />
-                  Desactivar
-                </Button>
+                {socios.some((s) => seleccion.has(s.id) && !s.activo) && (
+                  <Button variant="outline" size="sm" onClick={() => setAccionMasiva("activar")}>
+                    <UserCheck />
+                    Activar
+                  </Button>
+                )}
+                {socios.some((s) => seleccion.has(s.id) && s.activo) && (
+                  <Button variant="outline" size="sm" onClick={() => setAccionMasiva("desactivar")}>
+                    <UserX />
+                    Desactivar
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => setSeleccion(new Set())}>
                   Quitar selección
                 </Button>
@@ -1167,6 +1176,14 @@ export function SociosTabla({
  * conservador: solo borra los que no tienen lecturas ni boletas ni cuenta de
  * portal, y avisa cuántos se saltó (para esos, Desactivar).
  */
+type AccionMasiva = "activar" | "desactivar" | "eliminar";
+
+const TEXTO_MASIVO: Record<AccionMasiva, { verbo: string; hecho: string; hechos: string; detalle: string; nota: string }> = {
+  activar: { verbo: "Activar", hecho: "activado", hechos: "activados", detalle: "Vuelven a aparecer para cargar lecturas y boletas.", nota: "Puedes desactivarlos cuando quieras." },
+  desactivar: { verbo: "Desactivar", hecho: "desactivado", hechos: "desactivados", detalle: "Dejan de aparecer para cargar lecturas y boletas, pero conservan su historial.", nota: "Puedes volver a activarlos cuando quieras." },
+  eliminar: { verbo: "Eliminar", hecho: "eliminado", hechos: "eliminados", detalle: "Solo se eliminan los que no tienen lecturas ni boletas ni cuenta de portal.", nota: "Los eliminados no se pueden recuperar." },
+};
+
 function AccionMasivaDialog({
   accion,
   cantidad,
@@ -1174,7 +1191,7 @@ function AccionMasivaDialog({
   onCerrar,
   onHecho,
 }: {
-  accion: "desactivar" | "eliminar" | null;
+  accion: AccionMasiva | null;
   cantidad: number;
   ids: string[];
   onCerrar: () => void;
@@ -1185,6 +1202,7 @@ function AccionMasivaDialog({
   const [resultado, setResultado] = useState<{ hechos: number; omitidos: number } | null>(null);
 
   const eliminar = accion === "eliminar";
+  const t = TEXTO_MASIVO[accion ?? "desactivar"];
 
   function cerrar() {
     const hubo = resultado !== null;
@@ -1199,12 +1217,12 @@ function AccionMasivaDialog({
     iniciar(async () => {
       const r = eliminar
         ? await eliminarSociosSinMovimientos(ids)
-        : await desactivarSocios(ids);
+        : accion === "activar"
+          ? await activarSocios(ids)
+          : await desactivarSocios(ids);
       if (r.ok) {
         setResultado({ hechos: r.hechos, omitidos: r.omitidos });
-        toast.success(
-          `${r.hechos} ${r.hechos === 1 ? "arranque" : "arranques"} ${eliminar ? "eliminados" : "desactivados"}`
-        );
+        toast.success(`${r.hechos} ${r.hechos === 1 ? `arranque ${t.hecho}` : `arranques ${t.hechos}`}`);
       } else {
         setError(r.error);
         toast.error(r.error);
@@ -1217,24 +1235,16 @@ function AccionMasivaDialog({
       <DialogContent className="sm:max-w-110">
         <DialogHeader>
           <DialogTitle>
-            {eliminar ? "Eliminar" : "Desactivar"} {cantidad}{" "}
+            {t.verbo} {cantidad}{" "}
             {cantidad === 1 ? "arranque" : "arranques"}
           </DialogTitle>
-          <DialogDescription>
-            {resultado
-              ? "Listo."
-              : eliminar
-                ? "Solo se eliminan los que no tienen lecturas ni boletas ni cuenta de portal."
-                : "Dejan de aparecer para cargar lecturas y boletas, pero conservan su historial."}
-          </DialogDescription>
+          <DialogDescription>{resultado ? "Listo." : t.detalle}</DialogDescription>
         </DialogHeader>
 
         {resultado ? (
           <p className="text-[0.9rem] leading-relaxed">
             <strong>{resultado.hechos}</strong>{" "}
-            {eliminar
-              ? resultado.hechos === 1 ? "eliminado" : "eliminados"
-              : resultado.hechos === 1 ? "desactivado" : "desactivados"}
+            {resultado.hechos === 1 ? t.hecho : t.hechos}
             {resultado.omitidos > 0 &&
               `, ${resultado.omitidos} se ${resultado.omitidos === 1 ? "saltó" : "saltaron"}${
                 eliminar ? " por tener historial: para esos usa Desactivar" : ""
@@ -1242,11 +1252,7 @@ function AccionMasivaDialog({
             .
           </p>
         ) : (
-          <p className="text-[0.9rem] leading-relaxed">
-            {eliminar
-              ? "Los eliminados no se pueden recuperar."
-              : "Puedes volver a activarlos cuando quieras."}
-          </p>
+          <p className="text-[0.9rem] leading-relaxed">{t.nota}</p>
         )}
         {error && <p className="text-[0.85rem] text-destructive">{error}</p>}
 
@@ -1261,7 +1267,7 @@ function AccionMasivaDialog({
               disabled={trabajando}
             >
               {trabajando && <Loader2 className="animate-spin" />}
-              {eliminar ? "Eliminar" : "Desactivar"}
+              {t.verbo}
             </Button>
           )}
         </DialogFooter>

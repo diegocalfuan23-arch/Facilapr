@@ -214,8 +214,18 @@ function idsValidos(ids: unknown): string[] | null {
 }
 
 /** Desactiva varios arranques de una vez. No borra nada: conservan su historial. */
-export async function desactivarSocios(
-  ids: string[]
+export async function desactivarSocios(ids: string[]): Promise<ResultadoMasivoSocios> {
+  return cambiarActivoSocios(ids, false);
+}
+
+/** Vuelve a activar varios arranques de una vez. */
+export async function activarSocios(ids: string[]): Promise<ResultadoMasivoSocios> {
+  return cambiarActivoSocios(ids, true);
+}
+
+async function cambiarActivoSocios(
+  ids: string[],
+  activo: boolean
 ): Promise<ResultadoMasivoSocios> {
   const { apr } = await requireAdmin();
   const lista = idsValidos(ids);
@@ -223,7 +233,7 @@ export async function desactivarSocios(
 
   const hechos = await db
     .update(socios)
-    .set({ activo: false, updatedAt: new Date() })
+    .set({ activo, updatedAt: new Date() })
     .where(and(eq(socios.aprId, apr.id), inArray(socios.id, lista)))
     .returning({ id: socios.id });
 
