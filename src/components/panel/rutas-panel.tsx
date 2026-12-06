@@ -296,13 +296,13 @@ export function Editor({
           <Input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" maxLength={60} placeholder="Ej.: Sector alto" className="mt-1.5 h-11 rounded-xl border-[#E4E1F0] shadow-none" />
         </label>
 
-        {operadores && operadores.length > 0 ? (
+        {operadores ? (
           <label className="block">
             <span className="text-[13px] font-semibold">
               Operador habitual <span className={`font-normal ${GRIS}`}>(opcional)</span>
             </span>
-            <select value={operadorId} onChange={(e) => setOperadorId(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <option value="">Sin operador fijo</option>
+            <select value={operadorId} disabled={operadores.length === 0} onChange={(e) => setOperadorId(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+              <option value="">{operadores.length === 0 ? "No hay operadores: invita uno en Equipo" : "Sin operador fijo"}</option>
               {operadores.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.nombre}
