@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { aprs } from "@/lib/db/schema";
 import { Logo } from "@/components/marca/logo";
 import { AvisoComite } from "@/components/site/aviso-comite";
+import { anotarBusquedaSinResultado } from "./actions";
 
 export const metadata: Metadata = {
   title: "Paga tu cuenta del agua potable rural: encuentra tu comité (APR)",
@@ -50,6 +51,9 @@ export default async function SociosPage({ searchParams }: { searchParams: Promi
     )
     .orderBy(asc(aprs.nombre))
     .limit(MAXIMO);
+
+  // Lo que buscó y no encontró queda anotado: así se sabe qué comités faltan.
+  if (busqueda && comites.length === 0) await anotarBusquedaSinResultado(busqueda);
 
   return (
     <div className="min-h-screen bg-background">

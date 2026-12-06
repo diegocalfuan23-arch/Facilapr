@@ -1893,7 +1893,8 @@ export const arranqueSocios = pgTable(
 
 /**
  * Los comités que los socios buscaron en /socios y no encontraron: una fila por comité (nombre y comuna) y cuántas veces
- * lo pidieron. Sirve para saber qué directivas contactar. No guarda nada de quien lo pidió.
+ * lo pidieron. Sirve para saber qué directivas contactar. El socio puede dejar un teléfono (opcional) para avisarle
+ * cuando su comité se sume; se guarda el último que dejó.
  */
 export const comitesBuscados = pgTable(
   "ComiteBuscado",
@@ -1904,10 +1905,30 @@ export const comitesBuscados = pgTable(
     /** Nombre y comuna sin tildes, en minúscula y sin espacios de más: así «Los Aromos» y «los  aromos» son el mismo. */
     clave: text("clave").notNull(),
     veces: integer("veces").notNull().default(1),
+    /** Teléfono del socio, solo si quiso que le avisen cuando su comité se sume. */
+    telefono: text("telefono"),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("ComiteBuscado_clave_key").on(table.clave)]
+);
+
+/**
+ * Lo que los socios escribieron en el buscador de /socios y no dio ningún comité: una fila por texto y cuántas veces se
+ * buscó. Muestra qué comités faltan aunque el socio no haya llenado el formulario. No guarda nada de quien buscó.
+ */
+export const busquedasSinResultado = pgTable(
+  "BusquedaSinResultado",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    texto: text("texto").notNull(),
+    /** El texto sin tildes, en minúscula y sin espacios de más. */
+    clave: text("clave").notNull(),
+    veces: integer("veces").notNull().default(1),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("BusquedaSinResultado_clave_key").on(table.clave)]
 );
 
 /**
