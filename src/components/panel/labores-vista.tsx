@@ -91,7 +91,8 @@ function Detalle({
   insumos: Insumo[];
   ocupado: boolean;
   onCerrar: () => void;
-  onEditar: () => void;
+  /** Sin él (el operador), la labor no se edita: solo se mueve de estado. */
+  onEditar?: () => void;
   onEstado: (e: EstadoLabor) => void;
 }) {
   const router = useRouter();
@@ -126,9 +127,11 @@ function Detalle({
             <Chip e={l.estado} />
           </div>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Editar labor" onClick={onEditar} className="size-9 rounded-lg">
-          <Pencil className="size-4" />
-        </Button>
+        {onEditar ? (
+          <Button variant="ghost" size="icon" aria-label="Editar labor" onClick={onEditar} className="size-9 rounded-lg">
+            <Pencil className="size-4" />
+          </Button>
+        ) : null}
         <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9 rounded-lg lg:hidden">
           <X />
         </Button>
@@ -226,10 +229,12 @@ function Detalle({
                   <span className="flex size-7 items-center justify-center rounded-full bg-[#ECE8FD] text-[11px] font-bold text-[#2A07A8]">{iniciales(l.responsable)}</span>
                   {l.responsable}
                 </span>
-              ) : (
+              ) : onEditar ? (
                 <button type="button" onClick={onEditar} className="text-sm font-semibold text-[#2A07A8] hover:underline">
                   Asignar responsable
                 </button>
+              ) : (
+                <span className={GRIS}>Sin asignar</span>
               )}
             </dd>
           </div>
@@ -281,7 +286,7 @@ function Detalle({
               );
             })}
           </ul>
-          {!hecha ? (
+          {!hecha && onEditar ? (
             <button type="button" onClick={onEditar} className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-[#2A07A8] hover:underline">
               <Plus className="size-4" aria-hidden />
               Agregar material
@@ -334,7 +339,22 @@ function Detalle({
  * desde abajo). Al pasar una a «Hecha» sus materiales se descuentan del inventario; al sacarla de ahí, que se
  * hace desde el lápiz de edición, vuelven.
  */
-export function LaboresVista({ labores, insumos, rutas = [], responsables = [], insumoInicial }: { labores: LaborFila[]; insumos: Insumo[]; rutas?: RutaOpcion[]; responsables?: string[]; insumoInicial?: string }) {
+export function LaboresVista({
+  labores,
+  insumos,
+  rutas = [],
+  responsables = [],
+  insumoInicial,
+  soloEstado = false,
+}: {
+  labores: LaborFila[];
+  insumos: Insumo[];
+  rutas?: RutaOpcion[];
+  responsables?: string[];
+  insumoInicial?: string;
+  /** El operador: ve solo sus labores y únicamente cambia su estado; no crea, edita ni borra. */
+  soloEstado?: boolean;
+}) {
   const [filtro, setFiltro] = useState<"todas" | EstadoLabor>("todas");
   const [busqueda, setBusqueda] = useState("");
   const [sel, setSel] = useState<string | null>(null);
@@ -402,7 +422,7 @@ export function LaboresVista({ labores, insumos, rutas = [], responsables = [], 
   }, [movil, creando, editando]);
 
   const detalle = (l: LaborFila, alCerrar: () => void) => (
-    <Detalle key={l.id} l={l} insumos={insumos} ocupado={ocupado} onCerrar={alCerrar} onEditar={() => setEditando(l)} onEstado={(e) => mover(l, e)} />
+    <Detalle key={l.id} l={l} insumos={insumos} ocupado={ocupado} onCerrar={alCerrar} onEditar={soloEstado ? undefined : () => setEditando(l)} onEstado={(e) => mover(l, e)} />
   );
 
   return (
@@ -412,10 +432,12 @@ export function LaboresVista({ labores, insumos, rutas = [], responsables = [], 
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Labores</h1>
           <p className={cn("mt-0.5 text-[15px]", GRIS)}>Trabajos del comité y los materiales que usan. Al terminarlos, se descuentan del inventario.</p>
         </div>
-        <Button data-tour="lab-nueva" className="h-10 rounded-lg px-4 font-semibold" onClick={() => setCreando(true)}>
-          <Plus />
-          Nueva labor
-        </Button>
+        {soloEstado ? null : (
+          <Button data-tour="lab-nueva" className="h-10 rounded-lg px-4 font-semibold" onClick={() => setCreando(true)}>
+            <Plus />
+            Nueva labor
+          </Button>
+        )}
       </div>
 
       <section aria-label="Resumen" data-tour="lab-kpis" className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -475,8 +497,8 @@ export function LaboresVista({ labores, insumos, rutas = [], responsables = [], 
                 <ClipboardList className="size-6" />
               </span>
               <p className="mt-3 font-semibold">{busqueda ? "Ninguna labor coincide" : filtro === "PROGRAMADA" ? "Sin labores programadas" : "Sin labores"}</p>
-              <p className={cn("mt-1 text-sm", GRIS)}>{busqueda ? "Prueba con otra palabra." : "Programa la próxima cloración, mantención o reparación."}</p>
-              {!busqueda ? (
+              <p className={cn("mt-1 text-sm", GRIS)}>{busqueda ? "Prueba con otra palabra." : soloEstado ? "No tienes labores asignadas." : "Programa la próxima cloración, mantención o reparación."}</p>
+              {!busqueda && !soloEstado ? (
                 <Button className="mt-4 h-10 rounded-lg font-semibold" onClick={() => setCreando(true)}>
                   <Plus />
                   Nueva labor
@@ -579,7 +601,7 @@ export function LaboresVista({ labores, insumos, rutas = [], responsables = [], 
         </div>
       ) : null}
 
-      {(creando || editando) && <LaborDialog key={editando?.id ?? "nueva"} labor={editando} insumos={insumos} rutas={rutas} responsables={responsables} insumoInicial={insumoInicial} onCerrar={cerrar} />}
+      {!soloEstado && (creando || editando) && <LaborDialog key={editando?.id ?? "nueva"} labor={editando} insumos={insumos} rutas={rutas} responsables={responsables} insumoInicial={insumoInicial} onCerrar={cerrar} />}
     </div>
   );
 }

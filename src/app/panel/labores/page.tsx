@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { listarLabores } from "@/lib/labores";
+import { laboresDelOperador } from "@/lib/labores-operador";
 import { avanzarLaboresVencidas } from "@/lib/labores-auto";
 import { listarInsumos } from "@/lib/inventario";
 import { operadoresDelComite, rutasDelComite } from "@/lib/rutas";
@@ -21,8 +22,15 @@ export default async function LaboresPage({ searchParams }: { searchParams: Prom
 
   // Las labores que llegaron a su hora pasan solas de estado antes de mostrarlas.
   await avanzarLaboresVencidas(apr.id);
-  const [labores, insumos, todasLasRutas, operadores] = await Promise.all([listarLabores(apr.id), listarInsumos(apr.id), rutasDelComite(apr.id, user.id, "ADMIN"), operadoresDelComite(apr.id)]);
+  // El operador ve solo las labores asignadas a él, sin crear, editar ni borrar: solo mueve su estado.
+  const operador = user.rol === "OPERADOR";
+  const [labores, insumos, todasLasRutas, operadores] = await Promise.all([
+    operador ? laboresDelOperador(apr.id, user) : listarLabores(apr.id),
+    listarInsumos(apr.id),
+    rutasDelComite(apr.id, user.id, "ADMIN"),
+    operadoresDelComite(apr.id),
+  ]);
   const rutas = todasLasRutas.filter((r) => r.aprobada).map((r) => ({ id: r.id, nombre: r.nombre }));
 
-  return <LaboresVista labores={labores} insumos={insumos} rutas={rutas} responsables={operadores.map((o) => o.nombre)} insumoInicial={insumos.some((i) => i.id === insumo) ? insumo : undefined} />;
+  return <LaboresVista labores={labores} insumos={insumos} rutas={rutas} responsables={operadores.map((o) => o.nombre)} insumoInicial={!operador && insumos.some((i) => i.id === insumo) ? insumo : undefined} soloEstado={operador} />;
 }

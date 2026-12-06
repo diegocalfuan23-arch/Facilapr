@@ -7,7 +7,7 @@ import { user as userTable } from "@/lib/db/auth-schema";
 import { labores, paradaLabores, rutaParadas, rutas, socios } from "@/lib/db/schema";
 import { agregarLaborARutas, quitarLaborDeRutas } from "@/lib/rutas-labores";
 import { puede, type Plan } from "@/lib/planes";
-import { gestionaRutas, requireAdmin, requireApr } from "@/lib/apr-session";
+import { requireAdmin, requireApr } from "@/lib/apr-session";
 import { laboresPorRuta, rutasDelComite } from "@/lib/rutas";
 import { listarLabores } from "@/lib/labores";
 import type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
@@ -141,7 +141,7 @@ export async function eliminarRuta(id: string): Promise<ResultadoRuta> {
 /** Pone una labor que ya existe en todas las paradas de una ruta. Solo el administrador. */
 export async function asignarLaborARuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
   const { user, apr } = await requireApr({ secretario: true });
-  if (!gestionaRutas(user.rol)) return { ok: false, error: "Solo el administrador o el operador pueden asignar labores." };
+  if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede asignar labores." };
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
   const [labor] = await db.select({ id: labores.id }).from(labores).where(and(eq(labores.id, laborId), eq(labores.aprId, apr.id))).limit(1);
   const [ruta] = await db.select({ id: rutas.id }).from(rutas).where(and(eq(rutas.id, rutaId), eq(rutas.aprId, apr.id), eq(rutas.aprobada, true), eq(rutas.archivada, false))).limit(1);
@@ -159,7 +159,7 @@ export async function asignarLaborARuta(laborId: string, rutaId: string): Promis
 /** Saca una labor de una ruta (de todas sus paradas). */
 export async function quitarLaborDeRuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
   const { user, apr } = await requireApr({ secretario: true });
-  if (!gestionaRutas(user.rol)) return { ok: false, error: "Solo el administrador o el operador pueden quitar labores de una ruta." };
+  if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede quitar labores de una ruta." };
   const [ruta] = await db.select({ id: rutas.id }).from(rutas).where(and(eq(rutas.id, rutaId), eq(rutas.aprId, apr.id))).limit(1);
   if (!ruta) return { ok: true };
   try {

@@ -8,6 +8,7 @@ import { insumos, laborInsumos, labores, ordenes } from "@/lib/db/schema";
 import { cerrarOrdenDeLabor, reabrirOrdenDeLabor } from "@/lib/labor-orden";
 import { ErrorRutaLabor, sincronizarRutasDeLabor } from "@/lib/rutas-labores";
 import { requireAdmin } from "@/lib/apr-session";
+import { laboresDelOperador } from "@/lib/labores-operador";
 import { mensajeError } from "@/lib/db-errores";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
@@ -50,7 +51,7 @@ const lineasSchema = z
  * se descuenta lo nuevo.
  */
 export async function guardarLabor(_prev: ResultadoLabores | null, formData: FormData): Promise<ResultadoLabores> {
-  const { user, apr } = await requireAdmin({ operador: true });
+  const { user, apr } = await requireAdmin();
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   const parsed = laborSchema.safeParse({
@@ -189,6 +190,10 @@ export async function cambiarEstadoLabor(id: string, estado: "PROGRAMADA" | "EN_
   const { user, apr } = await requireAdmin({ operador: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
   if (!["PROGRAMADA", "EN_CURSO", "HECHA"].includes(estado)) return { ok: false, error: "El estado no es válido." };
+  // El operador solo mueve las labores asignadas a él.
+  if (user.rol === "OPERADOR" && !(await laboresDelOperador(apr.id, user)).some((l) => l.id === id)) {
+    return { ok: false, error: "Esta labor no está asignada a ti." };
+  }
   const ctx = { aprId: apr.id, userId: user.id };
 
   try {
@@ -236,7 +241,7 @@ export async function cambiarEstadoLabor(id: string, estado: "PROGRAMADA" | "EN_
 
 /** Borra una labor. Si ya había descontado materiales, vuelven al inventario. */
 export async function eliminarLabor(id: string): Promise<ResultadoLabores> {
-  const { user, apr } = await requireAdmin({ operador: true });
+  const { user, apr } = await requireAdmin();
   const ctx = { aprId: apr.id, userId: user.id };
 
   try {
