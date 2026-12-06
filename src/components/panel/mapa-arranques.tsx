@@ -4,12 +4,13 @@
  * Mapas de arranques con Leaflet + OpenStreetMap (gratis, sin clave). Se cargan solo en el navegador
  * (`next/dynamic` con ssr: false) porque Leaflet necesita `window`.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Layers, LocateFixed } from "lucide-react";
+import { Download, Layers, LocateFixed } from "lucide-react";
 import type { Punto } from "@/lib/arranques-comun";
+import { guardarTeselas, teselasDeLimites } from "@/lib/mapa-offline";
 
 export type ArranqueMapa = { id: string; nombre: string; lat: number | null; lng: number | null; titular: string | null };
 
@@ -149,6 +150,20 @@ export function MapaArranque({ punto, editable, onElegir, alto = 180 }: { punto?
  */
 export function MapaTerreno({ casa, yo, alto = 200 }: { casa?: Punto; yo?: (Punto & { precision: number }) | null; alto?: number }) {
   const [capa, setCapa] = useState<keyof typeof CAPAS>("satelite");
+  const mapa = useRef<L.Map | null>(null);
+  // null = sin hacer; un número = guardando (cuántos van); "listo" / "error" al terminar.
+  const [guardado, setGuardado] = useState<null | number | "listo" | "error">(null);
+
+  async function guardarMapa() {
+    const m = mapa.current;
+    // Sin el service worker mandando en la página, los cuadritos no quedan guardados: se avisa en vez de aparentar que sí.
+    if (!m || !navigator.onLine || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return setGuardado("error");
+    const b = m.getBounds();
+    const teselas = teselasDeLimites({ norte: b.getNorth(), sur: b.getSouth(), este: b.getEast(), oeste: b.getWest() }, m.getZoom());
+    setGuardado(0);
+    const buenas = await guardarTeselas(capa, teselas, setGuardado);
+    setGuardado(buenas > 0 ? "listo" : "error");
+  }
   const centro = casa ?? yo ?? CENTRO_POR_DEFECTO;
   // Se vuelve a encuadrar cuando cambia la casa o cuando aparece la posición por primera vez; no en cada lectura del GPS.
   const clave = `${casa ? `${casa.lat},${casa.lng}` : ""}|${yo ? "yo" : ""}`;
@@ -167,10 +182,32 @@ export function MapaTerreno({ casa, yo, alto = 200 }: { casa?: Punto; yo?: (Punt
         ) : null}
         {casa && yo ? <Polyline positions={[[yo.lat, yo.lng], [casa.lat, casa.lng]]} pathOptions={{ color: "#3A0CE3", weight: 3, dashArray: "6 8" }} /> : null}
         <EncuadrarUnaVez clave={clave} puntos={puntos} />
+        <GuardaMapa destino={mapa} />
       </MapContainer>
-      <SelectorCapa capa={capa} onCambio={setCapa} />
+      <SelectorCapa capa={capa} onCambio={(c) => { setCapa(c); setGuardado(null); }} />
+      <button
+        type="button"
+        onClick={guardarMapa}
+        disabled={typeof guardado === "number"}
+        className="absolute bottom-2 left-2 z-[500] flex h-8 items-center gap-1.5 rounded-lg bg-[#15132B] px-2.5 text-xs font-semibold text-white shadow-md hover:bg-[#15132B]/90 focus-visible:ring-2 focus-visible:ring-[#6B46F5] focus-visible:outline-none disabled:opacity-80"
+      >
+        <Download className="size-3.5" aria-hidden />
+        {typeof guardado === "number" ? "Guardando…" : guardado === "listo" ? "Mapa guardado" : guardado === "error" ? "No se pudo, reintentar" : "Guardar mapa"}
+      </button>
     </div>
   );
+}
+
+/** Le entrega el mapa de Leaflet al botón «Guardar mapa», que vive fuera del contenedor. */
+function GuardaMapa({ destino }: { destino: { current: L.Map | null } }) {
+  const map = useMap();
+  useEffect(() => {
+    destino.current = map;
+    return () => {
+      destino.current = null;
+    };
+  }, [map, destino]);
+  return null;
 }
 
 /** Acerca el mapa a los puntos dados solo cuando cambia `clave`; el resto del tiempo lo deja quieto. */

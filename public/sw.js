@@ -1,7 +1,9 @@
 /*
- * Service worker del técnico de terreno. Hace UNA cosa: que la pantalla de
+ * Service worker del técnico de terreno. Hace dos cosas: que la pantalla de
  * cargar lecturas abra aunque no haya señal, para que la cola local del
- * formulario pueda seguir recibiendo lecturas (ver lecturas-offline.ts).
+ * formulario pueda seguir recibiendo lecturas (ver lecturas-offline.ts), y que
+ * los cuadritos del mapa que ya se vieron (o se guardaron con «Guardar mapa»)
+ * se vean sin señal (ver mapa-offline.ts).
  *
  * Es mínimo a propósito. No cachea datos de la API ni ninguna otra página:
  * un caché de páginas autenticadas es fácil de dejar desactualizado y
@@ -11,6 +13,14 @@
  * El caché se borra al cerrar sesión (sign-out-button.tsx).
  */
 const CACHE = "facilapr-terreno-v1";
+// Los cuadritos del mapa que ya se vieron (o se guardaron con «Guardar mapa»): son públicos y no cambian a menudo, así
+// que sobreviven al cierre de sesión. Se limitan para no llenar el teléfono.
+const CACHE_MAPA = "facilapr-mapa-v1";
+const MAX_TESELAS = 1500;
+const SERVIDORES_MAPA = ["tile.openstreetmap.org", "server.arcgisonline.com"];
+
+/** Leaflet reparte OpenStreetMap entre a, b y c: para el caché son la misma imagen. */
+const claveTesela = (url) => url.replace(/^https:\/\/[abc]\.tile\.openstreetmap\.org/, "https://tile.openstreetmap.org");
 // Las dos pantallas de cargar lecturas: la del operador y el "Modo terreno" de
 // la directiva. La tabla de la directiva (/panel/lecturas) tambien se guarda
 // por ser la misma ruta, pero siempre se pide primero a la red.
@@ -23,7 +33,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((claves) =>
-        Promise.all(claves.filter((c) => c !== CACHE).map((c) => caches.delete(c)))
+        Promise.all(claves.filter((c) => c !== CACHE && c !== CACHE_MAPA).map((c) => caches.delete(c)))
       )
       .then(() => self.clients.claim())
   );
@@ -34,6 +44,33 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
+
+  // Cuadritos del mapa: del caché si ya están; si no, de la red y se guardan.
+  if (SERVIDORES_MAPA.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) {
+    const clave = claveTesela(req.url);
+    event.respondWith(
+      caches.open(CACHE_MAPA).then(async (cache) => {
+        const hit = await cache.match(clave);
+        if (hit) return hit;
+        // Con CORS la respuesta se puede guardar sin que el navegador le reserve varios MB de cuota (las opacas lo hacen).
+        // Si el servidor no lo permite, se pide como la pidió el mapa y no se guarda.
+        try {
+          const res = await fetch(new Request(req.url, { mode: "cors", credentials: "omit" }));
+          if (res.ok) {
+            await cache.put(clave, res.clone());
+            // Pasada la cuota, se borran los más antiguos.
+            const claves = await cache.keys();
+            if (claves.length > MAX_TESELAS) await Promise.all(claves.slice(0, claves.length - MAX_TESELAS).map((k) => cache.delete(k)));
+          }
+          return res;
+        } catch {
+          return fetch(req).catch(() => Response.error());
+        }
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate" && PAGINAS.has(url.pathname)) {
