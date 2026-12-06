@@ -228,7 +228,7 @@ body {
  * Barra de desplazamiento de todas las páginas: azul suave de la marca, sin fondo y más corta que la caja.
  * Está oculta y aparece solo con el mouse encima de lo que se
  * desplaza (el sidebar, una lista…).
- * Chrome, Edge y Safari usan las -webkit-, las únicas que permiten acortar el riel. Para que Chrome vuelva a
+ * Chrome, Edge y Safari usan las -webkit-, las únicas que permiten acortar la barra. Para que Chrome vuelva a
  * dibujar la barra al pasar el mouse, el color no se pone con «:hover::-webkit-scrollbar-thumb» (eso dejaba la
  * barra invisible) sino con la variable --barra del propio elemento: al cambiar su estilo, Chrome redibuja.
  * Firefox, que no tiene las -webkit-, usa las estándar (ahí el largo lo decide el navegador).
@@ -253,16 +253,8 @@ body {
     height: 8px;
   }
 
-  /* El riel ocupa solo el 40 % central de la caja: la barra nunca pasa de ese largo, aunque el contenido
-     apenas se desborde (en el sidebar la barra salía casi del alto completo). */
   ::-webkit-scrollbar-track {
     background: transparent;
-  }
-  ::-webkit-scrollbar-track:vertical {
-    margin-block: 30%;
-  }
-  ::-webkit-scrollbar-track:horizontal {
-    margin-inline: 30%;
   }
 
   ::-webkit-scrollbar-corner {
@@ -273,13 +265,25 @@ body {
     display: none;
   }
 
+  /* El navegador decide el largo de la pieza según cuánto se desborda el contenido: si apenas se desborda, sale casi
+     del alto completo. Aquí la pieza se deja como está (para poder agarrarla) pero lo que se dibuja es una cápsula
+     centrada de 72 px como máximo. Los márgenes del riel en % no sirven: se miden contra el ancho de la barra. */
   ::-webkit-scrollbar-thumb {
-    background: var(--barra);
+    background-color: transparent;
+    background-image: linear-gradient(var(--barra), var(--barra));
+    background-repeat: no-repeat;
+    background-position: center;
     border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:vertical {
+    background-size: 100% min(100%, 72px);
+  }
+  ::-webkit-scrollbar-thumb:horizontal {
+    background-size: min(100%, 72px) 100%;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklch, var(--primary) 55%, transparent);
+    background-image: linear-gradient(color-mix(in oklch, var(--primary) 55%, transparent), color-mix(in oklch, var(--primary) 55%, transparent));
   }
 }
 
