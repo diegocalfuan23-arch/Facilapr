@@ -5,13 +5,14 @@ import { hoyEnChile } from "@/lib/finanzas-comun";
 import { datosInforme } from "@/lib/rendicion-informe";
 import { generarRendicionPdf } from "@/lib/rendicion-pdf";
 import { periodoDeParametros } from "@/lib/rendicion-periodo";
+import { anotarRendicion } from "@/lib/rendicion-historial";
 
 /**
  * La rendición de un período en PDF, según el documento «Informe Regulatorio»: sale entero, con sus doce secciones. Solo
  * quien ve Finanzas, y solo en planes que lo incluyen. Dirección: ?tipo=trimestre&anio=2026&numero=2
  */
 export async function GET(req: NextRequest) {
-  const { apr } = await requireFinanzas({ lectura: true });
+  const { user, apr } = await requireFinanzas({ lectura: true });
   const plan = apr.plan as Plan;
   if (!puede(plan, "finanzas")) return new Response("No disponible en tu plan.", { status: 403 });
 
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
     },
     hoy
   );
+
+  await anotarRendicion(apr.id, user, periodo, "PDF");
 
   const nombre = `Rendicion-${datos.etiqueta.replace(/[.º]/g, "").replace(/\s+/g, "-")}`;
   return new Response(Buffer.from(pdf), {

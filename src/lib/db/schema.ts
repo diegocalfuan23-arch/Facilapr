@@ -405,6 +405,31 @@ export const informeRegistros = pgTable(
 );
 
 /**
+ * Cada vez que alguien baja una rendición (PDF o Excel): qué período, en qué formato y quién. No guarda el documento:
+ * al abrirla de nuevo se arma con los datos de hoy.
+ */
+export const rendicionesGeneradas = pgTable(
+  "RendicionGenerada",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    /** mes, trimestre, semestre o anio. */
+    tipo: text("tipo").notNull(),
+    anio: integer("anio").notNull(),
+    numero: integer("numero").notNull(),
+    /** PDF o EXCEL. */
+    formato: text("formato").notNull(),
+    /** Quién la bajó (nombre y rol al momento de bajarla, por si la cuenta cambia después). */
+    persona: text("persona").notNull(),
+    rol: text("rol").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("RendicionGenerada_apr_fecha_idx").on(table.aprId, table.createdAt)]
+);
+
+/**
  * Cada pago o abono que el comité registra. Lo normal es sobre una boleta
  * (Boleta.montoPagado es la suma de esos pagos: se recalcula cada vez que se
  * agrega o se quita uno). Los demás cobros (reposición o reconexión, reparación,

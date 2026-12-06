@@ -9,6 +9,7 @@ import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 import { datosRendicion, type DatosRendicion } from "@/lib/rendicion";
 import { periodoBienFormado, periodoYaEmpezo, type PeriodoRendicion } from "@/lib/rendicion-periodo";
+import { anotarRendicion } from "@/lib/rendicion-historial";
 
 /** Los datos de la rendición de un período, para que la pantalla los pida al cambiar de período sin recargar (la usa TanStack Query). */
 export async function consultarRendicion(periodo: PeriodoRendicion): Promise<DatosRendicion> {
@@ -23,6 +24,13 @@ export async function consultarRendicion(periodo: PeriodoRendicion): Promise<Dat
     incidentes: puede(plan, "incidentes"),
     inventario: puede(plan, "inventario"),
   });
+}
+
+/** Anota en el historial que se bajó el Excel de un período (el Excel se arma en el navegador, por eso lo avisa la pantalla). */
+export async function anotarExcelBajado(periodo: PeriodoRendicion): Promise<void> {
+  const { user, apr } = await requireFinanzas({ lectura: true });
+  if (!puede(apr.plan as Plan, "finanzas") || !periodoBienFormado(periodo)) return;
+  await anotarRendicion(apr.id, user, periodo, "EXCEL");
 }
 
 // ---- Lo que se anota para el informe en PDF.

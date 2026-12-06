@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Boxes, Check, ChevronLeft, ChevronRight, Download, FileText, Info, Landmark, ListChecks, Loader2, Paperclip, ShoppingCart, type LucideIcon } from "lucide-react";
-import { consultarRendicion } from "@/app/panel/rendiciones/actions";
+import { ArrowRight, Boxes, Check, ChevronLeft, ChevronRight, Download, FileText, History, Info, Landmark, ListChecks, Loader2, Paperclip, ShoppingCart, type LucideIcon } from "lucide-react";
+import { anotarExcelBajado, consultarRendicion } from "@/app/panel/rendiciones/actions";
 import type { DatosRendicion } from "@/lib/rendicion";
 import {
   SECCIONES_RENDICION,
@@ -371,7 +371,11 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
               </span>
             </Button>
             <RendicionesDatos hoy={hoy} />
-            <Button type="button" variant="outline" aria-label="Descargar Excel" disabled={marcadas.length === 0} onClick={() => descargarExcel(d, contenido)} className="h-10 shrink-0 rounded-lg border-[#E4E1F0] bg-white px-3 font-semibold">
+            <Button render={<Link href="/panel/rendiciones/historial" />} nativeButton={false} variant="outline" aria-label="Historial" className="h-10 shrink-0 rounded-lg border-[#E4E1F0] bg-white px-3 font-semibold">
+              <History className="size-4" />
+              <span className="hidden xl:inline">Historial</span>
+            </Button>
+            <Button type="button" variant="outline" aria-label="Descargar Excel" disabled={marcadas.length === 0} onClick={() => { descargarExcel(d, contenido); void anotarExcelBajado(periodo); }} className="h-10 shrink-0 rounded-lg border-[#E4E1F0] bg-white px-3 font-semibold">
               <Download className="size-4" />
               <span className="hidden xl:inline">Excel</span>
             </Button>
