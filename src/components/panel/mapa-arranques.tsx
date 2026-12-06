@@ -5,7 +5,7 @@
  * (`next/dynamic` con ssr: false) porque Leaflet necesita `window`.
  */
 import { useEffect, useState } from "react";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Layers, LocateFixed } from "lucide-react";
@@ -140,6 +140,50 @@ export function MapaArranque({ punto, editable, onElegir, alto = 180 }: { punto?
       ) : null}
     </div>
   );
+}
+
+/**
+ * El mapa de quien sale a terreno: su posición en vivo (punto azul con el margen de error del GPS) y, si el socio tiene
+ * ubicación, su casa y una línea hasta ella. Se acerca a los dos al abrirse, pero no se mueve solo después: no le
+ * quita el mapa de las manos a quien lo está arrastrando. Satélite de entrada, que es donde se ve la casa en el campo.
+ */
+export function MapaTerreno({ casa, yo, alto = 200 }: { casa?: Punto; yo?: (Punto & { precision: number }) | null; alto?: number }) {
+  const [capa, setCapa] = useState<keyof typeof CAPAS>("satelite");
+  const centro = casa ?? yo ?? CENTRO_POR_DEFECTO;
+  // Se vuelve a encuadrar cuando cambia la casa o cuando aparece la posición por primera vez; no en cada lectura del GPS.
+  const clave = `${casa ? `${casa.lat},${casa.lng}` : ""}|${yo ? "yo" : ""}`;
+  const puntos = [...(casa ? [casa] : []), ...(yo ? [yo] : [])];
+  return (
+    <div className="relative isolate overflow-hidden rounded-xl border border-[#ECEAF4]" style={{ height: alto }}>
+      <MapContainer center={[centro.lat, centro.lng]} zoom={16} scrollWheelZoom={false} zoomControl={false} className="size-full" style={{ background: "#EEF0F4" }}>
+        <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} />
+        <SinPrefijo />
+        {casa ? <Marker position={[casa.lat, casa.lng]} icon={pin()} /> : null}
+        {yo ? (
+          <>
+            <Circle center={[yo.lat, yo.lng]} radius={yo.precision} pathOptions={{ color: "#2F6BFF", weight: 1, fillColor: "#2F6BFF", fillOpacity: 0.12 }} />
+            <CircleMarker center={[yo.lat, yo.lng]} radius={7} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2F6BFF", fillOpacity: 1 }} />
+          </>
+        ) : null}
+        {casa && yo ? <Polyline positions={[[yo.lat, yo.lng], [casa.lat, casa.lng]]} pathOptions={{ color: "#3A0CE3", weight: 3, dashArray: "6 8" }} /> : null}
+        <EncuadrarUnaVez clave={clave} puntos={puntos} />
+      </MapContainer>
+      <SelectorCapa capa={capa} onCambio={setCapa} />
+    </div>
+  );
+}
+
+/** Acerca el mapa a los puntos dados solo cuando cambia `clave`; el resto del tiempo lo deja quieto. */
+function EncuadrarUnaVez({ clave, puntos }: { clave: string; puntos: Punto[] }) {
+  const map = useMap();
+  useEffect(() => {
+    const pts = puntos.map((p) => [p.lat, p.lng] as [number, number]);
+    if (pts.length === 1) map.setView(pts[0], 17);
+    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 18 });
+    // Solo reacciona a la clave: `puntos` cambia en cada lectura del GPS y no debe mover el mapa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, clave]);
+  return null;
 }
 
 /** Mapa grande con todos los arranques ubicados. */

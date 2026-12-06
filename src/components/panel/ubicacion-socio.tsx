@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Loader2, MapPin, Navigation } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Map as IconoMapa, MapPin, Navigation } from "lucide-react";
 import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { Button } from "@/components/ui/button";
 import { encolarUbicacion } from "@/lib/ubicaciones-offline";
@@ -10,6 +11,12 @@ import { PRECISION_BUENA_M, distanciaM, rumboGrados, textoDistancia, textoRumbo,
 import { cn } from "@/lib/utils";
 
 const GRIS = "text-[#5B5970]";
+
+// Leaflet necesita `window`: el mapa se carga solo en el navegador y solo cuando se pide.
+const MapaTerreno = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaTerreno), {
+  ssr: false,
+  loading: () => <div className="h-[200px] animate-pulse rounded-xl bg-[#ECEAF4]" />,
+});
 
 export type UbicacionSocio = { lat: number; lng: number; precision: number | null };
 type Gps = Punto & { precision: number };
@@ -22,12 +29,13 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
   const [guardada, setGuardada] = useState<UbicacionSocio | null>(null);
   const actual = guardada ?? ubicacion;
   const [marcando, setMarcando] = useState(false);
+  const [verMapa, setVerMapa] = useState(false);
   const [gps, setGps] = useState<Gps | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, iniciar] = useTransition();
 
-  // El GPS se enciende solo cuando hace falta: para mostrar la distancia o para marcar.
-  const necesitaGps = Boolean(actual) || marcando;
+  // El GPS se enciende solo cuando hace falta: para mostrar la distancia, para marcar o para ver el mapa.
+  const necesitaGps = Boolean(actual) || marcando || verMapa;
   useEffect(() => {
     if (!necesitaGps) return;
     if (!("geolocation" in navigator)) return;
@@ -100,6 +108,16 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
             </>
           )}
         </p>
+        {verMapa ? (
+          <div className="mt-2.5">
+            <MapaTerreno yo={gps} />
+          </div>
+        ) : (
+          <button type="button" onClick={() => setVerMapa(true)} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline">
+            <IconoMapa className="size-3.5" aria-hidden />
+            Ver mapa
+          </button>
+        )}
         <div className="mt-2.5 flex gap-2">
           <Button type="button" onClick={guardar} disabled={gps === null || guardando} className="h-10 rounded-lg font-semibold">
             {guardando ? <Loader2 className="animate-spin" /> : null}
@@ -155,7 +173,16 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
         <button type="button" onClick={() => setMarcando(true)} className="font-semibold text-[#2A07A8] hover:underline">
           Volver a marcar
         </button>
+        <button type="button" onClick={() => setVerMapa((v) => !v)} className="inline-flex items-center gap-1 font-semibold text-[#2A07A8] hover:underline">
+          <IconoMapa className="size-3.5" aria-hidden />
+          {verMapa ? "Ocultar mapa" : "Ver mapa"}
+        </button>
       </p>
+      {verMapa ? (
+        <div className="mt-2.5">
+          <MapaTerreno casa={actual} yo={gps} />
+        </div>
+      ) : null}
     </div>
   );
 }
