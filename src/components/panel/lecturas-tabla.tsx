@@ -370,11 +370,12 @@ export function LecturasTabla({ datos }: { datos: DatosLecturas }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div>
+        <div className="min-w-0 2xl:max-w-100">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Lecturas</h1>
           <p className={cn("mt-0.5 hidden text-[15px] sm:block", GRIS)}>Revisa y aprueba las lecturas del mes. Al aprobar se genera la boleta.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {/* Con los cinco botones ya no caben junto al título en pantallas medianas: se acomodan a la derecha, con «Nueva lectura» al final. */}
+        <div className="flex flex-wrap gap-2 xl:justify-end 2xl:flex-nowrap">
           <Link data-tour="lec-tecnicos" href="/panel/tecnicos" className={cn(buttonVariants({ variant: "outline" }), "h-10 rounded-lg border-[#E4E1F0] bg-white font-semibold")}>
             <UserCog />
             Operadores
