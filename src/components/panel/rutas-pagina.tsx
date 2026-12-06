@@ -619,6 +619,13 @@ function Detalle({
           </p>
         ) : null}
 
+        {ruta.aprobada && !ruta.archivada && conLabores && ruta.operadorNombre && labores.length === 0 ? (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FFF6E8] p-3 text-[13px] text-[#6B4300]">
+            <ClipboardList className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>Sin labores: {ruta.operadorNombre.split(" ")[0]} no verá trabajo en esta ruta.</span>
+          </p>
+        ) : null}
+
         {ruta.aprobada && !ruta.archivada && conLabores ? (
           <div role="tablist" className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-[#F4F3F9] p-1">
             {(
