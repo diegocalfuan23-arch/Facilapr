@@ -3,7 +3,7 @@
 import { toast } from "sonner";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Clock, Copy, Crown, Link2, Loader2, MessageCircle, Plus, Power, Search, ShieldCheck, Trash2, UserPlus, Users, Wallet, Wrench, X, Eye, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Clock, Copy, Crown, Link2, Loader2, MessageCircle, Plus, Power, Search, ShieldCheck, Trash2, UserPlus, Users, Wallet, Wrench, X, Eye, NotebookPen, type LucideIcon } from "lucide-react";
 import { generarInvitacionOperador } from "@/app/panel/lecturas/actions";
 import { cambiarRolEquipo, cancelarInvitacion, desactivarOperador, reactivarOperador, renovarInvitacion } from "@/app/panel/tecnicos/actions";
 import { iniciales, normalizarTelefono } from "@/lib/formato";
@@ -13,7 +13,10 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type RolEquipo = "OPERADOR" | "TESORERO" | "REVISOR";
+type RolEquipo = "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
+
+/** Los roles que se pueden dar según el plan: el tesorero y el revisor solo con Finanzas. */
+const rolesDisponibles = (conFinanzas: boolean): RolEquipo[] => (conFinanzas ? ["OPERADOR", "SECRETARIO", "TESORERO", "REVISOR"] : ["OPERADOR", "SECRETARIO"]);
 
 const GRIS = "text-[#5B5970]";
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
@@ -21,6 +24,7 @@ const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 const ROL: Record<RolEquipo, { nombre: string; icono: LucideIcon; tono: string; chip: string; donde: string; puede: string[] }> = {
   TESORERO: { nombre: "Tesorero", icono: Wallet, tono: "bg-[#E6F6EF] text-[#0A7A52]", chip: "bg-[#E6F6EF] text-[#075A3C]", donde: "Panel web", puede: ["Pagos, caja y giros", "Compras, rendiciones y reportes", "Bodega e inventario"] },
   REVISOR: { nombre: "Revisor de cuentas", icono: Eye, tono: "bg-[#FFF3E0] text-[#8A4B00]", chip: "bg-[#FFF3E0] text-[#6B3A00]", donde: "Solo lectura", puede: ["Ve pagos, caja y giros", "Ve compras, rendiciones y reportes", "No puede modificar nada"] },
+  SECRETARIO: { nombre: "Secretario", icono: NotebookPen, tono: "bg-[#E2F2FC] text-[#0A5F91]", chip: "bg-[#E2F2FC] text-[#084A71]", donde: "Panel web", puede: ["Resumen, calendario y conversaciones", "Pagos y boletas", "Lecturas e inventario"] },
   OPERADOR: { nombre: "Operador", icono: Wrench, tono: "bg-[#ECE8FD] text-[#3A0CE3]", chip: "bg-[#ECE8FD] text-[#2A07A8]", donde: "App en terreno", puede: ["Lecturas en terreno", "Rutas y ubicación de socios", "Cortes, reposiciones y reparaciones"] },
 };
 
@@ -53,7 +57,7 @@ export type InvitacionPendiente = {
   rol: RolEquipo;
 };
 
-type Filtro = "todos" | "OPERADOR" | "TESORERO" | "REVISOR" | "inactivos";
+type Filtro = "todos" | "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO" | "inactivos";
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -101,17 +105,19 @@ export function TecnicosPanel({
     OPERADOR: activos.filter((t) => t.rol === "OPERADOR").length,
     TESORERO: activos.filter((t) => t.rol === "TESORERO").length,
     REVISOR: activos.filter((t) => t.rol === "REVISOR").length,
+    SECRETARIO: activos.filter((t) => t.rol === "SECRETARIO").length,
     inactivos: tecnicos.length - activos.length,
   };
   const buscado = sinTildes(q.trim());
   const lista = tecnicos.filter((t) => (filtro === "inactivos" ? !t.activo : t.activo && (filtro === "todos" || t.rol === filtro)) && (!buscado || sinTildes(`${t.nombre} ${t.correo ?? ""}`).includes(buscado)));
   const vigentes = invitacionesPendientes.filter((i) => i.quedan > 0).length;
   const sel = tecnicos.find((t) => t.id === gestion) ?? null;
-  const rolSugerido: RolEquipo = (filtro === "TESORERO" || filtro === "REVISOR") && puedeTesorero ? filtro : "OPERADOR";
+  const rolSugerido: RolEquipo = (rolesDisponibles(puedeTesorero) as Filtro[]).includes(filtro) ? (filtro as RolEquipo) : "OPERADOR";
 
   const tabs: [Filtro, string][] = [
     ["todos", "Activos"],
     ["OPERADOR", "Operadores"],
+    ["SECRETARIO", "Secretaría"],
     ["TESORERO", "Tesorería"],
     ...(puedeTesorero || cuenta.REVISOR ? [["REVISOR", "Revisores"] as [Filtro, string]] : []),
     ["inactivos", "Inactivos"],
@@ -232,8 +238,7 @@ export function TecnicosPanel({
             Roles y accesos
           </p>
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {(["TESORERO", "REVISOR", "OPERADOR"] as const)
-              .filter((k) => k === "OPERADOR" || puedeTesorero)
+            {rolesDisponibles(puedeTesorero)
               .map((k) => {
                 const r = ROL[k];
                 const I = r.icono;
@@ -425,8 +430,7 @@ function Invitar({ rolInicial, puedeTesorero, onCerrar }: { rolInicial: RolEquip
         {!url ? (
           <div className="overflow-y-auto px-6 py-5">
             <div role="radiogroup" aria-label="Rol" className="grid gap-2.5 sm:grid-cols-2">
-              {(["OPERADOR", "TESORERO", "REVISOR"] as const)
-                .filter((k) => k === "OPERADOR" || puedeTesorero)
+              {rolesDisponibles(puedeTesorero)
                 .map((k) => {
                   const r = ROL[k];
                   const I = r.icono;
@@ -560,30 +564,20 @@ function Gestionar({ t, puedeTesorero, onCerrar, onInvitar }: { t: Tecnico; pued
               <p className="font-semibold">Tiene ficha en Personal, pero no cuenta</p>
               <p className={`mt-1 ${GRIS}`}>No entra al panel. Si necesita acceso, invítala.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={() => onInvitar("OPERADOR")} className="h-9 rounded-lg border-[#E4E1F0] bg-white font-semibold">
-                  <UserPlus className="size-4" />
-                  Como operador
-                </Button>
-                {puedeTesorero ? (
-                  <Button type="button" variant="outline" onClick={() => onInvitar("TESORERO")} className="h-9 rounded-lg border-[#E4E1F0] bg-white font-semibold">
+                {rolesDisponibles(puedeTesorero).map((k) => (
+                  <Button key={k} type="button" variant="outline" onClick={() => onInvitar(k)} className="h-9 rounded-lg border-[#E4E1F0] bg-white font-semibold">
                     <UserPlus className="size-4" />
-                    Como tesorero
+                    Como {k === "REVISOR" ? "revisor" : ROL[k].nombre.toLowerCase()}
                   </Button>
-                ) : null}
-                {puedeTesorero ? (
-                  <Button type="button" variant="outline" onClick={() => onInvitar("REVISOR")} className="h-9 rounded-lg border-[#E4E1F0] bg-white font-semibold">
-                    <UserPlus className="size-4" />
-                    Como revisor
-                  </Button>
-                ) : null}
+                ))}
               </div>
             </div>
           ) : (
             <div>
               <p className="text-[13px] font-semibold">Rol</p>
-              {puedeTesorero ? (
-                <div role="radiogroup" aria-label="Rol" className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-[#F4F3F9] p-1">
-                  {(["OPERADOR", "TESORERO", "REVISOR"] as const).map((k) => {
+              {t.activo ? (
+                <div role="radiogroup" aria-label="Rol" className={cn("mt-1.5 grid gap-1 rounded-xl bg-[#F4F3F9] p-1", puedeTesorero ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
+                  {rolesDisponibles(puedeTesorero).map((k) => {
                     const I = ROL[k].icono;
                     return (
                       <button key={k} type="button" role="radio" aria-checked={t.rol === k} disabled={!t.activo || trabajando} onClick={() => t.rol !== k && hacer(() => cambiarRolEquipo(t.id, k), `${primer} ahora es ${ROL[k].nombre.toLowerCase()}`, false)} className={cn("flex h-10 items-center justify-center gap-2 rounded-lg text-[13px] font-semibold disabled:opacity-50", t.rol === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}>

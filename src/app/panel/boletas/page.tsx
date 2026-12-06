@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function BoletasPage() {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   const datos = await datosBoletas(apr);
 
   return (

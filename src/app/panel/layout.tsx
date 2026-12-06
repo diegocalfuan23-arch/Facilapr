@@ -32,7 +32,7 @@ export default async function PanelLayout({
 }) {
   const { user, apr } = await requireApr({ tesorero: true });
   const diasPrueba = diasDePrueba(apr.pruebaHasta);
-  const rol = user.rol === "OPERADOR" || user.rol === "TESORERO" || user.rol === "REVISOR" ? user.rol : "ADMIN";
+  const rol = user.rol === "OPERADOR" || user.rol === "TESORERO" || user.rol === "REVISOR" || user.rol === "SECRETARIO" ? user.rol : "ADMIN";
   const revisor = rol === "REVISOR";
   // El operador trabaja desde el teléfono en terreno: en pantalla chica el
   // marco se vuelve una app (encabezado compacto fijo, sin menú lateral); en

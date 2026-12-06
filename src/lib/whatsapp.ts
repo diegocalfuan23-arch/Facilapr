@@ -242,13 +242,15 @@ export function mensajeInvitacionPortal(
 export const DIAS_VIGENCIA_INVITACION_TECNICO = 7;
 
 /** El mensaje con el que la directiva invita a un operador a cargar lecturas en terreno. */
-export function mensajeInvitacionTecnico(comite: string, url: string, rol: "OPERADOR" | "TESORERO" | "REVISOR" = "OPERADOR") {
+export function mensajeInvitacionTecnico(comite: string, url: string, rol: "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO" = "OPERADOR") {
   return [
     `Hola, te escribe ${comite}.`,
     "",
     rol === "TESORERO"
       ? "Te invitamos a Facilapr para llevar las finanzas del comité: pagos, caja y compras. Crea tu cuenta aquí:"
-      : rol === "REVISOR"
+      : rol === "SECRETARIO"
+        ? "Te invitamos a Facilapr como secretario(a) del comité: calendario, conversaciones con los socios, pagos y boletas. Crea tu cuenta aquí:"
+        : rol === "REVISOR"
         ? "Te invitamos a Facilapr para revisar las cuentas del comité: pagos, caja, compras y rendiciones. Crea tu cuenta aquí:"
         : "Te invitamos a Facilapr para cargar las lecturas de los medidores desde tu celular. Crea tu cuenta aquí:",
     url,

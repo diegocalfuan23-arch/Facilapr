@@ -29,11 +29,13 @@ export default async function InvitacionPage({
     );
   }
 
-  const cargo = apr.rol === "TESORERO" ? "tesorero" : apr.rol === "REVISOR" ? "revisor de cuentas" : "operador";
+  const cargo = apr.rol === "TESORERO" ? "tesorero" : apr.rol === "REVISOR" ? "revisor de cuentas" : apr.rol === "SECRETARIO" ? "secretario" : "operador";
   const texto =
     apr.rol === "TESORERO"
       ? "Crea tu cuenta para llevar las finanzas del comité: pagos, caja, compras e inventario."
-      : apr.rol === "REVISOR"
+      : apr.rol === "SECRETARIO"
+        ? "Crea tu cuenta para llevar el calendario, las conversaciones con los socios, los pagos, las boletas y las lecturas."
+        : apr.rol === "REVISOR"
         ? "Crea tu cuenta para revisar las finanzas del comité: pagos, caja, compras y rendiciones. Solo lectura."
         : "Crea tu cuenta para cargar lecturas de terreno. El administrador del comité revisa y aprueba cada lectura antes de que se cobre.";
 

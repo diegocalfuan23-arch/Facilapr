@@ -18,7 +18,7 @@ import {
 export async function previsualizarLecturas(
   formData: FormData
 ): Promise<PrevisualizacionMasiva> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   return previsualizarLecturasDe(apr, formData);
 }
 
@@ -28,7 +28,7 @@ export async function confirmarLecturas(
   periodoCrudo: string,
   modoCrudo: string
 ): Promise<ResultadoMasivo> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
   const r = await confirmarLecturasDe(apr, user.id, items, periodoCrudo, modoCrudo);
   if (r.ok) revalidatePath("/panel/lecturas");
   return r;

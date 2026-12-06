@@ -9,6 +9,6 @@ import { enviarComprobante, type ResultadoComprobante } from "@/lib/whatsapp-com
  * el que llama abre wa.me para enviarlo a mano.
  */
 export async function enviarComprobantePorWhatsApp(pagoId: string): Promise<ResultadoComprobante> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   return enviarComprobante(pagoId, { manual: true, aprId: apr.id });
 }

@@ -23,7 +23,7 @@ const corta = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
 
 /** La ficha de un socio del comité: su última boleta, su consumo reciente y lo último que le pasó. Solo la directiva. */
 export async function fichaDelSocio(socioId: string): Promise<FichaSocio | null> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   if (!puede(apr.plan as Plan, "chat")) return null;
 
   // El filtro por comité impide pedir la ficha de un socio de otro.

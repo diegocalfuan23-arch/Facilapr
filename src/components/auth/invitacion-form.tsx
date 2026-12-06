@@ -18,7 +18,7 @@ export function InvitacionForm({
   codigo: string;
   apr: { nombre: string; rut: string; comuna: string };
   /** El cargo con que queda registrado: operador, tesorero o revisor de cuentas. */
-  cargo?: "operador" | "tesorero" | "revisor de cuentas";
+  cargo?: "operador" | "tesorero" | "revisor de cuentas" | "secretario";
 }) {
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);

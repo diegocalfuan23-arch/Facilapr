@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default async function PanelPage({ searchParams }: { searchParams: Promise<{ mes?: string; demo?: string }> }) {
   // requireAdmin lleva al tesorero a su Caja.
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
   const { mes, demo } = await searchParams;
 
   // Con ?demo=1 se ven cifras inventadas y con su aviso; nunca por defecto: un dirigente podría tomarlas por suyas.

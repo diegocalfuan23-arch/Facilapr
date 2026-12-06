@@ -6,7 +6,7 @@ import { invitaciones, aprs } from "@/lib/db/schema";
     entrega inmediata (WhatsApp/correo), no tiene sentido dejarlas abiertas. */
 const DIAS_VALIDEZ = 7;
 
-export type RolInvitado = "OPERADOR" | "TESORERO" | "REVISOR";
+export type RolInvitado = "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
 
 export async function crearInvitacion(aprId: string, rol: RolInvitado = "OPERADOR") {
   const expiraEn = new Date();
@@ -38,7 +38,7 @@ export async function validarInvitacion(
   return {
     aprId: invitacion.aprId,
     invitacionId: invitacion.id,
-    rol: invitacion.rol === "TESORERO" || invitacion.rol === "REVISOR" ? invitacion.rol : "OPERADOR",
+    rol: invitacion.rol === "TESORERO" || invitacion.rol === "REVISOR" || invitacion.rol === "SECRETARIO" ? invitacion.rol : "OPERADOR",
   };
 }
 

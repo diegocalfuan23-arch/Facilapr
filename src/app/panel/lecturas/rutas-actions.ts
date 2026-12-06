@@ -23,7 +23,7 @@ export type DatosRutas = {
 
 /** Lo que muestra la página Rutas; la pantalla lo vuelve a pedir después de cada cambio, sin recargar la página. */
 export async function consultarRutas(): Promise<DatosRutas> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
   const conLabores = puede(apr.plan as Plan, "inventario");
   const [lista, labs, porRuta] = await Promise.all([
     rutasDelComite(apr.id, user.id, "ADMIN", true),
@@ -49,7 +49,7 @@ function refrescar() {
  * si la crea un operador queda por aprobar. Un operador solo toca sus propias rutas y mientras no estén aprobadas.
  */
 export async function guardarRuta(id: string | null, nombre: string, socioIds: string[], operadorId?: string | null): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   const limpio = nombre.trim().slice(0, 60);
   if (!limpio) return { ok: false, error: "Ponle un nombre a la ruta." };
   const ids = [...new Set(socioIds)];
@@ -111,7 +111,7 @@ export async function guardarRuta(id: string | null, nombre: string, socioIds: s
 
 /** El administrador autoriza una ruta propuesta por un operador. */
 export async function aprobarRuta(id: string): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede aprobar rutas." };
   await db.update(rutas).set({ aprobada: true, aprobadaPorId: user.id, updatedAt: new Date() }).where(and(eq(rutas.id, id), eq(rutas.aprId, apr.id)));
   refrescar();
@@ -120,7 +120,7 @@ export async function aprobarRuta(id: string): Promise<ResultadoRuta> {
 
 /** Archiva una ruta (deja de ofrecerse en terreno y en Labores) o la restaura. Solo el administrador. */
 export async function archivarRuta(id: string, archivar: boolean): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede archivar rutas." };
   await db.update(rutas).set({ archivada: archivar, updatedAt: new Date() }).where(and(eq(rutas.id, id), eq(rutas.aprId, apr.id), eq(rutas.aprobada, true)));
   refrescar();
@@ -129,7 +129,7 @@ export async function archivarRuta(id: string, archivar: boolean): Promise<Resul
 
 /** Borra una ruta. El administrador, cualquiera; un operador, solo las suyas que aún no se aprobaron. */
 export async function eliminarRuta(id: string): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   const [r] = await db.select().from(rutas).where(and(eq(rutas.id, id), eq(rutas.aprId, apr.id))).limit(1);
   if (!r) return { ok: true };
   if (user.rol !== "ADMIN" && (r.creadaPorId !== user.id || r.aprobada)) return { ok: false, error: "No puedes borrar esta ruta." };
@@ -140,7 +140,7 @@ export async function eliminarRuta(id: string): Promise<ResultadoRuta> {
 
 /** Pone una labor que ya existe en todas las paradas de una ruta. Solo el administrador. */
 export async function asignarLaborARuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede asignar labores." };
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
   const [labor] = await db.select({ id: labores.id }).from(labores).where(and(eq(labores.id, laborId), eq(labores.aprId, apr.id))).limit(1);
@@ -158,7 +158,7 @@ export async function asignarLaborARuta(laborId: string, rutaId: string): Promis
 
 /** Saca una labor de una ruta (de todas sus paradas). */
 export async function quitarLaborDeRuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede quitar labores de una ruta." };
   const [ruta] = await db.select({ id: rutas.id }).from(rutas).where(and(eq(rutas.id, rutaId), eq(rutas.aprId, apr.id))).limit(1);
   if (!ruta) return { ok: true };
@@ -177,7 +177,7 @@ export async function quitarLaborDeRuta(laborId: string, rutaId: string): Promis
  * administrador o el operador. Una labor ya hecha no se toca, y marcar el primer socio de una labor programada la pasa a En curso.
  */
 export async function marcarSocioDeLabor(laborId: string, paradaId: string, hecha: boolean): Promise<ResultadoRuta> {
-  const { apr } = await requireApr();
+  const { apr } = await requireApr({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
   const [fila] = await db
     .select({ id: paradaLabores.id, estado: labores.estado })

@@ -112,7 +112,7 @@ export async function guardarBoleta(
   _prev: ResultadoAccion | null,
   formData: FormData
 ): Promise<ResultadoAccion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   const boletaId = String(formData.get("boletaId") ?? "").trim();
 
   const parsed = boletaSchema.safeParse({
@@ -271,7 +271,7 @@ export async function agregarDeudaAnterior(
   _prev: ResultadoAccion | null,
   formData: FormData
 ): Promise<ResultadoAccion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const socioId = String(formData.get("socioId") ?? "").trim();
   if (!socioId) return { ok: false, error: "Elige un socio." };
@@ -357,7 +357,7 @@ export async function registrarPago(
     pagadoPorTelefono?: string;
   }
 ): Promise<ResultadoPago> {
-  const { user, apr } = await requireFinanzas();
+  const { user, apr } = await requireFinanzas({ secretario: true });
 
   const parsed = pagoSchema.safeParse({
     monto: Math.round(datos.monto),
@@ -459,7 +459,7 @@ export async function registrarCobro(
     pagadoPorTelefono?: string;
   }
 ): Promise<ResultadoCobro> {
-  const { user, apr } = await requireFinanzas();
+  const { user, apr } = await requireFinanzas({ secretario: true });
 
   const parsed = cobroSchema.safeParse({
     concepto: datos.concepto,
@@ -521,7 +521,7 @@ export type PagoRegistrado = {
 
 /** Los pagos ya registrados de una boleta, del más reciente al más antiguo. */
 export async function pagosDeBoleta(boletaId: string): Promise<PagoRegistrado[]> {
-  const { apr } = await requireFinanzas({ lectura: true });
+  const { apr } = await requireFinanzas({ lectura: true, secretario: true });
   const filas = await db
     .select({
       id: pagos.id,
@@ -567,7 +567,7 @@ export async function editarPago(
   pagoId: string,
   datos: { monto: number; fecha: string; medio: string; referencia?: string; pagadoPor?: string; descripcion?: string }
 ): Promise<ResultadoAccion & { comprobanteUrl?: string }> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
 
   const parsed = pagoSchema.pick({ monto: true, medio: true, referencia: true, pagadoPor: true }).safeParse({
     monto: Math.round(datos.monto),
@@ -646,7 +646,7 @@ export async function editarPago(
 
 /** Quita un pago registrado por error; la boleta vuelve a deber ese monto. */
 export async function eliminarPago(pagoId: string): Promise<ResultadoAccion> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   const pago = await pagoDelComite(apr.id, pagoId);
   if (!pago) return { ok: false, error: "No encontramos ese pago." };
 
@@ -671,7 +671,7 @@ export async function eliminarPago(pagoId: string): Promise<ResultadoAccion> {
 }
 
 export async function anularBoleta(boletaId: string): Promise<ResultadoAccion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const fila = await db
     .select({ id: boletas.id })
@@ -698,7 +698,7 @@ export async function anularBoleta(boletaId: string): Promise<ResultadoAccion> {
 export async function eliminarBoleta(
   boletaId: string
 ): Promise<ResultadoAccion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const fila = await db
     .select({ id: boletas.id })
@@ -726,7 +726,7 @@ export async function eliminarBoleta(
  * el teléfono salen de la base, nunca del cliente: solo se recibe el id.
  */
 export async function enviarBoletaPorWhatsApp(boletaId: string): Promise<ResultadoAccion | { ok: false; error: string; sinCupo: true }> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   if (!envioAutomaticoActivo()) return { ok: false, error: "El envío automático no está activado." };
 
   const [b] = await db
@@ -797,7 +797,7 @@ export async function importarBoletas(
   _prev: ResultadoImportacion | null,
   formData: FormData
 ): Promise<ResultadoImportacion> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
 
   const archivo = formData.get("archivo");
   if (!(archivo instanceof File) || archivo.size === 0) {

@@ -9,7 +9,7 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ socioId: string }> }
 ) {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   const { socioId } = await params;
 
   if (!puede(apr.plan as Plan, "chat")) {

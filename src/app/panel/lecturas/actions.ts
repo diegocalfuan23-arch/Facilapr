@@ -9,7 +9,7 @@ import { anteriorDelSocio } from "@/lib/lectura-anterior";
 import { lecturas, socios, boletas, invitaciones } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
-import { requireApr, requireAdmin } from "@/lib/apr-session";
+import { requireApr, requireAdmin, esDirectiva } from "@/lib/apr-session";
 import { crearInvitacion } from "@/lib/invitaciones";
 import {
   calcularDesdeLecturas,
@@ -57,7 +57,7 @@ export async function registrarLectura(
   _prev: ResultadoAccion | null,
   formData: FormData
 ): Promise<ResultadoAccion> {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
 
   const parsed = lecturaSchema.safeParse({
     socioId: formData.get("socioId"),
@@ -113,7 +113,7 @@ export async function registrarLectura(
     // Solo vale si el arranque de verdad no tiene una lectura anterior con la que comparar.
     const hayAnterior = Boolean(await anteriorDelSocio(datos.socioId));
 
-    if (user.rol === "ADMIN") {
+    if (esDirectiva(user.rol)) {
       // La directiva la deja aprobada de inmediato, como punto de partida: no genera boleta.
       if (hayAnterior) return { ok: false, error: "Este arranque ya tiene una lectura anterior: no puede ser la inicial." };
       await db.insert(lecturas).values({
@@ -313,7 +313,7 @@ export async function aprobarLectura(
   lecturaId: string,
   opciones: { cobrarDesdeCero?: boolean } = {}
 ): Promise<ResultadoAprobacion> {
-  const sesion = await requireAdmin();
+  const sesion = await requireAdmin({ secretario: true });
   const r = await aprobarNucleo(sesion, lecturaId, opciones);
   if (r.ok) {
     refrescarPantallas();
@@ -335,7 +335,7 @@ export type ResultadoAprobacionMasiva =
 export async function aprobarLecturasListas(
   ids: string[]
 ): Promise<ResultadoAprobacionMasiva> {
-  const sesion = await requireAdmin();
+  const sesion = await requireAdmin({ secretario: true });
 
   if (!Array.isArray(ids) || ids.length === 0) {
     return { ok: false, error: "No hay lecturas para aprobar." };
@@ -368,7 +368,7 @@ export async function aprobarLecturasListas(
 export async function aprobarComoLecturaInicial(
   lecturaId: string
 ): Promise<ResultadoAccion> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
 
   const lectura = await db
     .select({ id: lecturas.id, estado: lecturas.estado })
@@ -457,7 +457,7 @@ export async function editarLectura(
   valorCrudo: number,
   observacion: string
 ): Promise<ResultadoEdicion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const valor = Number(valorCrudo);
   if (!Number.isInteger(valor) || valor < 0) {
@@ -576,7 +576,7 @@ export async function eliminarLectura(
   lecturaId: string,
   opciones: { tambienBoleta?: boolean } = {}
 ): Promise<ResultadoEliminacion> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const l = await lecturaDelComite(lecturaId, apr.id);
   if (!l) return { ok: false, error: "No encontramos esa lectura." };
@@ -626,7 +626,7 @@ export async function rechazarLectura(
   lecturaId: string,
   motivo: string
 ): Promise<ResultadoAccion> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
 
   const motivoLimpio = motivo.trim();
   if (!motivoLimpio) {
@@ -664,11 +664,12 @@ export type ResultadoInvitacion =
   | { ok: true; url: string; comite: string }
   | { ok: false; error: string };
 
-export async function generarInvitacionOperador(rol: "OPERADOR" | "TESORERO" | "REVISOR" = "OPERADOR"): Promise<ResultadoInvitacion> {
+export async function generarInvitacionOperador(rol: "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO" = "OPERADOR"): Promise<ResultadoInvitacion> {
+  // Invitar al equipo es solo del administrador.
   const { apr } = await requireAdmin();
 
   // El tesorero y el revisor de cuentas trabajan con las finanzas: solo tienen sentido en los planes que las incluyen.
-  if (rol !== "OPERADOR" && !puede(apr.plan as Plan, "finanzas")) {
+  if ((rol === "TESORERO" || rol === "REVISOR") && !puede(apr.plan as Plan, "finanzas")) {
     return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
   }
 
@@ -712,7 +713,7 @@ export type ResultadoCargoFijo = { ok: true; creadas: number; yaTenian: number }
  * repetirlo no duplica nada. No se emite al SII: queda como deuda.
  */
 export async function generarCargoFijoCortados(periodoCrudo: string): Promise<ResultadoCargoFijo> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   const periodo = normalizarPeriodo(String(periodoCrudo ?? ""));
   if (!periodo) return { ok: false, error: "El mes no es válido." };
 

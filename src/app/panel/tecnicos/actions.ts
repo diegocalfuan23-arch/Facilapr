@@ -95,7 +95,7 @@ export async function cambiarRolEquipo(userId: string, rol: RolEquipo): Promise<
   const { apr } = await requireAdmin();
   const plan = apr.plan as Plan;
   if (!ROLES_EQUIPO.includes(rol)) return { ok: false, error: "Rol no válido." };
-  if (rol !== "OPERADOR" && !puede(plan, "finanzas")) return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
+  if ((rol === "TESORERO" || rol === "REVISOR") && !puede(plan, "finanzas")) return { ok: false, error: "Las finanzas están disponibles desde el plan Estándar." };
 
   const persona = await db.query.user.findFirst({
     where: and(eq(userTable.id, userId), eq(userTable.aprId, apr.id), inArray(userTable.rol, [...ROLES_EQUIPO])),

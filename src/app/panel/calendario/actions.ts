@@ -47,7 +47,7 @@ const eventoSchema = z.object({
 
 /** Crea un evento del calendario, o lo corrige si viene con `id` (con repetición, cambia todas las veces). */
 export async function guardarEvento(_prev: ResultadoEvento | null, formData: FormData): Promise<ResultadoEvento> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
 
   const parsed = eventoSchema.safeParse({
@@ -115,7 +115,7 @@ export async function guardarEvento(_prev: ResultadoEvento | null, formData: For
 
 /** El botón «Avisar a socios» del detalle de un evento. */
 export async function avisarSocios(id: string): Promise<ResultadoEvento> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
   const r = await avisarEventoASocios(apr.id, id);
   if (!r.ok) return { ok: false, error: r.error };
@@ -125,7 +125,7 @@ export async function avisarSocios(id: string): Promise<ResultadoEvento> {
 }
 
 export async function eliminarEvento(id: string): Promise<ResultadoEvento> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   const r = await db
     .delete(eventosComite)
     .where(and(eq(eventosComite.id, id), eq(eventosComite.aprId, apr.id)))
@@ -141,7 +141,7 @@ const nombreTipo = (v: string) => String(v ?? "").trim().slice(0, 40);
 
 /** Crea un tipo de evento del comité (nombre y color de la paleta). */
 export async function crearTipoEvento(nombre: string, color: string): Promise<ResultadoTipo> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
   const n = nombreTipo(nombre);
   if (!n) return { ok: false, error: "Escribe el nombre del tipo." };
@@ -155,7 +155,7 @@ export async function crearTipoEvento(nombre: string, color: string): Promise<Re
 
 /** Cambia el nombre o el color de un tipo. */
 export async function editarTipoEvento(clave: string, cambios: { nombre?: string; color?: string }): Promise<ResultadoTipo> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
   const valores: { nombre?: string; color?: string } = {};
   if (cambios.nombre !== undefined) {
@@ -179,7 +179,7 @@ export async function editarTipoEvento(clave: string, cambios: { nombre?: string
 
 /** Elimina un tipo: sus eventos pasan a «Otro». «Otro» no se puede eliminar. */
 export async function eliminarTipoEvento(clave: string): Promise<ResultadoTipo> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   if (!calendarioDisponible(apr.plan as Plan)) return { ok: false, error: SIN_PLAN };
   if (clave === TIPO_OTRO) return { ok: false, error: "«Otro» no se puede eliminar." };
   await db.transaction(async (tx) => {

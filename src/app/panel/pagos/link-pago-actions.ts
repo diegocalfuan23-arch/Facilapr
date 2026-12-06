@@ -6,7 +6,7 @@ import { crearLinkPago, type ResultadoLink } from "@/lib/mercadopago-pagos";
 
 /** Crea el link de pago de una boleta, a nombre de la cuenta de Mercado Pago del comité. */
 export async function generarLinkPago(boletaId: string): Promise<ResultadoLink> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   if (!apr.mercadoPagoHabilitado || !mpConfigurado()) {
     return { ok: false, error: "El cobro con Mercado Pago no está disponible para tu comité." };
   }

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ConversacionesPage() {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   if (!puede(apr.plan as Plan, "chat")) {
     return (

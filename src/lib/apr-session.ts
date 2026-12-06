@@ -8,10 +8,13 @@ import { session as sessionTable, user as userTable } from "@/lib/db/auth-schema
 import { basePortal } from "@/lib/portal-socio";
 import { cerrarPruebaSiVencio } from "@/lib/prueba";
 
-export type RolPanel = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR";
+export type RolPanel = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
 
-/** Los roles que el administrador invita desde Equipo. El revisor de cuentas ve Finanzas sin poder cambiar nada. */
-export const ROLES_EQUIPO = ["OPERADOR", "TESORERO", "REVISOR"] as const;
+/**
+ * Los roles que el administrador invita desde Equipo. El revisor de cuentas ve Finanzas sin poder cambiar nada.
+ * El secretario trabaja en Resumen, Calendario, Conversaciones, Pagos, Boletas, Lecturas e Inventario.
+ */
+export const ROLES_EQUIPO = ["OPERADOR", "TESORERO", "REVISOR", "SECRETARIO"] as const;
 export type RolEquipo = (typeof ROLES_EQUIPO)[number];
 
 /**
@@ -22,9 +25,15 @@ export const estaDesactivado = (rol: string | null | undefined) => !!rol?.starts
 export const rolDesactivado = (rol: RolEquipo) => (rol === "OPERADOR" ? "DESACTIVADO" : `DESACTIVADO_${rol}`);
 export const ROLES_DESACTIVADOS = ROLES_EQUIPO.map(rolDesactivado);
 /** El rol de equipo que tenía (o tiene) una cuenta, esté activa o desactivada. */
-export const rolDeEquipo = (rol: string): RolEquipo => (rol.endsWith("TESORERO") ? "TESORERO" : rol.endsWith("REVISOR") ? "REVISOR" : "OPERADOR");
+export const rolDeEquipo = (rol: string): RolEquipo =>
+  rol.endsWith("TESORERO") ? "TESORERO" : rol.endsWith("REVISOR") ? "REVISOR" : rol.endsWith("SECRETARIO") ? "SECRETARIO" : "OPERADOR";
 /** Los que solo entran a Finanzas: el tesorero y el revisor de cuentas. */
 const soloFinanzas = (rol: string | null | undefined) => rol === "TESORERO" || rol === "REVISOR";
+/** La directiva dentro de las pantallas que comparte con el secretario (lecturas, boletas…): aprueba y gestiona como el administrador. */
+export const esDirectiva = (rol: string | null | undefined) => rol === "ADMIN" || rol === "SECRETARIO";
+
+/** Pantallas que, además del administrador, abren otros roles. Sin la opción, ese rol vuelve a su inicio. */
+type Acceso = { tesorero?: boolean; secretario?: boolean };
 
 /**
  * Devuelve la sesión y el APR al que pertenece el usuario. Redirige a /login
@@ -34,7 +43,7 @@ const soloFinanzas = (rol: string | null | undefined) => rol === "TESORERO" || r
  * Cada consulta del panel debe filtrar por el `aprId` que devuelve esta
  * función: es lo que impide que un comité vea los datos de otro.
  */
-export async function requireApr(opciones: { tesorero?: boolean } = {}) {
+export async function requireApr(opciones: Acceso = {}) {
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (!session) {
@@ -64,6 +73,8 @@ export async function requireApr(opciones: { tesorero?: boolean } = {}) {
       }
       // El tesorero y el revisor solo entran a Finanzas: todo lo demás los devuelve a la Caja.
       if (soloFinanzas(user.rol) && !opciones.tesorero) redirect("/panel/caja");
+      // El secretario solo entra a sus módulos: lo demás lo devuelve al Resumen.
+      if (user.rol === "SECRETARIO" && !opciones.secretario) redirect("/panel");
       // Si la prueba gratuita ya terminó, el comité vuelve a su plan antes de mostrar nada.
       return { user, apr: await cerrarPruebaSiVencio(apr) };
     }
@@ -101,12 +112,17 @@ export async function requireApr(opciones: { tesorero?: boolean } = {}) {
  * página que un OPERADOR no deba ver: socios, boletas, configuración
  * público y la aprobación de lecturas. Un operador que intente entrar por
  * URL directa queda igual bloqueado, no solo oculto en el menú.
+ * Con `secretario` o `tesorero`, esos roles también pasan (Calendario, Conversaciones, Boletas…).
  */
-export async function requireAdmin() {
-  const { user, apr } = await requireApr();
+export async function requireAdmin(opciones: Acceso = {}) {
+  const { user, apr } = await requireApr(opciones);
 
-  if (user.rol !== "ADMIN") {
-    redirect("/panel/lecturas");
+  const pasa =
+    user.rol === "ADMIN" ||
+    (user.rol === "SECRETARIO" && opciones.secretario) ||
+    (user.rol === "TESORERO" && opciones.tesorero);
+  if (!pasa) {
+    redirect(soloFinanzas(user.rol) ? "/panel/caja" : user.rol === "SECRETARIO" ? "/panel" : "/panel/lecturas");
   }
 
   return { user, apr };
@@ -118,8 +134,11 @@ export async function requireAdmin() {
  * El revisor de cuentas solo pasa con `lectura: true` (pantallas, PDF y consultas). Todo lo que
  * guarda, edita o borra llama sin esa opción, así que el revisor nunca puede cambiar nada.
  */
-export async function requireFinanzas(opciones: { lectura?: boolean } = {}) {
-  const { user, apr } = await requireApr({ tesorero: true });
+export async function requireFinanzas(opciones: { lectura?: boolean; secretario?: boolean } = {}) {
+  const { user, apr } = await requireApr({ tesorero: true, secretario: opciones.secretario });
+
+  // El secretario solo llega aquí desde Pagos, Boletas e Inventario (`secretario: true`).
+  if (user.rol === "SECRETARIO") return { user, apr };
 
   if (user.rol === "REVISOR") {
     if (!opciones.lectura) throw new Error("El revisor de cuentas solo puede ver, no hacer cambios.");

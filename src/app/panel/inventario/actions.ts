@@ -28,7 +28,7 @@ export type DatosInventario = { insumos: Insumo[]; categoriasPropias: CategoriaP
 
 /** Lo que muestra Inventario, para que la pantalla lo vuelva a pedir sin recargar la página (la usa TanStack Query). */
 export async function consultarInventario(): Promise<DatosInventario> {
-  const { apr } = await requireFinanzas({ lectura: true });
+  const { apr } = await requireFinanzas({ lectura: true, secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { insumos: [], categoriasPropias: [], historial: [] };
   // Una labor que terminó a su hora descuenta materiales: se aplica antes de mostrar el stock.
   await avanzarLaboresVencidas(apr.id);
@@ -57,7 +57,7 @@ export async function guardarInsumo(
   _prev: ResultadoInventario | null,
   formData: FormData
 ): Promise<ResultadoInventario> {
-  const { user, apr } = await requireFinanzas();
+  const { user, apr } = await requireFinanzas({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   const parsed = insumoSchema.safeParse({
@@ -156,7 +156,7 @@ export async function ajustarStock(
   tipo: "ENTRADA" | "SALIDA",
   motivo = ""
 ): Promise<ResultadoInventario> {
-  const { user, apr } = await requireFinanzas();
+  const { user, apr } = await requireFinanzas({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   if (!Number.isFinite(cantidad) || cantidad <= 0) return { ok: false, error: "La cantidad debe ser mayor que 0." };
@@ -198,7 +198,7 @@ export async function ajustarStock(
 
 /** Cambia solo el stock mínimo de un material (desde el cual se avisa que se acaba). 0 quita el aviso. */
 export async function definirStockMinimo(id: string, minimo: number): Promise<ResultadoInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
   if (!Number.isFinite(minimo) || minimo < 0 || minimo > 1_000_000_000) return { ok: false, error: "El aviso no es un número válido." };
 
@@ -214,7 +214,7 @@ export async function definirStockMinimo(id: string, minimo: number): Promise<Re
 }
 
 export async function eliminarInsumo(id: string): Promise<ResultadoInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
 
   const borrados = await db
     .delete(insumos)
@@ -256,7 +256,7 @@ async function crearCategoriaDe(aprId: string, nombreCrudo: string): Promise<Res
 
 /** Crea una categoría propia desde el modal de categorías. Avisa si ya existía una con ese nombre. */
 export async function crearCategoria(nombreCrudo: string): Promise<ResultadoInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   const nombre = String(nombreCrudo ?? "").trim().replace(/\s+/g, " ");
@@ -278,7 +278,7 @@ export async function crearCategoria(nombreCrudo: string): Promise<ResultadoInve
 
 /** Cambia el nombre de una categoría propia. Los materiales que la usan la siguen usando: guardan su id, no el nombre. */
 export async function renombrarCategoria(id: string, nombreCrudo: string): Promise<ResultadoInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   const nombre = String(nombreCrudo ?? "").trim().replace(/\s+/g, " ");
@@ -310,7 +310,7 @@ export async function renombrarCategoria(id: string, nombreCrudo: string): Promi
 
 /** Borra una categoría propia. Los materiales que la usaban quedan sin categoría: no se pierde ninguno. */
 export async function eliminarCategoria(id: string): Promise<ResultadoInventario> {
-  const { apr } = await requireFinanzas();
+  const { apr } = await requireFinanzas({ secretario: true });
 
   try {
     await db.transaction(async (tx) => {

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function LecturasPage() {
-  const { user, apr } = await requireApr();
+  const { user, apr } = await requireApr({ secretario: true });
 
   // El operador solo ve la pantalla de cargar lecturas.
   if (user.rol === "OPERADOR") {

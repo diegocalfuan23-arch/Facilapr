@@ -14,7 +14,7 @@ export const maxDuration = 60;
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ periodo: string }> }) {
   const { periodo } = await params;
-  const { apr } = await requireFinanzas({ lectura: true });
+  const { apr } = await requireFinanzas({ lectura: true, secretario: true });
   if (!/^\d{4}-\d{2}$/.test(periodo)) return new Response("Período no válido.", { status: 400 });
 
   const recibos = await recibosDelPeriodo(apr.id, periodo);

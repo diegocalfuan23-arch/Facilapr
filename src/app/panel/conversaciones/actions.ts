@@ -24,7 +24,7 @@ export async function enviarMensajeDirectiva(
   socioId: string,
   contenido: string
 ): Promise<ResultadoEnvioChat> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
 
   if (!puede(apr.plan as Plan, "chat")) {
     return { ok: false, error: "El chat en tiempo real es del plan Estándar o superior." };
@@ -55,7 +55,7 @@ export async function enviarMensajeDirectiva(
 
 /** Un archivo (con o sin texto) de la directiva a un socio. Campos: socioId, archivo, texto. */
 export async function enviarAdjuntoDirectiva(formData: FormData): Promise<ResultadoEnvioChat> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
   if (!puede(apr.plan as Plan, "chat")) {
     return { ok: false, error: "El chat en tiempo real es del plan Estándar o superior." };
   }
@@ -90,14 +90,14 @@ export async function enviarAdjuntoDirectiva(formData: FormData): Promise<Result
 
 /** Pasadas las 24 h: manda la plantilla que le pide al socio responder, para reabrir la conversación por WhatsApp. */
 export async function avisarPorWhatsapp(socioId: string): Promise<ResultadoRetomar> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   if (!puede(apr.plan as Plan, "chat")) return { ok: false, error: "El chat en tiempo real es del plan Estándar o superior." };
   return pedirRespuestaPorWhatsapp(apr.id, socioId);
 }
 
 /** Marca como leídos, del lado de la directiva, todos los mensajes de un socio. */
 export async function marcarLeidoDirectiva(socioId: string) {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const socio = await db.query.socios.findFirst({
     where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)),
@@ -118,7 +118,7 @@ export async function marcarLeidoDirectiva(socioId: string) {
 
 /** Mensajes que la persona de la directiva escribió ella misma (no los del socio ni los de la IA). */
 async function mensajePropio(mensajeId: string) {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ secretario: true });
   const [fila] = await db
     .select({ id: mensajesSocio.id, socioId: mensajesSocio.socioId, adjuntoClave: mensajesSocio.adjuntoClave })
     .from(mensajesSocio)
@@ -165,7 +165,7 @@ export async function eliminarMensajeDirectiva(
 
 /** Pausar o reanudar la IA solo en la conversación de un socio. */
 export async function pausarIaConversacion(socioId: string, pausada: boolean) {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
 
   const r = await db
     .update(socios)
@@ -179,7 +179,7 @@ export async function pausarIaConversacion(socioId: string, pausada: boolean) {
 
 /** Por qué la IA no respondió al último mensaje de un socio (null si no hay nada que avisar). */
 export async function consultarMotivoIa(socioId: string): Promise<string | null> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   const socio = await db.query.socios.findFirst({ where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)), columns: { id: true } });
   if (!socio) return null;
   return motivoIaCallada(socioId);
@@ -187,7 +187,7 @@ export async function consultarMotivoIa(socioId: string): Promise<string | null>
 
 /** La lista de conversaciones, para que la pantalla la vuelva a pedir sola (la usa TanStack Query). */
 export async function consultarConversaciones(): Promise<ConversacionResumen[]> {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   if (!puede(apr.plan as Plan, "chat")) return [];
   return listarConversaciones(apr.id);
 }

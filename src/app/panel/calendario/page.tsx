@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ fecha?: string; vista?: string }> }) {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true, tesorero: true });
   const plan = apr.plan as Plan;
   if (!calendarioDisponible(plan)) redirect("/panel");
 
