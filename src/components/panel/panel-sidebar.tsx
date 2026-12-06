@@ -318,7 +318,8 @@ export function PanelSidebar({
         <TarjetaComite apr={apr} comuna={comuna} plan={plan} usuario={usuario} rol={rol} />
       </SidebarFooter>
 
-      <SidebarRail />
+      {/* Por fuera del borde: centrada en él, tapaba la barra de desplazamiento del sidebar y no dejaba agarrarla. */}
+      <SidebarRail className="ltr:translate-x-0" />
     </Sidebar>
   );
 }
