@@ -108,7 +108,7 @@ export function ConversacionesPanel({
   ia,
 }: {
   conversaciones: ConversacionResumen[];
-  /** Socios con WhatsApp para escribirles; vacío si el comité no ha conectado su número. */
+  /** Socios con WhatsApp para escribirles, hayan escrito o no. */
   contactos: ConversacionResumen[];
   ia: IaChatAjustes;
 }) {
@@ -173,7 +173,7 @@ export function ConversacionesPanel({
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Conversaciones</h1>
           <BotonAsistente estado={estado} onClick={() => setConfigurando(true)} />
         </div>
-        <p className="mt-8 rounded-2xl border border-dashed border-border px-4 py-14 text-center text-[0.9rem] text-muted-foreground">Todavía no hay mensajes de ningún socio.</p>
+        <p className="mt-8 rounded-2xl border border-dashed border-border px-4 py-14 text-center text-[0.9rem] text-muted-foreground">Ningún socio tiene WhatsApp registrado. Agrégalo en Socios.</p>
         {configurando && <IaChatDialog ajustes={ajustesIa} onGuardado={setAjustesIa} onCerrar={() => setConfigurando(false)} />}
       </div>
     );
