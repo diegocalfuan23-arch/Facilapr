@@ -27,7 +27,10 @@ const ICONOS: MetadataRoute.Manifest["icons"] = [
  * apunta a /cuenta, porque ahí esa ruta no existe sin slug.
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
+  const cabeceras = await headers();
+  const host = (cabeceras.get("host") ?? "").toLowerCase().split(":")[0];
+  const celular =
+    cabeceras.get("sec-ch-ua-mobile") === "?1" || /mobi|android|iphone|ipad/i.test(cabeceras.get("user-agent") ?? "");
 
   const slug = host.endsWith(`.${DOMINIO_RAIZ}`)
     ? host.slice(0, -(DOMINIO_RAIZ.length + 1))
@@ -55,10 +58,11 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
       name: "Facilapr",
       short_name: "Facilapr",
       description: "Software de gestión para APR y SSR con panel para socios.",
-      // Quien instala desde el dominio raíz es el equipo del comité (el
-      // operador de terreno, o la directiva que sale a terreno): abre directo en
-      // cargar lecturas, que es la pantalla que funciona sin señal (public/sw.js).
-      start_url: "/panel/lecturas/terreno",
+      // Quien instala desde el dominio raíz es el equipo del comité. En el celular
+      // abre directo en cargar lecturas, que es la pantalla que funciona sin señal
+      // (public/sw.js). En el computador abre el panel: cada rol cae en su inicio
+      // (el operador en Lecturas, el tesorero en Caja, la directiva en el Resumen).
+      start_url: celular ? "/panel/lecturas/terreno" : "/panel",
     };
   }
 
