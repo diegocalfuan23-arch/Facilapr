@@ -59,6 +59,10 @@ export type InvitacionPendiente = {
 
 type Filtro = "todos" | "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO" | "inactivos";
 
+/** Las columnas de la tabla (persona, rol, actividad, flecha): las mismas en el encabezado y en cada fila. El rol cabe entero («Revisor de cuentas»). */
+const COLUMNAS = "grid-cols-[minmax(0,1fr)_190px_170px_20px]";
+const COLUMNAS_MD = "md:grid-cols-[minmax(0,1fr)_190px_170px_20px]";
+
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function Avatar({ t, grande }: { t: Tecnico; grande?: boolean }) {
@@ -153,7 +157,7 @@ export function TecnicosPanel({
             </div>
           </div>
 
-          <div className={`hidden grid-cols-[minmax(0,1fr)_120px_150px_20px] gap-x-4 border-b border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid ${GRIS}`}>
+          <div className={`hidden ${COLUMNAS} gap-x-4 border-b border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid ${GRIS}`}>
             <span>Persona</span>
             <span>Rol</span>
             <span>Actividad</span>
@@ -162,25 +166,34 @@ export function TecnicosPanel({
 
           <ul className="divide-y divide-[#F3F1F8]">
             {filtro === "todos" && !q ? (
-              <li className="flex items-center gap-3 bg-[#FBFAFF] px-4 py-3.5 sm:px-5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6B46F5] to-[#3A0CE3] text-[13px] font-bold text-white">{iniciales(yo.nombre)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-[15px] font-semibold">
-                    <span className="truncate">{yo.nombre}</span>
-                    <span className="rounded-full bg-[#ECE8FD] px-2 py-0.5 text-[11px] font-semibold text-[#2A07A8]">Tú</span>
+              <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 bg-[#FBFAFF] px-4 py-3.5 sm:px-5 ${COLUMNAS_MD}`}>
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6B46F5] to-[#3A0CE3] text-[13px] font-bold text-white">{iniciales(yo.nombre)}</span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2 text-[15px] font-semibold">
+                      <span className="truncate">{yo.nombre}</span>
+                      <span className="rounded-full bg-[#ECE8FD] px-2 py-0.5 text-[11px] font-semibold text-[#2A07A8]">Tú</span>
+                    </span>
+                    <span className={`block truncate text-[13px] ${GRIS}`}>{yo.correo}</span>
                   </span>
-                  <span className={`block truncate text-[13px] ${GRIS}`}>Administrador · acceso completo al panel</span>
                 </span>
-                <span className={`hidden items-center gap-1.5 text-xs font-medium sm:flex ${GRIS}`}>
-                  <Crown className="size-3.5 text-[#B86400]" aria-hidden />
-                  Dueño de la cuenta
+                <span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#8F4400]">
+                    <Crown className="size-3.5" aria-hidden />
+                    Administrador
+                  </span>
                 </span>
+                <span className="hidden min-w-0 md:block">
+                  <span className="block truncate text-[13px]">Dueño de la cuenta</span>
+                  <span className={`block truncate text-xs ${GRIS}`}>Acceso completo</span>
+                </span>
+                <span aria-hidden className="hidden md:block" />
               </li>
             ) : null}
 
             {lista.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => setGestion(t.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 text-left hover:bg-[#FBFAFF] sm:px-5 md:grid-cols-[minmax(0,1fr)_120px_150px_20px]">
+                <button type="button" onClick={() => setGestion(t.id)} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 text-left hover:bg-[#FBFAFF] sm:px-5 ${COLUMNAS_MD}`}>
                   <span className="flex min-w-0 items-center gap-3">
                     <Avatar t={t} />
                     <span className="min-w-0">
