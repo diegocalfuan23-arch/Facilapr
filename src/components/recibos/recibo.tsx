@@ -136,6 +136,12 @@ export function Recibo({ r }: { r: ReciboDatos }) {
                 </tr>
               </>
             )}
+            {r.cargos.map((c, n) => (
+              <tr key={n}>
+                <td className="py-0.5">{c.concepto}</td>
+                <td className="py-0.5 text-right">{c.monto < 0 ? `- ${clp.format(-c.monto)}` : clp.format(c.monto)}</td>
+              </tr>
+            ))}
             {r.montoSubsidio > 0 && (
               <tr>
                 <td className="py-0.5">Subsidio municipal</td>

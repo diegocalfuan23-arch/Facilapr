@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aprs, boletas, rutaParadas, rutas, socios } from "@/lib/db/schema";
+import { aprs, boletaCargos, boletas, rutaParadas, rutas, socios } from "@/lib/db/schema";
 import { cortadosActuales, ordenesDeSocios } from "@/lib/ordenes-datos";
 import { puede, type Plan } from "@/lib/planes";
 import { qrComoImagen } from "@/lib/qr";
@@ -49,6 +49,8 @@ export type ReciboDatos = {
   valorM3: number | null;
   /** Lo que paga la municipalidad; el total ya lo trae descontado. */
   montoSubsidio: number;
+  /** Multas, cuota de incorporación y otros cargos (+) o descuentos (−) que el comité agregó; el total ya los trae. */
+  cargos: { concepto: string; monto: number }[];
   montoTotal: number;
   montoPagado: number;
   estado: "PENDIENTE" | "PAGADA" | "VENCIDA" | "ANULADA";
@@ -130,6 +132,15 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
         .orderBy(asc(boletas.periodo))
     : [];
 
+  const idsBoleta = filas.map((f) => f.id);
+  const cargos = idsBoleta.length
+    ? await db
+        .select({ boletaId: boletaCargos.boletaId, concepto: boletaCargos.concepto, monto: boletaCargos.monto })
+        .from(boletaCargos)
+        .where(inArray(boletaCargos.boletaId, idsBoleta))
+        .orderBy(asc(boletaCargos.createdAt), asc(boletaCargos.id))
+    : [];
+
   const consumos = idsSocio.length
     ? await db
         .select({ socioId: boletas.socioId, periodo: boletas.periodo, m3: boletas.consumoM3 })
@@ -199,6 +210,7 @@ async function consultar(condicion: SQL | undefined): Promise<ReciboDatos[]> {
     cargoFijo: f.cargoFijo,
     valorM3: f.valorM3,
     montoSubsidio: f.montoSubsidio,
+    cargos: cargos.filter((c) => c.boletaId === f.id).map(({ concepto, monto }) => ({ concepto, monto })),
     montoTotal: f.montoTotal,
     montoPagado: f.montoPagado,
     estado: f.estado,

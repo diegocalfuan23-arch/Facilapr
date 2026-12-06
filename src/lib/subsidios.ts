@@ -41,6 +41,7 @@ export async function boletasPorAplicar(aprId: string, periodo: string) {
       valorM3: boletas.valorM3,
       consumoM3: boletas.consumoM3,
       montoSubsidio: boletas.montoSubsidio,
+      montoCargos: boletas.montoCargos,
       estado: boletas.estado,
       vence: boletas.fechaVencimiento,
     })
@@ -65,7 +66,8 @@ export async function boletasPorAplicar(aprId: string, periodo: string) {
     if (conDocumento.has(b.id)) return [];
     const montoSubsidio = montoDeSubsidio(b.cargoFijo!, b.valorM3!, b.consumoM3!, subsidioVigente(porSocio.get(b.socioId), periodo));
     if (montoSubsidio === b.montoSubsidio) return [];
-    const montoTotal = b.cargoFijo! + b.consumoM3! * b.valorM3! - montoSubsidio;
+    // Con los cargos y descuentos que el comité agregó a la boleta.
+    const montoTotal = b.cargoFijo! + b.consumoM3! * b.valorM3! - montoSubsidio + b.montoCargos;
     return [{ id: b.id, socioId: b.socioId, estado: b.estado, vence: b.vence, montoSubsidio, montoTotal }];
   });
 }

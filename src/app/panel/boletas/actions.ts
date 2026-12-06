@@ -217,7 +217,7 @@ export async function guardarBoleta(
     if (boletaId) {
       // La boleta debe ser de un socio de este comité.
       const actual = await db
-        .select({ id: boletas.id, montoPagado: boletas.montoPagado, estado: boletas.estado })
+        .select({ id: boletas.id, montoPagado: boletas.montoPagado, montoCargos: boletas.montoCargos, estado: boletas.estado })
         .from(boletas)
         .innerJoin(socios, eq(boletas.socioId, socios.id))
         .where(and(eq(boletas.id, boletaId), eq(socios.aprId, apr.id)))
@@ -229,12 +229,15 @@ export async function guardarBoleta(
       const bloqueada = await bloqueoSii(boletaId);
       if (bloqueada) return { ok: false, error: bloqueada };
 
+      // Un monto calculado no trae los cargos del comité (multas, cuotas): se le vuelven a sumar. Uno escrito a mano ya es el total.
+      const conCargos = calculo ? montoTotal + actual[0].montoCargos : montoTotal;
       await db
         .update(boletas)
         .set({
           ...valores,
+          montoTotal: conCargos,
           estado: estadoQueCorresponde(
-            montoTotal,
+            conCargos,
             actual[0].montoPagado,
             datos.fechaVencimiento,
             actual[0].estado as EstadoBoleta
@@ -1043,7 +1046,8 @@ export async function importarBoletas(
     .onConflictDoUpdate({
       target: [boletas.socioId, boletas.periodo],
       set: {
-        montoTotal: sql`excluded."montoTotal"`,
+        // Lo que trae la planilla es el agua: los cargos que el comité ya agregó a esa boleta se mantienen.
+        montoTotal: sql`excluded."montoTotal" + ${boletas.montoCargos}`,
         estado: sql`excluded."estado"`,
         fechaEmision: sql`excluded."fechaEmision"`,
         fechaVencimiento: sql`excluded."fechaVencimiento"`,

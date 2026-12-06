@@ -40,6 +40,8 @@ export type DatosBoleta = {
    * socio. El impreso muestra el total, el subsidio y lo que se paga. El subsidio se le factura aparte a la municipalidad.
    */
   subsidio?: number;
+  /** Descuentos que el comité le hizo al socio (no la municipalidad): se rebajan de las líneas igual que el subsidio. */
+  descuento?: number;
 };
 
 export type BoletaFirmada = {
@@ -78,11 +80,11 @@ export function rebajas(items: Pick<DatosBoleta["items"][number], "monto">[], su
 }
 
 /** `servicio` es el precio completo; `total`, lo que paga el socio, y sobre eso van el neto, el IVA o lo exento. */
-export function totales({ tipo, items, subsidio = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio">): Totales {
+export function totales({ tipo, items, subsidio = 0, descuento = 0 }: Pick<DatosBoleta, "tipo" | "items" | "subsidio" | "descuento">): Totales {
   const servicio = items.reduce((s, i) => s + i.monto, 0);
-  const total = servicio - subsidio;
+  const total = servicio - subsidio - descuento;
   if (tipo === 41) return { servicio, exento: total, total };
-  const rebaja = rebajas(items, subsidio);
+  const rebaja = rebajas(items, subsidio + descuento);
   const exento = items.reduce((s, i, n) => s + (i.exento ? i.monto - rebaja[n] : 0), 0);
   const afecto = total - exento;
   const neto = Math.round(afecto / (1 + IVA));
@@ -104,6 +106,7 @@ export function generarBoleta(
   if (!d.items.every((i) => entero(i.monto) && texto(i.nombre, 80))) throw new Error("Cada línea lleva nombre y un monto en pesos enteros.");
 
   if (!entero(d.subsidio ?? 0)) throw new Error("El subsidio va en pesos enteros.");
+  if (!entero(d.descuento ?? 0)) throw new Error("El descuento va en pesos enteros.");
   const t = totales(d);
   if (t.total <= 0) throw new Error("El total de la boleta debe ser mayor que cero.");
 
@@ -144,7 +147,7 @@ export function generarBoleta(
     texto(d.receptor.comuna ?? "", 20)
   )}</Receptor><Totales>${el("MntNeto", t.neto)}${el("MntExe", t.exento)}${el("IVA", t.iva)}${el("MntTotal", t.total)}</Totales></Encabezado>`;
 
-  const rebaja = rebajas(d.items, d.subsidio);
+  const rebaja = rebajas(d.items, (d.subsidio ?? 0) + (d.descuento ?? 0));
   const detalle = d.items
     .map((i, n) => {
       // Una línea con rebaja dice de dónde sale su valor: cantidad por precio, menos el descuento.

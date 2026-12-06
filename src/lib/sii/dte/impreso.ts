@@ -56,7 +56,13 @@ export async function boletaPdf(
 
   // Con subsidio, la ley pide mostrar por separado el precio total, lo subsidiado y lo que paga el socio.
   const montos: [string, string][] = [
-    ...(boleta.subsidio ? ([["Total servicio", clp(t.servicio)], ["Subsidio municipal", `-${clp(boleta.subsidio)}`]] as [string, string][]) : []),
+    ...(boleta.subsidio || boleta.descuento
+      ? ([
+          ["Total servicio", clp(t.servicio)],
+          ...(boleta.subsidio ? [["Subsidio municipal", `-${clp(boleta.subsidio)}`]] : []),
+          ...(boleta.descuento ? [["Descuentos", `-${clp(boleta.descuento)}`]] : []),
+        ] as [string, string][])
+      : []),
     ...((afecta
       ? [["Neto", clp(t.neto!)], ["IVA 19 %", clp(t.iva!)], ...(t.exento ? [["Exento", clp(t.exento)]] : [])]
       : [["Exento", clp(t.exento!)]]) as [string, string][]),
@@ -104,6 +110,7 @@ export async function boletaPdf(
         monto: clp(item.monto),
       })),
       ...(boleta.subsidio ? [{ nombre: "Subsidio municipal", monto: `-${clp(boleta.subsidio)}` }] : []),
+      ...(boleta.descuento ? [{ nombre: "Descuentos", monto: `-${clp(boleta.descuento)}` }] : []),
     ],
     comoPagar: cobro?.comite.infoPago?.trim() || null,
     nota: cobro?.comite.notaSocios?.trim() || null,

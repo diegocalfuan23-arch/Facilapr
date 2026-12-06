@@ -3,11 +3,16 @@
 import { formatearPeriodo, OBSERVACION_CORTADO } from "@/lib/boletas";
 import type { DatosBoleta } from "@/lib/sii/dte/boleta";
 import { rutSii, texto } from "@/lib/sii/dte/xml";
+import { partirCargos, type CargoLinea } from "@/lib/cargos-boleta";
 
 export type BoletaPorEmitir = {
   periodo: string;
   montoTotal: number;
   montoSubsidio: number;
+  /** Lo que suman (+) o restan (−) los cargos y descuentos adicionales; `montoTotal` ya lo trae incluido. */
+  montoCargos: number;
+  /** Esos cargos y descuentos, uno por uno. */
+  cargos: CargoLinea[];
   cargoFijo: number | null;
   valorM3: number | null;
   consumoM3: number | null;
@@ -31,19 +36,23 @@ export function motivoParaNoEmitir(b: BoletaPorEmitir): string | null {
 }
 
 /**
- * El detalle, con el precio completo (el subsidio se descuenta aparte): cargo fijo y consumo cuando lo suman; si el
- * monto se escribió a mano, una sola línea.
+ * El detalle, con el precio completo (el subsidio y los descuentos se rebajan aparte): cargo fijo y consumo cuando lo
+ * suman, más una línea por cada cargo adicional (multa, cuota…); si el monto se escribió a mano, una sola línea de agua.
  */
 export function lineasDeBoleta(b: BoletaPorEmitir): DatosBoleta["items"] {
   const consumo = `Consumo de agua ${formatearPeriodo(b.periodo)}`;
   const { cargoFijo, valorM3, consumoM3 } = b;
-  const completo = b.montoTotal + b.montoSubsidio;
+  const { sumas, cargosTotal, descuentosTotal } = partirCargos(b.cargos);
+  // Lo que cuesta el agua sola: el total más lo que pone la municipalidad y lo que se descontó, menos lo que se cargó.
+  const completo = b.montoTotal + b.montoSubsidio + descuentosTotal - cargosTotal;
+  const adicionales = sumas.map((c) => ({ nombre: c.concepto, monto: c.monto }));
   if (cargoFijo !== null && valorM3 !== null && consumoM3 !== null && consumoM3 >= 0 && cargoFijo + consumoM3 * valorM3 === completo) {
     return [
       ...(cargoFijo > 0 ? [{ nombre: "Cargo fijo", monto: cargoFijo }] : []),
       // Sin consumo no hay cantidad que mostrar: el SII no acepta cantidades en cero.
       ...(consumoM3 > 0 && valorM3 > 0 ? [{ nombre: consumo, monto: consumoM3 * valorM3, cantidad: consumoM3, precio: valorM3, unidad: "m3" }] : []),
+      ...adicionales,
     ];
   }
-  return [{ nombre: consumo, monto: completo }];
+  return [...(completo > 0 ? [{ nombre: consumo, monto: completo }] : []), ...adicionales];
 }

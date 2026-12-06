@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
+import { boletaCargos, boletas, siiConfigs, siiDocumentos, siiFolios, socios } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
 import { generarBoleta, type DatosBoleta, type Emisor } from "@/lib/sii/dte/boleta";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { abrirCaf } from "@/lib/sii/dte/timbre";
 import { ambienteDe, type Ambiente } from "@/lib/sii/conexion";
 import { lineasDeBoleta, motivoParaNoEmitir } from "@/lib/sii/lineas";
+import { partirCargos } from "@/lib/cargos-boleta";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 
 /**
@@ -31,6 +32,7 @@ export async function boletasSinEmitir(aprId: string, cuales: string | string[],
       periodo: boletas.periodo,
       montoTotal: boletas.montoTotal,
       montoSubsidio: boletas.montoSubsidio,
+      montoCargos: boletas.montoCargos,
       cargoFijo: boletas.cargoFijo,
       valorM3: boletas.valorM3,
       consumoM3: boletas.consumoM3,
@@ -55,7 +57,21 @@ export async function boletasSinEmitir(aprId: string, cuales: string | string[],
     )
     .orderBy(asc(socios.nombre), asc(boletas.id));
 
-  return filas.map(({ nombre, rut, direccion, numeroCliente, pideFactura, ...b }) => ({ ...b, socio: { nombre, rut, direccion, numeroCliente, pideFactura } }));
+  // Los cargos y descuentos que el comité agregó a cada boleta (multas, cuota de incorporación…).
+  const conCargos = filas.filter((f) => f.montoCargos !== 0).map((f) => f.id);
+  const cargos = conCargos.length
+    ? await db
+        .select({ boletaId: boletaCargos.boletaId, concepto: boletaCargos.concepto, monto: boletaCargos.monto })
+        .from(boletaCargos)
+        .where(inArray(boletaCargos.boletaId, conCargos))
+        .orderBy(asc(boletaCargos.createdAt), asc(boletaCargos.id))
+    : [];
+
+  return filas.map(({ nombre, rut, direccion, numeroCliente, pideFactura, ...b }) => ({
+    ...b,
+    cargos: cargos.filter((c) => c.boletaId === b.id).map(({ concepto, monto }) => ({ concepto, monto })),
+    socio: { nombre, rut, direccion, numeroCliente, pideFactura },
+  }));
 }
 
 /** Los meses que tienen boletas, del más nuevo al más antiguo. */
@@ -122,6 +138,7 @@ function datosDe(b: PorEmitir, { tipo, folio, fecha, comuna }: { tipo: 39 | 41; 
     },
     items: lineasDeBoleta(b),
     subsidio: b.montoSubsidio || undefined,
+    descuento: partirCargos(b.cargos).descuentosTotal || undefined,
   };
 }
 
@@ -228,6 +245,7 @@ export async function reemitir(aprId: string, documentoId: string): Promise<{ ok
           periodo: boletas.periodo,
           montoTotal: boletas.montoTotal,
           montoSubsidio: boletas.montoSubsidio,
+          montoCargos: boletas.montoCargos,
           cargoFijo: boletas.cargoFijo,
           valorM3: boletas.valorM3,
           consumoM3: boletas.consumoM3,
@@ -245,7 +263,12 @@ export async function reemitir(aprId: string, documentoId: string): Promise<{ ok
     : [];
   if (!boleta) return { ok: false, error: "Su boleta ya no existe: descártala." };
   const { nombre, rut, direccion, numeroCliente, pideFactura, ...resto } = boleta;
-  const b: PorEmitir = { ...resto, socio: { nombre, rut, direccion, numeroCliente, pideFactura } };
+  const cargos = await db
+    .select({ concepto: boletaCargos.concepto, monto: boletaCargos.monto })
+    .from(boletaCargos)
+    .where(eq(boletaCargos.boletaId, boleta.id))
+    .orderBy(asc(boletaCargos.createdAt), asc(boletaCargos.id));
+  const b: PorEmitir = { ...resto, cargos, socio: { nombre, rut, direccion, numeroCliente, pideFactura } };
   const motivo = motivoParaNoEmitir(b);
   if (motivo) return { ok: false, error: `No se puede emitir: ${motivo.toLowerCase()}.` };
 

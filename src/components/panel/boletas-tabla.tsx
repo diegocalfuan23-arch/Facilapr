@@ -76,6 +76,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatearPeriodo, saldo } from "@/lib/boletas";
 import { PagoDialog } from "@/components/panel/pago-dialog";
+import { CargosDialog } from "@/components/panel/cargos-dialog";
 import { Paginador } from "@/components/panel/paginador";
 import { formatearRut, formatearTelefono } from "@/lib/formato";
 import { SocioBuscador, type OpcionSocio } from "@/components/panel/socio-buscador";
@@ -266,6 +267,7 @@ export function BoletasTabla({
   const [conDeuda, setConDeuda] = useState(false);
   const [editando, setEditando] = useState<BoletaFila | null>(null);
   const [cobrando, setCobrando] = useState<BoletaFila | null>(null);
+  const [conCargos, setConCargos] = useState<BoletaFila | null>(null);
   const [porEliminar, setPorEliminar] = useState<BoletaFila | null>(null);
   const [importando, setImportando] = useState(false);
   // Boletas que se están por enviar; null = modal cerrado. Una sola desde el
@@ -464,6 +466,12 @@ export function BoletasTabla({
               <Pencil />
               Editar
             </DropdownMenuItem>
+            {b.estado !== "ANULADA" && (
+              <DropdownMenuItem onClick={() => setConCargos(b)}>
+                <ReceiptText />
+                Cargos y descuentos
+              </DropdownMenuItem>
+            )}
             {b.estado !== "ANULADA" && (
               <DropdownMenuItem
                 onClick={() =>
@@ -856,6 +864,8 @@ export function BoletasTabla({
           boleta={editando}
         />
       )}
+
+      {conCargos && <CargosDialog boleta={conCargos} onCerrar={() => setConCargos(null)} onCambio={volverAPedir} />}
 
       {cobrando && (
         <PagoDialog

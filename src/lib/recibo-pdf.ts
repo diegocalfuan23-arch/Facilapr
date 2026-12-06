@@ -24,6 +24,7 @@ export async function generarReciboPdf(r: ReciboDatos): Promise<Uint8Array> {
   const anterior = resumenDeudaAnterior(r);
   const porPagar = r.estado === "ANULADA" ? r.montoTotal : saldo(r.montoTotal, r.montoPagado);
   const conDesglose = r.cargoFijo !== null && r.valorM3 !== null && r.consumoM3 !== null;
+  const cargosNeto = r.cargos.reduce((s, c) => s + c.monto, 0);
 
   return hojaAguaPdf({
     titulo: `Recibo de agua ${formatearPeriodo(r.periodo)} - ${r.socio.nombre}`,
@@ -54,7 +55,8 @@ export async function generarReciboPdf(r: ReciboDatos): Promise<Uint8Array> {
             { nombre: "Cargo fijo", monto: pesos(r.cargoFijo!) },
             { nombre: "Consumo de agua", columnas: `${r.consumoM3} m³ × ${pesos(r.valorM3!)}`, monto: pesos(r.consumoM3! * r.valorM3!) },
           ]
-        : [{ nombre: "Servicio de agua potable", monto: pesos(r.montoTotal + r.montoSubsidio) }]),
+        : [{ nombre: "Servicio de agua potable", monto: pesos(r.montoTotal + r.montoSubsidio - cargosNeto) }]),
+      ...r.cargos.map((c) => ({ nombre: c.concepto, monto: c.monto < 0 ? `-${pesos(-c.monto)}` : pesos(c.monto) })),
       ...(r.montoSubsidio > 0 ? [{ nombre: "Subsidio municipal", monto: `-${pesos(r.montoSubsidio)}` }] : []),
     ],
     comoPagar: r.comite.infoPago?.trim() || null,

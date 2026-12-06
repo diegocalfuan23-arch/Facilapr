@@ -86,6 +86,7 @@ export async function GET() {
       cargoFijo: null,
       valorM3: null,
       montoSubsidio: 0,
+      cargos: [],
       montoTotal: datos.items.reduce((s, i) => s + i.monto, 0),
       montoPagado: 0,
       estado: "PENDIENTE",

@@ -316,6 +316,12 @@ export const boletas = pgTable(
     valorM3: integer("valorM3"),
     /** Lo que de esta boleta paga la municipalidad (subsidio al agua). `montoTotal` ya lo trae descontado. */
     montoSubsidio: integer("montoSubsidio").notNull().default(0),
+    /**
+     * La suma de los cargos y descuentos adicionales de la boleta (multas, cuota de incorporación…; ver BoletaCargo):
+     * positiva suma, negativa resta. `montoTotal` ya la trae incluida. Se guarda aparte para poder recalcular el agua
+     * sin perder lo que el comité agregó.
+     */
+    montoCargos: integer("montoCargos").notNull().default(0),
 
     observacion: text("observacion"),
 
@@ -337,6 +343,24 @@ export const boletas = pgTable(
     uniqueIndex("Boleta_socio_periodo_key").on(table.socioId, table.periodo),
     index("Boleta_periodo_idx").on(table.periodo),
   ]
+);
+
+/**
+ * Un cargo o descuento adicional de una boleta: una multa, la cuota de incorporación, un descuento. Monto positivo suma
+ * a lo que paga el socio; negativo resta. Se borra con la boleta.
+ */
+export const boletaCargos = pgTable(
+  "BoletaCargo",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    boletaId: text("boletaId")
+      .notNull()
+      .references(() => boletas.id, { onDelete: "cascade" }),
+    concepto: text("concepto").notNull(),
+    monto: integer("monto").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("BoletaCargo_boletaId_idx").on(table.boletaId)]
 );
 
 /** Lo que marcó el macromedidor del comité en un mes: el agua producida (para los antecedentes tarifarios). */

@@ -248,7 +248,7 @@ async function aprobarNucleo(
 
   const boletaExistente = await db.query.boletas.findFirst({
     where: and(eq(boletas.socioId, actual.socioId), eq(boletas.periodo, actual.periodo)),
-    columns: { id: true, montoPagado: true, estado: true },
+    columns: { id: true, montoPagado: true, montoCargos: true, estado: true },
   });
 
   if (boletaExistente) {
@@ -267,9 +267,10 @@ async function aprobarNucleo(
         cargoFijo: calculo.cargoFijo,
         valorM3: calculo.valorM3,
         montoSubsidio: calculo.montoSubsidio,
-        montoTotal: calculo.montoTotal,
+        // Con los cargos y descuentos que el comité ya había agregado a esa boleta.
+        montoTotal: calculo.montoTotal + boletaExistente.montoCargos,
         estado: estadoQueCorresponde(
-          calculo.montoTotal,
+          calculo.montoTotal + boletaExistente.montoCargos,
           boletaExistente.montoPagado,
           fechaVencimiento,
           boletaExistente.estado as EstadoBoleta
@@ -546,9 +547,10 @@ export async function editarLectura(
           cargoFijo: calculo.cargoFijo,
           valorM3: calculo.valorM3,
           montoSubsidio: calculo.montoSubsidio,
-          montoTotal: calculo.montoTotal,
+          // El agua recalculada, más los cargos y descuentos que el comité agregó a la boleta.
+          montoTotal: calculo.montoTotal + boleta.montoCargos,
           estado: estadoQueCorresponde(
-            calculo.montoTotal,
+            calculo.montoTotal + boleta.montoCargos,
             boleta.montoPagado,
             boleta.fechaVencimiento,
             boleta.estado as EstadoBoleta
