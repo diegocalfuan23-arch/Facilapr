@@ -179,7 +179,9 @@ export function gruposDelMenu({
     ];
   }
   // Las labores van con el mismo plan que el inventario (Estándar y Grande).
-  if (rol !== "ADMIN") return [{ titulo: "Terreno", icono: Droplets, enlaces: conFinanzas ? [...soloOperador, { href: "/panel/mis-labores", label: "Labores", icon: Hammer }] : soloOperador }];
+  // El operador ve Rutas y Labores igual que el administrador (Labores va con el inventario, desde Estándar).
+  const rutasEnlace = gestion.find((e) => e.href === "/panel/rutas")!;
+  if (rol !== "ADMIN") return [{ titulo: "Terreno", icono: Droplets, enlaces: conFinanzas ? [...soloOperador, rutasEnlace, laboresEnlace] : [...soloOperador, rutasEnlace] }];
 
   return [
     {

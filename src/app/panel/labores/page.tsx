@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function LaboresPage({ searchParams }: { searchParams: Promise<{ insumo?: string }> }) {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ operador: true });
   const { insumo } = await searchParams;
 
   // Las labores usan el inventario: van con el mismo plan.

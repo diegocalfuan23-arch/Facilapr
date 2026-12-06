@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RutasPage() {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ operador: true });
   // Las labores usan el inventario: van con el mismo plan.
   const conLabores = puede(apr.plan as Plan, "inventario");
   const [{ listaSocios }, rutas, operadores, labores, insumos, porRuta] = await Promise.all([

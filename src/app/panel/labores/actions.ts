@@ -50,7 +50,7 @@ const lineasSchema = z
  * se descuenta lo nuevo.
  */
 export async function guardarLabor(_prev: ResultadoLabores | null, formData: FormData): Promise<ResultadoLabores> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ operador: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
 
   const parsed = laborSchema.safeParse({
@@ -186,7 +186,7 @@ export async function guardarLabor(_prev: ResultadoLabores | null, formData: For
 
 /** Mueve una labor de estado (desde el tablero). Al pasar a Hecha descuenta el inventario; al sacarla de Hecha, lo devuelve. */
 export async function cambiarEstadoLabor(id: string, estado: "PROGRAMADA" | "EN_CURSO" | "HECHA"): Promise<ResultadoLabores> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ operador: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: SIN_PLAN };
   if (!["PROGRAMADA", "EN_CURSO", "HECHA"].includes(estado)) return { ok: false, error: "El estado no es válido." };
   const ctx = { aprId: apr.id, userId: user.id };
@@ -236,7 +236,7 @@ export async function cambiarEstadoLabor(id: string, estado: "PROGRAMADA" | "EN_
 
 /** Borra una labor. Si ya había descontado materiales, vuelven al inventario. */
 export async function eliminarLabor(id: string): Promise<ResultadoLabores> {
-  const { user, apr } = await requireAdmin();
+  const { user, apr } = await requireAdmin({ operador: true });
   const ctx = { aprId: apr.id, userId: user.id };
 
   try {

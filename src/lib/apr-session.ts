@@ -33,7 +33,9 @@ const soloFinanzas = (rol: string | null | undefined) => rol === "TESORERO" || r
 export const esDirectiva = (rol: string | null | undefined) => rol === "ADMIN" || rol === "SECRETARIO";
 
 /** Pantallas que, además del administrador, abren otros roles. Sin la opción, ese rol vuelve a su inicio. */
-type Acceso = { tesorero?: boolean; secretario?: boolean };
+type Acceso = { tesorero?: boolean; secretario?: boolean; operador?: boolean };
+/** Rutas y Labores: el operador las maneja igual que el administrador. */
+export const gestionaRutas = (rol: string | null | undefined) => rol === "ADMIN" || rol === "OPERADOR";
 
 /**
  * Devuelve la sesión y el APR al que pertenece el usuario. Redirige a /login
@@ -120,7 +122,8 @@ export async function requireAdmin(opciones: Acceso = {}) {
   const pasa =
     user.rol === "ADMIN" ||
     (user.rol === "SECRETARIO" && opciones.secretario) ||
-    (user.rol === "TESORERO" && opciones.tesorero);
+    (user.rol === "TESORERO" && opciones.tesorero) ||
+    (user.rol === "OPERADOR" && opciones.operador);
   if (!pasa) {
     redirect(soloFinanzas(user.rol) ? "/panel/caja" : user.rol === "SECRETARIO" ? "/panel" : "/panel/lecturas");
   }
