@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { boletas, compras, comprasItems, incidentes, insumos, labores, movimientoAdjuntos, movimientos, movimientosStock, proveedores, socios, subsidios } from "@/lib/db/schema";
+import { boletas, compras, comprasItems, incidentes, insumos, labores, movimientoAdjuntos, movimientos, movimientosStock, produccionAgua, proveedores, socios, subsidios } from "@/lib/db/schema";
 import { ingresosEgresosPorDia, resumenRango, type ResumenAnual } from "@/lib/reportes";
 import { bolsillosAl, listarCategoriasMovimiento } from "@/lib/finanzas";
 import { diaVecino, nombreMes, textoCategoria } from "@/lib/finanzas-comun";
@@ -8,6 +8,7 @@ import { listarActivos } from "@/lib/activos";
 import { valorActual } from "@/lib/activos-comun";
 import { rangoDe, type PeriodoRendicion } from "@/lib/rendicion-periodo";
 import { estaBajo } from "@/lib/inventario-comun";
+import { totalesDeAgua, type MesTarifa } from "@/lib/tarifa-comun";
 
 export type GastoGrande = { fecha: string; concepto: string; categoria: string; monto: number; contraparte: string | null };
 
@@ -54,6 +55,15 @@ export type SubsidiosRendidos = {
   recibido: number;
 };
 
+/** El agua del período: lo que marcó el macromedidor, lo que se facturó en las boletas y el porcentaje que no se facturó. */
+export type AguaRendida = {
+  meses: MesTarifa[];
+  producido: number;
+  facturado: number;
+  /** En porcentaje, solo con los meses que tienen ambos datos. Null si no hay con qué comparar. */
+  noFacturada: number | null;
+};
+
 export type DatosRendicion = {
   periodo: PeriodoRendicion;
   /** «2.º trimestre 2026», «Año 2026», «Marzo 2026». */
@@ -81,6 +91,7 @@ export type DatosRendicion = {
   cobranza: { boletas: number; emitido: number; pagado: number; sociosConDeuda: number; deudaTotal: number };
   /** Null si el comité no usa subsidios. */
   subsidios: SubsidiosRendidos | null;
+  agua: AguaRendida;
   activos: { n: number; valorTotal: number; comprados: number; costoComprados: number } | null;
   labores: { hechas: number; programadas: number } | null;
   incidentes: { resueltos: number; abiertos: number } | null;
@@ -265,6 +276,32 @@ async function subsidiosDelPeriodo(aprId: string, mesInicio: string, mesTope: st
   return { meses, total: meses.reduce((s, m) => s + m.monto, 0), socios: cuantos?.n ?? 0, recibido: ingresos?.total ?? 0 };
 }
 
+/** Los m³ producidos y facturados de cada mes del período (los meses que aún no llegan no se muestran). */
+async function aguaDelPeriodo(aprId: string, mesInicio: string, mesTope: string, mesesDelPeriodo: string[], hoy: string): Promise<AguaRendida> {
+  const [producidos, facturados] = await Promise.all([
+    db
+      .select({ mes: produccionAgua.periodo, m3: produccionAgua.m3 })
+      .from(produccionAgua)
+      .where(and(eq(produccionAgua.aprId, aprId), sql`${produccionAgua.periodo} >= ${mesInicio}`, sql`${produccionAgua.periodo} < ${mesTope}`))
+      .catch(() => []),
+    db
+      .select({ mes: boletas.periodo, m3: sql<number>`coalesce(sum(${boletas.consumoM3}), 0)::int`, arranques: sql<number>`count(${boletas.consumoM3})::int` })
+      .from(boletas)
+      .innerJoin(socios, eq(boletas.socioId, socios.id))
+      .where(and(eq(socios.aprId, aprId), ne(boletas.estado, "ANULADA"), sql`${boletas.periodo} >= ${mesInicio}`, sql`${boletas.periodo} < ${mesTope}`))
+      .groupBy(boletas.periodo)
+      .catch(() => []),
+  ]);
+  const meses: MesTarifa[] = mesesDelPeriodo
+    .filter((m) => m <= hoy.slice(0, 7))
+    .map((mes) => {
+      const f = facturados.find((x) => x.mes === mes);
+      return { mes, producido: producidos.find((p) => p.mes === mes)?.m3 ?? null, facturado: f?.m3 ?? 0, arranques: f?.arranques ?? 0 };
+    });
+  const t = totalesDeAgua(meses);
+  return { meses, producido: t.producido, facturado: t.facturado, noFacturada: t.noFacturada };
+}
+
 /** Junta lo que ya está registrado en la app en una sola mirada para rendir cuentas de un período a la asamblea. */
 export async function datosRendicion(
   aprId: string,
@@ -370,6 +407,7 @@ export async function datosRendicion(
     incidentesDatos = i;
   }
 
+  const agua = await aguaDelPeriodo(aprId, mesInicio, mesTope, meses, hoy);
   const subsidiosRendidos = await subsidiosDelPeriodo(aprId, mesInicio, mesTope, desde, topeDatos).catch(() => null);
 
   return {
@@ -390,6 +428,7 @@ export async function datosRendicion(
     inventario: inventarioRendido,
     cobranza: { boletas: emitidas?.n ?? 0, emitido: emitidas?.emitido ?? 0, pagado: emitidas?.pagado ?? 0, sociosConDeuda: deuda?.socios ?? 0, deudaTotal: deuda?.total ?? 0 },
     subsidios: subsidiosRendidos,
+    agua,
     activos,
     labores: laboresDatos,
     incidentes: incidentesDatos,

@@ -21,11 +21,13 @@ export type ContenidoRendicion = {
   /** Lo descontado a los socios que se le cobra a la municipalidad. */
   subsidios: boolean;
   saldos: boolean;
+  /** Agua producida y facturada por mes (m³) y el porcentaje no facturado. */
+  agua: boolean;
   /** Patrimonio, labores e incidentes, según lo que incluya el plan. */
   extras: boolean;
 };
 
-export const CONTENIDO_TODO: ContenidoRendicion = { ingresos: true, egresos: true, compras: true, inventario: true, cobranza: true, subsidios: true, saldos: true, extras: true };
+export const CONTENIDO_TODO: ContenidoRendicion = { ingresos: true, egresos: true, compras: true, inventario: true, cobranza: true, subsidios: true, saldos: true, agua: true, extras: true };
 
 export const TIPOS_PERIODO: { valor: TipoPeriodo; texto: string }[] = [
   { valor: "mes", texto: "Mes" },
@@ -119,6 +121,7 @@ export function contenidoDeParametro(c: string | undefined | null): ContenidoRen
     cobranza: pedidos.has("cobranza"),
     subsidios: pedidos.has("subsidios"),
     saldos: pedidos.has("saldos"),
+    agua: pedidos.has("agua"),
     extras: pedidos.has("extras"),
   };
   return Object.values(contenido).some(Boolean) ? contenido : CONTENIDO_TODO;
@@ -130,7 +133,7 @@ export function contenidoAParametro(c: ContenidoRendicion) {
 
 /** «Ingresos y egresos», «Solo egresos»…: para el encabezado del PDF. */
 export function descripcionContenido(c: ContenidoRendicion) {
-  const partes = [c.ingresos && "ingresos", c.egresos && "egresos", c.compras && "compras", c.inventario && "inventario", c.cobranza && "cobranza", c.subsidios && "subsidios", c.saldos && "saldos"].filter(Boolean) as string[];
+  const partes = [c.ingresos && "ingresos", c.egresos && "egresos", c.compras && "compras", c.inventario && "inventario", c.cobranza && "cobranza", c.subsidios && "subsidios", c.saldos && "saldos", c.agua && "agua"].filter(Boolean) as string[];
   if (c.extras) partes.push("patrimonio y trabajos");
   if (partes.length === 0) return "";
   const texto = partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
@@ -138,7 +141,7 @@ export function descripcionContenido(c: ContenidoRendicion) {
 }
 
 /** Lo que se ve en la pantalla a la vez: todo el informe o una sola sección. El PDF y el Excel llevan lo mismo que se ve. */
-export type SeccionRendicion = "todo" | "saldos" | "ingresos" | "egresos" | "compras" | "cobranza" | "subsidios" | "inventario" | "patrimonio";
+export type SeccionRendicion = "todo" | "saldos" | "ingresos" | "egresos" | "compras" | "cobranza" | "subsidios" | "agua" | "inventario" | "patrimonio";
 
 export const SECCIONES_RENDICION: { id: SeccionRendicion; nombre: string }[] = [
   { id: "todo", nombre: "Todo" },
@@ -148,6 +151,7 @@ export const SECCIONES_RENDICION: { id: SeccionRendicion; nombre: string }[] = [
   { id: "compras", nombre: "Compras" },
   { id: "cobranza", nombre: "Cobranza" },
   { id: "subsidios", nombre: "Subsidios" },
+  { id: "agua", nombre: "Agua" },
   { id: "inventario", nombre: "Inventario" },
   { id: "patrimonio", nombre: "Patrimonio y trabajos" },
 ];
@@ -167,12 +171,13 @@ export function contenidoDeSeccion(s: SeccionRendicion): ContenidoRendicion {
     cobranza: s === "cobranza",
     subsidios: s === "subsidios",
     saldos: s === "saldos",
+    agua: s === "agua",
     extras: s === "patrimonio",
   };
 }
 
 /** Lo que viene marcado al abrir la pantalla: lo que casi todos los comités tienen. Inventario y patrimonio se marcan a mano. */
-export const SECCIONES_DEFECTO: SeccionRendicion[] = ["saldos", "ingresos", "egresos", "compras", "cobranza", "subsidios"];
+export const SECCIONES_DEFECTO: SeccionRendicion[] = ["saldos", "ingresos", "egresos", "compras", "cobranza", "subsidios", "agua"];
 
 const CLAVE_DE_SECCION: Record<Exclude<SeccionRendicion, "todo">, keyof ContenidoRendicion> = {
   saldos: "saldos",
@@ -181,13 +186,14 @@ const CLAVE_DE_SECCION: Record<Exclude<SeccionRendicion, "todo">, keyof Contenid
   compras: "compras",
   cobranza: "cobranza",
   subsidios: "subsidios",
+  agua: "agua",
   inventario: "inventario",
   patrimonio: "extras",
 };
 
 /** Las partes del PDF y del Excel que corresponden a las secciones marcadas. «Saldos» lleva el cuadro de caja completo. */
 export function contenidoDeSecciones(marcadas: SeccionRendicion[]): ContenidoRendicion {
-  const c = { ingresos: false, egresos: false, compras: false, inventario: false, cobranza: false, subsidios: false, saldos: false, extras: false };
+  const c = { ingresos: false, egresos: false, compras: false, inventario: false, cobranza: false, subsidios: false, saldos: false, agua: false, extras: false };
   for (const s of marcadas) if (s !== "todo") c[CLAVE_DE_SECCION[s]] = true;
   return c;
 }

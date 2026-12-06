@@ -22,6 +22,7 @@ import {
 import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { nombreMes } from "@/lib/finanzas-comun";
 import { formatearRut } from "@/lib/formato";
+import { metros, porcentaje } from "@/lib/tarifa-comun";
 import { formatoCantidad, unidadCorta } from "@/lib/inventario-comun";
 import { Button } from "@/components/ui/button";
 import { RendicionesDatos } from "@/components/panel/rendiciones-datos";
@@ -78,6 +79,10 @@ function filasExcel(d: DatosRendicion, c: ContenidoRendicion): (string | number)
   if (c.subsidios && d.subsidios) {
     f.push(["SUBSIDIOS", "Boletas", "Monto"], ...d.subsidios.meses.map((m) => [mayuscula(nombreMes(m.mes)), m.boletas, m.monto]));
     f.push(["Por cobrar a la municipalidad", "", d.subsidios.total], ["Recibido y anotado en la Caja", "", d.subsidios.recibido], []);
+  }
+  if (c.agua) {
+    f.push(["AGUA (m³)", "Producido", "Facturado"], ...d.agua.meses.map((m) => [mayuscula(nombreMes(m.mes)), m.producido ?? "", m.arranques > 0 ? m.facturado : ""]));
+    f.push(["Total del período", d.agua.producido, d.agua.facturado], ["Agua no facturada (%)", d.agua.noFacturada === null ? "" : Number(d.agua.noFacturada.toFixed(1))], []);
   }
   return f;
 }
@@ -292,7 +297,8 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
   const fallasConDatos = Boolean(d.incidentes && d.incidentes.resueltos + d.incidentes.abiertos > 0);
   const patrimonioConDatos = activosConDatos || laboresConDatos || fallasConDatos;
   const comprasConDatos = d.compras.detalle.length > 0;
-  const sinDatos = (id: SeccionRendicion) => (id === "inventario" && !invConDatos) || (id === "patrimonio" && !patrimonioConDatos) || (id === "compras" && !comprasConDatos) || (id === "subsidios" && !d.subsidios?.meses.length && !d.subsidios?.recibido);
+  const aguaConDatos = d.agua.meses.some((m) => m.arranques > 0 || m.producido !== null);
+  const sinDatos = (id: SeccionRendicion) => (id === "agua" && !aguaConDatos) || (id === "inventario" && !invConDatos) || (id === "patrimonio" && !patrimonioConDatos) || (id === "compras" && !comprasConDatos) || (id === "subsidios" && !d.subsidios?.meses.length && !d.subsidios?.recibido);
   const excluidas = disponibles.filter((s) => !marcadas.includes(s.id));
 
   const filasCaja = [
@@ -668,6 +674,48 @@ export function RendicionesVista({ inicial, hoy, seccionesIniciales }: { inicial
                 <dd className="font-semibold text-[#075A3C] tabular-nums">{clp(d.subsidios.recibido)}</dd>
               </div>
             </dl>
+          </Card>
+        ) : null}
+
+        {/* Agua */}
+        {ver("agua") ? (
+          <Card className={`rounded-2xl border-0 p-5 sm:p-6 ${SOMBRA}`}>
+            <Encabezado
+              titulo="Agua"
+              sub={aguaConDatos ? `${metros(d.agua.facturado)} m³ facturados en el período` : "Sin boletas con consumo en el período"}
+              accion={<Enlace href="/panel/lecturas">Ver lecturas</Enlace>}
+            />
+            {aguaConDatos ? (
+              <dl className="mt-4 flex flex-col gap-2 text-sm">
+                <div className={`flex justify-between gap-4 text-xs font-semibold ${GRIS}`}>
+                  <dt>Mes</dt>
+                  <dd className="flex gap-6 tabular-nums">
+                    <span className="w-24 text-right">Producido</span>
+                    <span className="w-24 text-right">Facturado</span>
+                  </dd>
+                </div>
+                {d.agua.meses.map((m) => (
+                  <div key={m.mes} className="flex justify-between gap-4">
+                    <dt className={GRIS}>{mayuscula(nombreMes(m.mes))}</dt>
+                    <dd className="flex gap-6 tabular-nums">
+                      <span className="w-24 text-right">{m.producido === null ? "—" : `${metros(m.producido)} m³`}</span>
+                      <span className="w-24 text-right">{m.arranques > 0 ? `${metros(m.facturado)} m³` : "—"}</span>
+                    </dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-4 border-t border-[#F0EEF6] pt-2">
+                  <dt className="font-semibold">Total del período</dt>
+                  <dd className="flex gap-6 font-semibold tabular-nums">
+                    <span className="w-24 text-right">{d.agua.producido > 0 ? `${metros(d.agua.producido)} m³` : "—"}</span>
+                    <span className="w-24 text-right">{metros(d.agua.facturado)} m³</span>
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className={GRIS}>Agua no facturada</dt>
+                  <dd className="font-semibold tabular-nums">{d.agua.noFacturada === null ? "Sin producción anotada" : porcentaje(d.agua.noFacturada)}</dd>
+                </div>
+              </dl>
+            ) : null}
           </Card>
         ) : null}
 
