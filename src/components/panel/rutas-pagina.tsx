@@ -431,7 +431,7 @@ export function RutasPagina({
                 <X className="size-[18px]" />
               </DialogClose>
             </div>
-            <Editor socios={socios} porId={porId} inicial={editando} esAdmin operadores={operadores} onVolver={() => {
+            <Editor socios={socios} porId={porId} inicial={editando} esAdmin operadores={operadores} enOtra={(id) => activas.find((x) => x.id !== editando.id && x.socioIds.includes(id))?.nombre ?? null} onVolver={() => {
               setEditando(null);
               actualizar();
             }} />

@@ -136,6 +136,7 @@ export function RutasPanel({
             porId={porId}
             inicial={editando}
             esAdmin={esAdmin}
+            enOtra={(id) => rutas.find((x) => !x.archivada && x.id !== editando.id && x.socioIds.includes(id))?.nombre ?? null}
             onVolver={() => setEditando(null)}
           />
         ) : (
@@ -246,6 +247,7 @@ export function Editor({
   inicial,
   esAdmin,
   operadores,
+  enOtra,
   onVolver,
 }: {
   socios: SocioRuta[];
@@ -254,6 +256,8 @@ export function Editor({
   esAdmin: boolean;
   /** Los operadores entre los que el administrador elige el habitual. Sin lista, no se muestra el campo. */
   operadores?: { id: string; nombre: string }[];
+  /** El nombre de otra ruta donde ya está ese socio, para avisarlo en la lista. */
+  enOtra?: (socioId: string) => string | null;
   onVolver: () => void;
 }) {
   const [nombre, setNombre] = useState(inicial.nombre);
@@ -367,6 +371,7 @@ export function Editor({
                     <Plus aria-hidden className="size-4 shrink-0 text-[#2A07A8]" />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.nombre}</span>
                     {s.numeroCliente ? <span className={`text-xs tabular-nums ${GRIS}`}>N° {s.numeroCliente}</span> : null}
+                    {enOtra?.(s.id) ? <span className="max-w-[40%] shrink-0 truncate rounded-full bg-[#F4F3F9] px-2 py-0.5 text-[11px] font-medium text-[#46435C]">Ya en {enOtra(s.id)}</span> : null}
                   </button>
                 </li>
               ))
