@@ -8,6 +8,7 @@ import { aprobarRuta, eliminarRuta, guardarRuta } from "@/app/panel/lecturas/rut
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useConfirmar } from "@/components/ui/confirmar";
 import { ordenarPorCercania, type RutaVista } from "@/lib/rutas-comun";
 
 const GRIS = "text-[#5B5970]";
@@ -81,6 +82,7 @@ export function RutasPanel({
   const router = useRouter();
   const [editando, setEditando] = useState<{ id: string | null; nombre: string; ids: string[] } | null>(null);
   const [trabajando, iniciar] = useTransition();
+  const { confirmar, dialogo } = useConfirmar();
   const porId = useMemo(() => new Map(socios.map((s) => [s.id, s])), [socios]);
   const sinUbicacion = (r: RutaVista) => r.socioIds.filter((id) => porId.get(id)?.lat == null).length;
 
@@ -92,8 +94,8 @@ export function RutasPanel({
     });
   }
 
-  function borrar(r: RutaVista) {
-    if (!window.confirm(`¿Borrar la ruta «${r.nombre}»?`)) return;
+  async function borrar(r: RutaVista) {
+    if (!(await confirmar({ titulo: `¿Borrar la ruta «${r.nombre}»?`, descripcion: "Los socios no se borran, solo la ruta. No se puede deshacer.", boton: "Borrar" }))) return;
     iniciar(async () => {
       const res = await eliminarRuta(r.id);
       if (res.ok) {
@@ -125,6 +127,7 @@ export function RutasPanel({
 
   const cuerpo = (
     <>
+      {dialogo}
       {cabecera}
 
         {editando ? (

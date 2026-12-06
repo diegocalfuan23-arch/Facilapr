@@ -12,6 +12,7 @@ import { LaborDialog } from "@/components/panel/labor-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useConfirmar } from "@/components/ui/confirmar";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
@@ -79,6 +80,7 @@ export function RutasPagina({
   const [q, setQ] = useState("");
   const [selId, setSelId] = useState<string | null>(null);
   const [hoja, setHoja] = useState(false);
+  const { confirmar, dialogo } = useConfirmar();
   const [editando, setEditando] = useState<{ id: string | null; nombre: string; ids: string[]; operadorId?: string | null } | null>(null);
   const [agregando, setAgregando] = useState<RutaVista | null>(null);
   const [asignando, setAsignando] = useState<RutaVista | null>(null);
@@ -159,8 +161,8 @@ export function RutasPagina({
     cambiar(() => aprobarRuta(r.id), { optimista: conRuta(r.id, (x) => ({ ...x, aprobada: true })), exito: `«${r.nombre}» aprobada y lista para usar` });
   }
 
-  function borrar(r: RutaVista) {
-    if (!window.confirm(`¿Borrar la ruta «${r.nombre}»?`)) return;
+  async function borrar(r: RutaVista) {
+    if (!(await confirmar({ titulo: `¿Borrar la ruta «${r.nombre}»?`, descripcion: "Los socios no se borran, solo la ruta. No se puede deshacer.", boton: "Borrar" }))) return;
     setHoja(false);
     cambiar(() => eliminarRuta(r.id), { optimista: (d) => ({ ...d, rutas: d.rutas.filter((x) => x.id !== r.id) }), exito: "Ruta borrada" });
   }
@@ -226,6 +228,7 @@ export function RutasPagina({
 
   return (
     <div className="mx-auto w-full max-w-[1240px]">
+      {dialogo}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[28px]">Rutas</h1>
