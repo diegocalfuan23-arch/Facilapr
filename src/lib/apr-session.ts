@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aprs } from "@/lib/db/schema";
@@ -58,6 +58,13 @@ export async function requireApr(opciones: Acceso = {}) {
     await db.delete(sessionTable).where(eq(sessionTable.userId, user.id));
     redirect("/login?cuenta=desactivada");
   }
+
+  // El «último acceso» de Equipo: se anota como máximo cada 5 minutos. Con el filtro, casi siempre no escribe nada.
+  await db
+    .update(userTable)
+    .set({ ultimoAcceso: new Date() })
+    .where(and(eq(userTable.id, user.id), or(isNull(userTable.ultimoAcceso), lt(userTable.ultimoAcceso, new Date(Date.now() - 5 * 60_000)))))
+    .catch(() => {});
 
   if (user.aprId) {
     const apr = await db.query.aprs.findFirst({

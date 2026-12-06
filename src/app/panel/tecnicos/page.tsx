@@ -42,7 +42,7 @@ export default async function TecnicosPage() {
       inArray(userTable.rol, [...ROLES_EQUIPO, ...ROLES_DESACTIVADOS])
     ),
     orderBy: [desc(userTable.createdAt)],
-    columns: { id: true, name: true, email: true, createdAt: true, rol: true },
+    columns: { id: true, name: true, email: true, createdAt: true, rol: true, ultimoAcceso: true },
   });
 
   // Las invitaciones sin usar, también las vencidas: se pueden renovar.
@@ -82,7 +82,9 @@ export default async function TecnicosPage() {
           correo: t.email as string | null,
           cargo: cargoPorCorreo.get(t.email.toLowerCase()) ?? null,
           desde: t.createdAt ? t.createdAt.toISOString() : null,
-          acceso: haceCuanto(ultimoPorUsuario.get(t.id) ?? null, ahora),
+          // Lo anotado en la cuenta; si falta (cuentas anteriores a ese dato), la sesión abierta; y si tampoco hay, el día en
+          // que creó su cuenta, porque una cuenta se crea entrando con la invitación.
+          acceso: haceCuanto(t.ultimoAcceso ?? ultimoPorUsuario.get(t.id) ?? t.createdAt ?? null, ahora),
           activo: (ROLES_EQUIPO as readonly string[]).includes(t.rol),
           rol: rolDeEquipo(t.rol) as RolEquipo | null,
         })),

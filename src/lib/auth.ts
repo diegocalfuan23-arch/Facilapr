@@ -129,6 +129,15 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    // Al iniciar sesión queda anotado en la cuenta, para que el «último acceso» de Equipo sobreviva al cierre de sesión.
+    // (El uso posterior lo anota requireApr.) Un fallo aquí nunca debe impedir entrar.
+    session: {
+      create: {
+        after: async (s) => {
+          await db.update(userTable).set({ ultimoAcceso: new Date() }).where(eq(userTable.id, s.userId)).catch(() => {});
+        },
+      },
+    },
     user: {
       create: {
         // Al registrarse un dirigente creamos el comité y lo vinculamos,

@@ -35,6 +35,11 @@ export const user = pgTable("user", {
    * directiva, nunca se autoasigna este rol al registrarse.
    */
   rol: text("rol").notNull().default("ADMIN"),
+  /**
+   * La última vez que esta persona estuvo en la plataforma. Se guarda aquí y no se saca de las sesiones porque una
+   * sesión se borra al cerrar sesión o al vencer, y con ella se perdía el dato («Aún no entra» a quien ya había entrado).
+   */
+  ultimoAcceso: timestamp("ultimoAcceso"),
 });
 
 export const session = pgTable("session", {
