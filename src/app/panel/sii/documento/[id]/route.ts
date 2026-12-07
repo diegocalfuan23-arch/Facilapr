@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** El PDF de un documento emitido, impreso con lo que se firmó. */
 export async function GET(_peticion: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { apr } = await requireAdmin();
+  const { apr } = await requireAdmin({ secretario: true });
   if (!siiHabilitado(apr.slug, apr.plan)) return new Response("No disponible.", { status: 404 });
 
   const { id } = await params;

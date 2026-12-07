@@ -113,7 +113,33 @@ export type BoletaFila = {
   observacion: string | null;
   /** Enlace firmado al recibo en PDF. */
   reciboUrl: string;
+  /** Su boleta electrónica del SII, si ya se emitió. Solo en los planes con SII. */
+  sii?: { id: string; folio: number; estado: string; prueba: boolean } | null;
 };
+
+const ESTILO_SII: Record<string, { texto: string; clase: string }> = {
+  ACEPTADA: { texto: "Aceptada", clase: "bg-[#E6F6EF] text-[#075A3C]" },
+  ENVIADA: { texto: "Enviada", clase: "bg-[#E2F2FC] text-[#084A71]" },
+  ENVIANDO: { texto: "Enviando", clase: "bg-[#E2F2FC] text-[#084A71]" },
+  FIRMADA: { texto: "Sin enviar", clase: "bg-[#FFF3E0] text-[#6B3A00]" },
+  RECHAZADA: { texto: "Rechazada", clase: "bg-[#FDECEC] text-[#A32020]" },
+};
+
+/** La boleta electrónica de un cobro: su folio y cómo la recibió el SII, con enlace al documento. */
+function ChipSii({ sii }: { sii: NonNullable<BoletaFila["sii"]> }) {
+  const e = ESTILO_SII[sii.estado] ?? { texto: sii.estado, clase: "bg-muted text-muted-foreground" };
+  return (
+    <a
+      href={`/panel/sii/documento/${sii.id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={sii.prueba ? "Boleta electrónica de prueba" : "Boleta electrónica"}
+      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-medium whitespace-nowrap hover:underline", e.clase)}
+    >
+      {sii.prueba ? "Prueba " : ""}N° {sii.folio} · {e.texto}
+    </a>
+  );
+}
 
 export type SocioOpcion = OpcionSocio;
 
@@ -755,6 +781,11 @@ export function BoletasTabla({
                             <Icono className="size-3.5" />
                             {estilo.texto}
                           </span>
+                          {b.sii ? (
+                            <div className="mt-1">
+                              <ChipSii sii={b.sii} />
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell className="px-4 py-3.5 tabular-nums whitespace-nowrap text-muted-foreground">
                           {fecha.format(b.fechaVencimiento)}
@@ -815,6 +846,7 @@ export function BoletasTabla({
                         {b.consumoM3 !== null && (
                           <span className="tabular-nums">{b.consumoM3} m³</span>
                         )}
+                        {b.sii ? <ChipSii sii={b.sii} /> : null}
                         {b.montoPagado > 0 && b.estado !== "ANULADA" && (
                           <span className="tabular-nums">
                             Pagado {clp.format(b.montoPagado)}
