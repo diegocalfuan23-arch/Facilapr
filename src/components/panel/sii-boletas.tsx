@@ -64,6 +64,7 @@ export function SiiBoletas({
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [respuestaSii, setRespuestaSii] = useState<string[]>([]);
   const [emitiendo, iniciar] = useTransition();
   const [enviando, enviarCon] = useTransition();
   const [consultando, consultarCon] = useTransition();
@@ -124,7 +125,8 @@ export function SiiBoletas({
       setError(null);
       const r = await consultarSii();
       if (!r.ok) return setError(r.error);
-      toast.success(`Aceptadas: ${r.aceptadas}. Rechazadas: ${r.rechazadas}${r.enProceso ? `. En proceso: ${r.enProceso}` : ""}`, { description: r.crudo.join(" · ") || undefined });
+      toast.success(`Aceptadas: ${r.aceptadas}. Rechazadas: ${r.rechazadas}${r.enProceso ? `. En proceso: ${r.enProceso}` : ""}`);
+      setRespuestaSii(r.crudo);
     });
 
   const emitir = () =>
@@ -189,6 +191,14 @@ export function SiiBoletas({
         Emitir al aprobar lecturas
       </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {respuestaSii.length > 0 && (
+        <div className="space-y-1 rounded-lg border border-[#E6E3F0] p-3 text-xs break-words text-muted-foreground">
+          <p className="font-medium text-foreground">Respuesta del SII</p>
+          {respuestaSii.map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+        </div>
+      )}
       {omitidas.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-[#8A4B00]">No se pueden emitir: {omitidas.length}</summary>
