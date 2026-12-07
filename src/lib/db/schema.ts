@@ -2198,3 +2198,20 @@ export const traspasosArranque = pgTable(
   },
   (table) => [index("TraspasoArranque_socioId_idx").on(table.socioId)]
 );
+
+/** La red de agua dibujada en el mapa: matrices (líneas), válvulas y estanques (puntos). */
+export const elementosRed = pgTable(
+  "ElementoRed",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    /** MATRIZ, VALVULA o ESTANQUE. */
+    tipo: text("tipo").notNull(),
+    /** Pares [latitud, longitud]: uno para válvula o estanque, dos o más para una matriz. */
+    puntos: jsonb("puntos").$type<[number, number][]>().notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index("ElementoRed_aprId_idx").on(t.aprId)]
+);

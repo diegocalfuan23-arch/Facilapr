@@ -224,7 +224,7 @@ function EncuadrarUnaVez({ clave, puntos }: { clave: string; puntos: Punto[] }) 
 }
 
 /** Mapa grande con todos los arranques ubicados. */
-export function MapaRed({ arranques, sel, onElegir, alto = 460 }: { arranques: ArranqueMapa[]; sel: string | null; onElegir: (id: string) => void; alto?: number }) {
+export function MapaRed({ arranques, sel, onElegir, alto = 460, extra = [], children }: { arranques: ArranqueMapa[]; sel: string | null; onElegir: (id: string) => void; alto?: number; /** Otros puntos dibujados: sirven para encuadrar si no hay arranques ubicados. */ extra?: [number, number][]; children?: React.ReactNode }) {
   const [capa, setCapa] = useState<keyof typeof CAPAS>("mapa");
   const ubicados = arranques.filter((a): a is ArranqueMapa & { lat: number; lng: number } => a.lat !== null && a.lng !== null);
   const puntos = ubicados.map((a) => ({ lat: a.lat, lng: a.lng }));
@@ -237,7 +237,9 @@ export function MapaRed({ arranques, sel, onElegir, alto = 460 }: { arranques: A
         {ubicados.map((a) => (
           <Marker key={a.id} position={[a.lat, a.lng]} icon={etiqueta(a.nombre, a.titular, a.id === sel)} eventHandlers={{ click: () => onElegir(a.id) }} />
         ))}
-        <Encuadrar clave={clavePuntos(puntos)} />
+        {/* Con arranques ubicados se encuadra en ellos; así dibujar la red no mueve el mapa. */}
+        <Encuadrar clave={clavePuntos(puntos.length ? puntos : extra.slice(0, 1).map(([lat, lng]) => ({ lat, lng })))} />
+        {children}
       </MapContainer>
       <SelectorCapa capa={capa} onCambio={setCapa} />
     </div>

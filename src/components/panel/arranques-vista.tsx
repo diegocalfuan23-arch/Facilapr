@@ -14,7 +14,7 @@ import { MOTIVOS_TRASPASO, SEGMENTOS_SSR, type ArranqueDePersona, type PersonaCo
 // Leaflet necesita `window`: los mapas se cargan solo en el navegador.
 const cargando = (alto: number) => <div className="rounded-xl bg-[#EEF3EA]" style={{ height: alto }} aria-hidden />;
 const MapaArranque = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaArranque), { ssr: false, loading: () => cargando(140) });
-const MapaRed = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaRed), { ssr: false, loading: () => cargando(420) });
+const RedAgua = dynamic(() => import("@/components/panel/red-agua").then((m) => m.RedAgua), { ssr: false, loading: () => cargando(420) });
 
 const CARD = "rounded-[22px] border border-white bg-white shadow-[0_1px_2px_rgba(17,12,46,0.04),0_12px_32px_-14px_rgba(58,12,227,0.14)]";
 const CAMPO = "h-11 w-full min-w-0 rounded-xl border border-[#E7E5F0] bg-white px-3.5 text-[14px] outline-none focus:border-[#B9ACFF] focus:ring-4 focus:ring-[#3A0CE3]/10";
@@ -711,9 +711,7 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
 
             {vista === "mapa" && (
               <div className="p-4 sm:p-5">
-                <div className="overflow-hidden rounded-xl">
-                  <MapaRed arranques={todos.map(({ a, p }) => ({ id: a.id, nombre: `N.º ${num(a)}`, lat: a.lat, lng: a.lng, titular: p.nombre }))} sel={null} onElegir={(id) => elegir(todos.find(({ a }) => a.id === id)?.p.clave ?? "")} alto={420} />
-                </div>
+                <RedAgua arranques={todos.map(({ a, p }) => ({ id: a.id, nombre: `N.º ${num(a)}`, lat: a.lat, lng: a.lng, titular: p.nombre }))} onElegir={(id) => elegir(todos.find(({ a }) => a.id === id)?.p.clave ?? "")} />
                 <p className="mt-3 text-[13px] text-[#8D89A6]">
                   {nUbic} de {nArr} arranques ubicados. Ubica los demás desde la ficha de cada titular o en terreno con el celular del operador.
                 </p>

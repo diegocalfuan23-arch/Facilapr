@@ -48,3 +48,6 @@ export type Punto = { lat: number; lng: number };
 
 /** Enlace de ruta: abre Google Maps (o la app instalada) sin costo de API. */
 export const linkRuta = (p: Punto) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+
+export type TipoRed = "MATRIZ" | "VALVULA" | "ESTANQUE";
+export type ElementoRed = { id: string; tipo: TipoRed; puntos: [number, number][] };
