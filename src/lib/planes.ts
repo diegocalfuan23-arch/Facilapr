@@ -14,14 +14,16 @@ export type Capacidad =
   | "incidentes"
   | "activos"
   | "arranques"
-  | "buscador";
+  | "buscador"
+  | "sii";
 
 const CAPACIDADES: Record<Plan, Capacidad[]> = {
   BASICO: [],
+  // Boletas electrónicas al SII (Estándar y Grande); el Pequeño trabaja con recibos.
   // Finanzas (Pagos, Caja, Compras, Reportes), Inventario, Labores, Activos fijos, Arranques y el buscador de módulos (Ctrl K): desde el plan Estándar.
-  ESTANDAR: ["chat", "iaChat", "finanzas", "inventario", "activos", "arranques", "buscador"],
+  ESTANDAR: ["chat", "iaChat", "finanzas", "inventario", "activos", "arranques", "buscador", "sii"],
   // RR.HH. (personal) e Incidentes: solo del plan Grande.
-  PREMIUM: ["chat", "iaChat", "finanzas", "inventario", "personal", "incidentes", "activos", "arranques", "buscador"],
+  PREMIUM: ["chat", "iaChat", "finanzas", "inventario", "personal", "incidentes", "activos", "arranques", "buscador", "sii"],
 };
 
 

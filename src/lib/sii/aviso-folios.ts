@@ -18,14 +18,14 @@ export async function avisarFoliosBajos() {
   if (!cifradoListo()) return resultado;
 
   const comites = await db
-    .select({ aprId: siiConfigs.aprId, tipo: siiConfigs.tipoBoleta, usuarioId: siiConfigs.autorizadoPorId, slug: aprs.slug, nombre: aprs.nombre })
+    .select({ aprId: siiConfigs.aprId, tipo: siiConfigs.tipoBoleta, usuarioId: siiConfigs.autorizadoPorId, slug: aprs.slug, plan: aprs.plan, nombre: aprs.nombre })
     .from(siiConfigs)
     .innerJoin(aprs, eq(aprs.id, siiConfigs.aprId))
     .where(and(eq(siiConfigs.ambiente, "produccion"), isNotNull(siiConfigs.autorizadoPorId), isNotNull(siiConfigs.tipoBoleta), isNotNull(siiConfigs.resolucionFecha)));
 
   for (const c of comites) {
     try {
-      if (!siiHabilitado(c.slug) || !c.tipo || !c.usuarioId) continue;
+      if (!siiHabilitado(c.slug, c.plan) || !c.tipo || !c.usuarioId) continue;
       resultado.revisados++;
       const tramos = await db.query.siiFolios.findMany({
         where: and(eq(siiFolios.aprId, c.aprId), eq(siiFolios.ambiente, "produccion"), eq(siiFolios.tipo, c.tipo)),

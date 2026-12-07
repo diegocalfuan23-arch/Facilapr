@@ -49,6 +49,8 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 
 ## Reglas
 
+- **Quién tiene Boletas SII (06-12):** los planes Estándar y Grande (capacidad `sii` en `lib/planes.ts`); el Pequeño trabaja con recibos. `SII_COMITES` queda como activación manual extra para cualquier plan (pruebas). Un comité en prueba gratuita tiene las funciones del Grande, así que también la ve. No hay enlace en el menú lateral: se entra por `/panel/sii`.
+
 - Pruebas solo en certificación, nunca en producción.
 - Las boletas de pruebas nunca llegan al socio.
 - «Deuda anterior» no se emite a propósito.

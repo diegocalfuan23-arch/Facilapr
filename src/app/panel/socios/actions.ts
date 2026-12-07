@@ -43,8 +43,8 @@ function conValores(formData: FormData) {
 const aceptaWhatsapp = (formData: FormData) => formData.get("whatsappConsentimiento") === "on";
 
 /** La casilla solo está en los comités con boletas al SII: en los demás no se toca lo guardado. */
-const pideFactura = (slug: string | null, formData: FormData) =>
-  siiHabilitado(slug) ? { pideFactura: formData.get("pideFactura") === "on" } : {};
+const pideFactura = (slug: string | null, plan: string, formData: FormData) =>
+  siiHabilitado(slug, plan) ? { pideFactura: formData.get("pideFactura") === "on" } : {};
 
 /** Vacío = sin teléfono (null); lo demás se normaliza a E.164. */
 function telefonoOpcional(valor: string | undefined) {
@@ -85,7 +85,7 @@ export async function crearSocio(
       numeroCliente: datos.numeroCliente,
       whatsappConsentimiento: aceptaWhatsapp(formData),
       whatsappConsentimientoAt: aceptaWhatsapp(formData) ? new Date() : null,
-      ...pideFactura(apr.slug, formData),
+      ...pideFactura(apr.slug, apr.plan, formData),
     });
   } catch (error) {
     const mensaje = textoErrorPg(error);
@@ -149,7 +149,7 @@ export async function editarSocio(
         whatsappConsentimientoAt: aceptaWhatsapp(formData)
           ? sql`coalesce(${socios.whatsappConsentimientoAt}, now())`
           : null,
-        ...pideFactura(apr.slug, formData),
+        ...pideFactura(apr.slug, apr.plan, formData),
         updatedAt: new Date(),
       })
       // El filtro por aprId impide editar un socio de otro comité.

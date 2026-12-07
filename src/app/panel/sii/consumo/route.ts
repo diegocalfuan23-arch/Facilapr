@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /** El reporte de consumo de folios del set de pruebas, para subirlo en el sitio de certificación del SII. */
 export async function GET(peticion: Request) {
   const { apr } = await requireAdmin();
-  if (!siiHabilitado(apr.slug) || !cifradoListo()) return new Response("No disponible.", { status: 404 });
+  if (!siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) return new Response("No disponible.", { status: 404 });
 
   const secuencia = Number(new URL(peticion.url).searchParams.get("secuencia") ?? "1");
   if (!Number.isInteger(secuencia) || secuencia < 1 || secuencia > 999) return new Response("La secuencia no es válida.", { status: 400 });

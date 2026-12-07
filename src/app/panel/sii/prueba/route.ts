@@ -23,7 +23,7 @@ const fechaCorta = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiag
  */
 export async function GET() {
   const { apr } = await requireAdmin();
-  if (!siiHabilitado(apr.slug)) return new Response("No disponible.", { status: 404 });
+  if (!siiHabilitado(apr.slug, apr.plan)) return new Response("No disponible.", { status: 404 });
 
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, apr.id) });
   const rut = rutSii(config?.rutEmisor ?? apr.rut ?? "");

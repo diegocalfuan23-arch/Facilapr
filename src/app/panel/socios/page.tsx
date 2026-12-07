@@ -20,7 +20,7 @@ export default async function SociosPage() {
         socios={await datosSocios(apr)}
         comite={{ nombre: apr.nombre, slug: apr.slug }}
         urlSolicitud={apr.slug ? `https://${dominio}/${apr.slug}/cuenta/solicitar` : null}
-        conSii={siiHabilitado(apr.slug)}
+        conSii={siiHabilitado(apr.slug, apr.plan)}
       />
     </ConsultasProvider>
   );

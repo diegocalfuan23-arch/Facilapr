@@ -1,18 +1,25 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { createSecureContext } from "node:tls";
 
+import { puede, type Plan } from "@/lib/planes";
+
 /**
  * Lo delicado de las boletas al SII: quién puede usarlas y cómo se guardan el certificado digital, su clave y los
  * folios. El certificado permite firmar a nombre de una persona: se guarda cifrado, nunca vuelve al navegador y
  * nunca se escribe en los registros.
  *
  * Variables de entorno (en Vercel; nunca en el código):
- *  - SII_COMITES: los comités que ven el módulo (sus enlaces separados por comas), o "todos". Vacío: ninguno.
+ *  - SII_COMITES: comités que ven el módulo además de los planes que lo incluyen (sus enlaces separados por comas), o "todos".
  *  - CLAVE_CIFRADO_SII: texto largo al azar con el que se cifra todo lo anterior. Si cambia, hay que volver a subirlo.
  *  - SIMPLEAPI_KEY: la clave del proveedor que firma y envía los documentos.
  */
 
-export function siiHabilitado(slug: string | null) {
+/**
+ * Las boletas al SII son de los planes Estándar y Grande; el Pequeño trabaja con recibos. Además, un comité de
+ * cualquier plan puede activarse a mano poniendo su dirección en SII_COMITES (o «todos»): sirve para pruebas.
+ */
+export function siiHabilitado(slug: string | null, plan: string) {
+  if (puede(plan as Plan, "sii")) return true;
   const lista = (process.env.SII_COMITES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   return lista.includes("todos") || Boolean(slug && lista.includes(slug.toLowerCase()));
 }

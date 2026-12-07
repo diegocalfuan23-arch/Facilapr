@@ -24,9 +24,9 @@ async function enviarTodo(aprId: string, opciones?: Parameters<typeof enviarPend
  * Lo que corre después de aprobar lecturas, si el comité lo activó: emite sus boletas y, con la resolución puesta, las
  * envía. Un fallo no deshace la aprobación: quedan por emitir o «Sin enviar» en Boletas SII.
  */
-export async function emitirAlAprobarLecturas(apr: { id: string; slug: string | null }, boletaIds: string[]) {
+export async function emitirAlAprobarLecturas(apr: { id: string; slug: string | null; plan: string }, boletaIds: string[]) {
   try {
-    if (boletaIds.length === 0 || !siiHabilitado(apr.slug) || !cifradoListo()) return;
+    if (boletaIds.length === 0 || !siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) return;
     const config = await db.query.siiConfigs.findFirst({
       where: eq(siiConfigs.aprId, apr.id),
       columns: { emitirAlAprobar: true, resolucionFecha: true },
@@ -49,9 +49,9 @@ export async function emitirAlAprobarLecturas(apr: { id: string; slug: string | 
  * Vuelve a mandar lo que no salió. Si el comité emite al aprobar, todo lo pendiente; si envía a mano, solo lo que ya
  * intentó enviar. Corre una vez al día y cada vez que el comité abre Boletas SII.
  */
-export async function reintentarEnvios(apr: { id: string; slug: string | null }) {
+export async function reintentarEnvios(apr: { id: string; slug: string | null; plan: string }) {
   try {
-    if (!siiHabilitado(apr.slug) || !cifradoListo()) return 0;
+    if (!siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) return 0;
     const config = await db.query.siiConfigs.findFirst({
       where: eq(siiConfigs.aprId, apr.id),
       columns: { emitirAlAprobar: true, resolucionFecha: true },
@@ -68,7 +68,7 @@ export async function reintentarEnvios(apr: { id: string; slug: string | null })
 export async function revisarEnvios() {
   const hasta = Date.now() + PRESUPUESTO;
   const comites = await db
-    .select({ id: aprs.id, slug: aprs.slug })
+    .select({ id: aprs.id, slug: aprs.slug, plan: aprs.plan })
     .from(siiConfigs)
     .innerJoin(aprs, eq(aprs.id, siiConfigs.aprId))
     .where(isNotNull(siiConfigs.resolucionFecha));
@@ -76,7 +76,7 @@ export async function revisarEnvios() {
   const total = { comites: 0, enviadas: 0, aceptadas: 0, rechazadas: 0 };
   for (const apr of comites) {
     if (Date.now() > hasta) break;
-    if (!siiHabilitado(apr.slug) || !cifradoListo()) continue;
+    if (!siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) continue;
     total.comites++;
     total.enviadas += await reintentarEnvios(apr);
     try {

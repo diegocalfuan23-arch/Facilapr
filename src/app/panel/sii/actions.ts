@@ -22,7 +22,7 @@ const MAXIMO_ARCHIVO = 100_000;
 /** Solo la directiva de un comité con el módulo activado, y con el cifrado configurado. */
 async function comite() {
   const sesion = await requireAdmin();
-  if (!siiHabilitado(sesion.apr.slug)) return { ok: false as const, error: "Las boletas al SII no están activadas para tu comité." };
+  if (!siiHabilitado(sesion.apr.slug, sesion.apr.plan)) return { ok: false as const, error: "Las boletas al SII no están activadas para tu comité." };
   if (!cifradoListo()) return { ok: false as const, error: "Falta configurar el cifrado en el servidor." };
   return { ok: true as const, ...sesion };
 }

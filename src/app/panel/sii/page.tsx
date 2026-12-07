@@ -25,7 +25,7 @@ const ULTIMOS = 50;
 export default async function SiiPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const { apr } = await requireAdmin();
   // Solo los comités activados la ven: no se muestra ni por la dirección directa.
-  if (!siiHabilitado(apr.slug)) redirect("/panel");
+  if (!siiHabilitado(apr.slug, apr.plan)) redirect("/panel");
   // Lo que quedó sin salir se vuelve a intentar, sin hacer esperar a la pantalla.
   after(() => reintentarEnvios(apr));
 
