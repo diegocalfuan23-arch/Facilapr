@@ -466,13 +466,19 @@ export function BoletasTabla({
                     : "Enviar por WhatsApp"}
                 </DropdownMenuItem>
               )}
+            {b.sii ? (
+              <DropdownMenuItem onClick={() => window.open(`/panel/sii/documento/${b.sii!.id}`, "_blank", "noopener")}>
+                <FileText />
+                Ver boleta electrónica
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               onClick={() =>
                 window.open(`/recibos/${b.id}`, "_blank", "noopener")
               }
             >
               <FileText />
-              Ver recibo
+              {b.sii ? "Ver recibo del comité" : "Ver recibo"}
             </DropdownMenuItem>
             {b.estado !== "ANULADA" && (
               <DropdownMenuItem
