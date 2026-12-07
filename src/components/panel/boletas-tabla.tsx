@@ -466,19 +466,14 @@ export function BoletasTabla({
                     : "Enviar por WhatsApp"}
                 </DropdownMenuItem>
               )}
-            {b.sii ? (
-              <DropdownMenuItem onClick={() => window.open(`/panel/sii/documento/${b.sii!.id}`, "_blank", "noopener")}>
-                <FileText />
-                Ver boleta electrónica
-              </DropdownMenuItem>
-            ) : null}
+            {/* Una sola: con boleta electrónica del SII se ve esa; sin ella, el recibo del comité. */}
             <DropdownMenuItem
               onClick={() =>
-                window.open(`/recibos/${b.id}`, "_blank", "noopener")
+                window.open(b.sii ? `/panel/sii/documento/${b.sii.id}` : `/recibos/${b.id}`, "_blank", "noopener")
               }
             >
               <FileText />
-              {b.sii ? "Ver recibo del comité" : "Ver recibo"}
+              {b.sii ? "Ver boleta electrónica" : "Ver recibo"}
             </DropdownMenuItem>
             {b.estado !== "ANULADA" && (
               <DropdownMenuItem
