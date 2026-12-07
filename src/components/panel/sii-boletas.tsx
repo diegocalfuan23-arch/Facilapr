@@ -124,7 +124,7 @@ export function SiiBoletas({
       setError(null);
       const r = await consultarSii();
       if (!r.ok) return setError(r.error);
-      toast.success(`Aceptadas: ${r.aceptadas}. Rechazadas: ${r.rechazadas}${r.enProceso ? `. En proceso: ${r.enProceso}` : ""}`);
+      toast.success(`Aceptadas: ${r.aceptadas}. Rechazadas: ${r.rechazadas}${r.enProceso ? `. En proceso: ${r.enProceso}` : ""}`, { description: r.crudo.join(" · ") || undefined });
     });
 
   const emitir = () =>

@@ -156,7 +156,9 @@ export function resultadoDe(r: EstadoEnvio, tipo: number, folio: number): { esta
   return cuenta && cuenta.rechazados <= nombradas ? { estado: "ACEPTADA", error: null } : null;
 }
 
-export type ResultadoConsulta = { ok: true; aceptadas: number; rechazadas: number; enProceso: number } | { ok: false; error: string };
+export type ResultadoConsulta =
+  | { ok: true; aceptadas: number; rechazadas: number; enProceso: number; /** Lo que dijo el SII, tal cual: estado del envío y su cuenta de reparos. */ crudo: string[] }
+  | { ok: false; error: string };
 
 export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta> {
   const actual = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId), columns: { ambiente: true } });
@@ -174,9 +176,12 @@ export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta>
 
   let aceptadas = 0;
   let rechazadas = 0;
+  const crudo: string[] = [];
   for (const trackId of envios) {
     const r = await consultarEnvio(c.ambiente, c.token, c.rutEmisor, trackId);
     if (!r.ok) return r;
+    const cuentas = (r.respuesta.estadistica ?? []).map((e) => `tipo ${e.tipo}: ${e.aceptados} aceptadas, ${e.rechazados} rechazadas, ${e.reparos} reparos`);
+    crudo.push(`${trackId} ${r.respuesta.estado}${cuentas.length ? ` (${cuentas.join("; ")})` : ""}`);
     for (const d of enviadas.filter((x) => x.trackId === trackId)) {
       const nuevo = resultadoDe(r.respuesta, d.tipo, d.folio);
       if (!nuevo) continue;
@@ -188,5 +193,5 @@ export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta>
       else rechazadas++;
     }
   }
-  return { ok: true, aceptadas, rechazadas, enProceso: enviadas.length - aceptadas - rechazadas };
+  return { ok: true, aceptadas, rechazadas, enProceso: enviadas.length - aceptadas - rechazadas, crudo };
 }
