@@ -3,113 +3,115 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
-import { Input } from "@/components/ui/input";
 
-const CAMPO =
-  "mt-1.5 h-12 rounded-xl border-[#E4E1F0] bg-white text-[15px] text-[#15132B] shadow-none transition-colors focus-visible:border-[#3A0CE3] focus-visible:ring-2 focus-visible:ring-[#3A0CE3]/20 dark:bg-white [&:-webkit-autofill]:shadow-[inset_0_0_0_40px_#fff]";
+const linea = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const candado = (
+  <>
+    <rect x="4" y="10" width="16" height="11" rx="3" />
+    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+  </>
+);
+const CORREO = /^\S+@\S+\.\S+$/;
 
-export function LoginForm() {
+/** El formulario del acceso; los estilos están en app/login/acceso.css. */
+export function LoginForm({ desactivada = false }: { desactivada?: boolean }) {
   const router = useRouter();
+  const [correo, setCorreo] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(desactivada ? "Tu acceso fue desactivado por la directiva del comité. Si crees que es un error, habla con ellos." : null);
+  const [intentos, setIntentos] = useState(0);
   const [mostrar, setMostrar] = useState(false);
-  const [mayusculas, setMayusculas] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  const fallar = (mensaje: string) => {
+    setEnviando(false);
+    setError(mensaje);
+    setIntentos((n) => n + 1);
+  };
+
+  async function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const datos = new FormData(e.currentTarget);
+    const clave = String(datos.get("password") ?? "");
+    if (!CORREO.test(correo.trim())) return fallar("Escribe el correo con el que registraste tu comité.");
+    if (!clave) return fallar("Escribe tu contraseña.");
     setError(null);
     setEnviando(true);
 
-    const datos = new FormData(e.currentTarget);
-
-    const { error: errorLogin } = await signIn.email({
-      email: String(datos.get("email") ?? "").trim(),
-      password: String(datos.get("password") ?? ""),
-    });
-
-    if (errorLogin) {
-      setEnviando(false);
-      setError("El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.");
-      return;
-    }
-
+    const { error: errorLogin } = await signIn.email({ email: correo.trim(), password: clave, rememberMe: datos.get("recordar") === "on" });
+    if (errorLogin) return fallar("El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.");
     router.push("/panel");
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
-      <div>
-        <label htmlFor="email" className="text-sm font-medium">
+    // La clave cambia en cada intento fallido para que el sacudón se repita.
+    <div className="rv" style={{ "--d": 2 } as React.CSSProperties}>
+      <form onSubmit={enviar} noValidate className={intentos ? (intentos % 2 ? "shake" : "shake2") : undefined}>
+        <label>
           Correo del comité
+          <span className="fld">
+            <svg className="ic" {...linea}>
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <path d="m4 7 8 6 8-6" />
+            </svg>
+            <input name="email" type="email" autoComplete="username" inputMode="email" placeholder="comite@correo.cl" value={correo} onChange={(e) => setCorreo(e.target.value)} />
+            <span className={CORREO.test(correo.trim()) ? "ok on" : "ok"} aria-hidden="true">
+              <svg {...linea} strokeWidth={3.2}>
+                <path d="m5 12 5 5 9-10" />
+              </svg>
+            </span>
+          </span>
         </label>
-        <Input id="email" name="email" type="email" required autoComplete="username" autoFocus inputMode="email" placeholder="comite@ejemplo.cl" className={CAMPO} />
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-4">
-          <label htmlFor="password" className="text-sm font-medium">
+        <label>
+          <span className="lr">
             Contraseña
-          </label>
-          <Link href="/olvide-clave" className="text-sm font-medium text-[#3A0CE3] hover:underline">
-            ¿La olvidaste?
-          </Link>
-        </div>
-        <div className="relative">
-          <Input
-            id="password"
-            name="password"
-            type={mostrar ? "text" : "password"}
-            required
-            autoComplete="current-password"
-            onKeyUp={(e) => setMayusculas(e.getModifierState("CapsLock"))}
-            onBlur={() => setMayusculas(false)}
-            className={`${CAMPO} pr-12`}
-          />
-          <button
-            type="button"
-            aria-label={mostrar ? "Ocultar contraseña" : "Mostrar contraseña"}
-            aria-pressed={mostrar}
-            onClick={() => setMostrar((v) => !v)}
-            className="absolute top-[calc(50%+3px)] right-1 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#5B5970] hover:text-[#15132B] focus-visible:ring-2 focus-visible:ring-[#3A0CE3] focus-visible:outline-none"
-          >
-            {mostrar ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-          </button>
-        </div>
-      </div>
-
-      {mayusculas && (
-        <p role="status" className="-mt-2 flex items-center gap-2 text-sm font-medium text-[#8F4400]">
-          <KeyRound className="size-4" aria-hidden />
-          Tienes las mayúsculas activadas
-        </p>
-      )}
-
-      {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-xl bg-[#FDECEC] px-3 py-2.5 text-sm font-medium text-[#A32020]">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {error}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={enviando}
-        className="mt-2 flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#3A0CE3] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#2A07A8] focus-visible:ring-2 focus-visible:ring-[#3A0CE3] focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-70"
-      >
-        {enviando ? (
-          <>
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            Entrando
-          </>
-        ) : (
-          <>
-            Entrar al panel
-            <ArrowRight className="size-4" aria-hidden />
-          </>
+            <Link href="/olvide-clave">¿La olvidaste?</Link>
+          </span>
+          <span className="fld">
+            <svg className="ic" {...linea}>
+              {candado}
+            </svg>
+            <input name="password" type={mostrar ? "text" : "password"} autoComplete="current-password" placeholder="Tu contraseña" />
+            <button className="eye" type="button" aria-label={mostrar ? "Ocultar contraseña" : "Mostrar contraseña"} onClick={() => setMostrar((v) => !v)}>
+              <svg {...linea}>
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </span>
+        </label>
+        <label className="rem">
+          <input name="recordar" type="checkbox" defaultChecked /> Mantener la sesión en este equipo
+        </label>
+        {error && (
+          <p className="err on" role="alert">
+            {error}
+          </p>
         )}
-      </button>
-    </form>
+        <button
+          className={enviando ? "btn lg lb go load" : "btn lg lb go"}
+          type="submit"
+          disabled={enviando}
+          aria-busy={enviando}
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty("--x", `${e.clientX - r.left}px`);
+            e.currentTarget.style.setProperty("--y", `${e.clientY - r.top}px`);
+          }}
+        >
+          <span className="spin" aria-hidden="true" />
+          <span className="lbl">Entrar al panel</span>
+          <svg {...linea} strokeWidth={2.4}>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+        <p className="sec">
+          <svg {...linea} strokeWidth={2.2}>
+            {candado}
+          </svg>
+          Cada comité entra solo a sus propios datos
+        </p>
+      </form>
+    </div>
   );
 }
