@@ -11,12 +11,14 @@ export type ResultadoConsulta = { ok: true } | { ok: false; error: string };
 const consultaSchema = z.object({
   nombre: z.string().trim().min(2, "Escribe tu nombre.").max(120),
   apr: z.string().trim().min(2, "Indica el nombre de tu comité.").max(160),
-  correo: z.string().trim().max(160).email("Revisa tu correo."),
+  /** Viene uno de los dos: la portada pide «Email o teléfono». */
+  correo: z.string().trim().max(160).email("Revisa tu correo.").optional(),
   telefono: z
     .string()
     .trim()
     .max(30)
-    .refine((t) => t.replace(/\D/g, "").length >= 8, "Revisa tu teléfono."),
+    .refine((t) => t.replace(/\D/g, "").length >= 8, "Revisa tu teléfono.")
+    .optional(),
   mensaje: z.string().trim().max(2000).optional(),
   /** document.referrer capturado en el cliente al montar el formulario. */
   origenCliente: z.string().trim().max(300).optional(),
@@ -66,8 +68,8 @@ export async function enviarConsulta(
   const parsed = consultaSchema.safeParse({
     nombre: formData.get("nombre"),
     apr: formData.get("apr"),
-    correo: formData.get("correo"),
-    telefono: formData.get("telefono"),
+    correo: formData.get("correo") || undefined,
+    telefono: formData.get("telefono") || undefined,
     mensaje: formData.get("mensaje") || undefined,
     origenCliente: formData.get("origenCliente") || undefined,
     sitioWeb: formData.get("sitioWeb") || undefined,
@@ -76,6 +78,8 @@ export async function enviarConsulta(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0].message };
   }
+
+  if (!parsed.data.correo && !parsed.data.telefono) return { ok: false, error: "Déjanos un correo o un teléfono." };
 
   // El bot llenó la trampa: respondemos ok para no darle pistas, sin guardar.
   if (parsed.data.sitioWeb) return { ok: true };
@@ -97,8 +101,8 @@ export async function enviarConsulta(
     await db.insert(consultas).values({
       nombre: parsed.data.nombre,
       apr: parsed.data.apr,
-      contacto: parsed.data.correo,
-      telefono: normalizarTelefono(parsed.data.telefono),
+      contacto: parsed.data.correo ?? parsed.data.telefono!,
+      telefono: parsed.data.telefono ? normalizarTelefono(parsed.data.telefono) : null,
       mensaje: parsed.data.mensaje ?? null,
       origen,
     });

@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema para APR y SSR (agua potable rural) | Facilapr</title>
+<meta name="description" content="Sistema y software para comités de agua potable rural (APR/SSR) en Chile: lecturas, boletas, pagos y cortes, y la cuenta en línea de cada socio. Desde 0,7 UF al mes.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#3b1fe0">
+<meta name="geo.region" content="CL">
+<link rel="canonical" href="https://facilapr.cl/">
+<link rel="alternate" hreflang="es-CL" href="https://facilapr.cl/">
+
+<meta property="og:type" content="website"><meta property="og:locale" content="es_CL"><meta property="og:site_name" content="Facilapr"><meta property="og:url" content="https://facilapr.cl/">
+<meta property="og:title" content="Sistema para APR y SSR (agua potable rural) | Facilapr">
+<meta property="og:description" content="Sistema y software para comités de agua potable rural (APR/SSR) en Chile: lecturas, boletas, pagos y cortes, y la cuenta en línea de cada socio. Desde 0,7 UF al mes.">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Facilapr", "alternateName": "Facil APR", "url": "https://facilapr.cl/", "inLanguage": "es-CL"}, {"@context": "https://schema.org", "@type": "Organization", "name": "Facilapr", "url": "https://facilapr.cl", "legalName": "DESARROLLO DE SOFTWARES A MEDIDAS SpA", "taxID": "78.324.975-8", "email": "contacto@facilapr.cl", "telephone": "+56942506724", "address": {"@type": "PostalAddress", "streetAddress": "Vicuña Mackenna 678, oficina 307", "addressLocality": "Temuco", "addressRegion": "La Araucanía", "addressCountry": "CL"}, "sameAs": ["https://www.instagram.com/facilapr2026"], "areaServed": "CL", "foundingLocation": "Temuco, Chile"}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Facilapr", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://facilapr.cl", "description": "Sistema y software para comités de agua potable rural (APR/SSR) en Chile: lecturas, boletas, pagos y cortes, y la cuenta en línea de cada socio.", "areaServed": {"@type": "Country", "name": "Chile"}, "offers": [{"@type": "Offer", "name": "Pequeño", "price": "28900", "priceCurrency": "CLP", "description": "Hasta 200 socios. 0,7 UF al mes + IVA"}, {"@type": "Offer", "name": "Estándar", "price": "61900", "priceCurrency": "CLP", "description": "Hasta 800 socios. 1,5 UF al mes + IVA"}, {"@type": "Offer", "name": "Grande", "price": "247500", "priceCurrency": "CLP", "description": "Más de 800 socios. Desde 6 UF al mes + IVA"}], "featureList": ["Lecturas de medidores desde el celular con GPS", "Boletas con cargo fijo y consumo", "Pagos en línea, transferencia, efectivo y Caja Vecina", "Comprobantes por WhatsApp registrados con un clic", "Agente de IA para socios en WhatsApp", "Caja, compras y rendiciones", "Cortes por morosidad", "Tarifas residenciales y comerciales", "Subsidios", "Inventario y activos fijos", "Órdenes de trabajo", "Remuneraciones y asistencia"], "audience": {"@type": "Audience", "audienceType": "Comités y cooperativas de agua potable rural (APR/SSR)"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "¿Qué es un software para APR y qué hace Facilapr?", "acceptedAnswer": {"@type": "Answer", "text": "Es un sistema para administrar un comité de Agua Potable Rural (APR o SSR) sin planillas sueltas: se cargan los socios y las lecturas de los medidores, el sistema calcula y emite las boletas, registra los pagos con su comprobante, lleva la morosidad y los cortes, y cada socio tiene su cuenta en línea para ver lo que debe."}}, {"@type": "Question", "name": "¿Dónde quedan guardados los datos de nuestros socios?", "acceptedAnswer": {"@type": "Answer", "text": "En la nube. Cada comité entra por su propia dirección y solo su directiva ve sus datos."}}, {"@type": "Question", "name": "¿Cómo pasamos a Facilapr lo que ya tenemos en Excel?", "acceptedAnswer": {"@type": "Answer", "text": "Nos envías tu planilla de socios y la cargamos. En los planes Estándar y Grande te cargamos el padrón nosotros."}}, {"@type": "Question", "name": "¿Sirve también para la caja, las compras y el personal del comité?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Tiene caja, compras, giros y rendiciones, y en el plan Grande también sueldos, vacaciones y asistencia del personal."}}, {"@type": "Question", "name": "¿Qué es un APR o SSR?", "acceptedAnswer": {"@type": "Answer", "text": "Es el comité o cooperativa que administra el agua potable de una localidad rural. Desde la Ley 20.998 se llaman servicios sanitarios rurales (SSR), aunque en el día a día se les sigue diciendo APR."}}, {"@type": "Question", "name": "¿Cada comité tiene su propia página?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Cada comité tiene su propio subdominio, y los socios pueden buscar su comité desde la página de Facilapr para entrar a su cuenta."}}, {"@type": "Question", "name": "¿Cómo se registra un comité en Facilapr?", "acceptedAnswer": {"@type": "Answer", "text": "Pides el registro con un email válido. Cuando lo aprobamos, te llegan a ese correo las credenciales para entrar al panel de tu comité."}}, {"@type": "Question", "name": "¿Se pueden registrar lecturas de medidor y ver la morosidad?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. El operador registra las lecturas desde su celular en terreno, la directiva las aprueba y la morosidad se actualiza sola con cada boleta y cada pago."}}, {"@type": "Question", "name": "¿Cómo se manejan los cortes por morosidad?", "acceptedAnswer": {"@type": "Answer", "text": "En Cortes ves a los socios morosos con su deuda y sus días de atraso. Puedes avisarles antes y generar la orden de corte para el operador."}}, {"@type": "Question", "name": "¿Cómo registran los pagos los socios?", "acceptedAnswer": {"@type": "Answer", "text": "Pueden pagar en línea desde su cuenta, o pagar por transferencia, en efectivo o en Caja Vecina y la directiva lo registra con su comprobante."}}, {"@type": "Question", "name": "¿Se puede cobrar una tarifa distinta a los comercios?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Puedes crear tarifas residenciales y comerciales, y asignar a cada arranque la que corresponde."}}, {"@type": "Question", "name": "¿Qué pasa si un medidor no tiene lectura ese mes?", "acceptedAnswer": {"@type": "Answer", "text": "La boleta de ese mes se emite solo con el cargo fijo."}}, {"@type": "Question", "name": "¿Cómo funciona la aplicación del técnico?", "acceptedAnswer": {"@type": "Answer", "text": "El técnico ve sus tareas en su celular y registra la lectura, el estado del medidor y los cortes. Si el socio tiene ubicación, el mapa le muestra cómo llegar."}}, {"@type": "Question", "name": "¿Los socios pueden escribirle al comité?", "acceptedAnswer": {"@type": "Answer", "text": "Sí, en los planes Estándar y Grande: desde su portal o por WhatsApp, y el comité responde desde Conversaciones o con su asistente con IA."}}, {"@type": "Question", "name": "¿Cómo funciona el agente de IA en WhatsApp?", "acceptedAnswer": {"@type": "Answer", "text": "Responde a los socios con los datos reales de su cuenta: cuánto deben, qué boletas tienen pendientes y cómo pagar. El comité le da sus propias instrucciones, y cuando hace falta una persona, la conversación pasa a la directiva."}}, {"@type": "Question", "name": "¿Tengo que conectar el WhatsApp del comité?", "acceptedAnswer": {"@type": "Answer", "text": "No es obligatorio. Sin conectarlo, Facilapr envía los avisos a nombre de tu comité y cada uno se descuenta de la cuota mensual de plantillas de tu plan. Si conectas el número del comité, conversas directo con tus socios o dejas que responda tu agente de IA, y el comité paga a Meta sus mensajes."}}, {"@type": "Question", "name": "¿El socio puede mandar su comprobante por WhatsApp?", "acceptedAnswer": {"@type": "Answer", "text": "Sí, en los planes Estándar y Grande. El comprobante llega a Conversaciones y la directiva registra el pago con un clic."}}, {"@type": "Question", "name": "¿Qué puede pedir un socio por WhatsApp o desde su portal?", "acceptedAnswer": {"@type": "Answer", "text": "Puede consultar su deuda, pedir acceso a su cuenta, solicitar la reparación de su medidor o la baja del servicio. Esas solicitudes se convierten en órdenes de trabajo."}}, {"@type": "Question", "name": "¿El socio necesita instalar algo?", "acceptedAnswer": {"@type": "Answer", "text": "No. El socio entra a su cuenta desde el navegador de su celular o computador."}}, {"@type": "Question", "name": "¿Puedo enviar correos y comunicados a los socios?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Puedes emitir comunicados y enviar correos a un socio en particular o a todos."}}, {"@type": "Question", "name": "¿Sirve para un APR pequeño?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. El plan Pequeño es para comités de hasta 200 socios y cuesta 0,7 UF al mes más IVA."}}, {"@type": "Question", "name": "¿El precio incluye IVA?", "acceptedAnswer": {"@type": "Answer", "text": "No. Los precios se muestran en UF más IVA."}}, {"@type": "Question", "name": "¿Hay contrato de permanencia mínima?", "acceptedAnswer": {"@type": "Answer", "text": "No. Pagando por mes no hay permanencia. Si pagas el año, tienes 1 mes gratis."}}, {"@type": "Question", "name": "¿Tiene costo de instalación?", "acceptedAnswer": {"@type": "Answer", "text": "No. Pagas solo la mensualidad de tu plan."}}]}]</script>
+<link rel="icon" type="image/png" sizes="32x32" href="/landing/img/logo-32.png"><link rel="apple-touch-icon" href="/landing/img/logo-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/landing/devices.css">
+<style>
+/* VOICE: directo, como un vendedor que conoce los comités; pocas palabras.
+   IDEA: el medidor de agua. Sus dígitos que giran son la firma de la página.
+   PICTURE: una boleta viva que se calcula al mover el consumo; un WhatsApp que avanza con el scroll.
+   COLOUR and TYPE: índigo de marca a todo el ancho, blanco, lavanda; Schibsted Grotesk y dígitos de medidor.
+   LAYOUT: pocas secciones, cada una con una sola cosa que hacer. */
+:root{color-scheme:light;--ink:#12142b;--mut:#5d6079;--line:#e3e2ef;--lav:#f1effe;--brand:#3607f3;--deep:#1d0f86;--mint:#5ef0b4}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.03em;line-height:1.02;text-wrap:balance}
+h2{font-size:clamp(32px,4.6vw,54px)}
+p{margin:0}a{color:inherit}
+.w{max-width:1200px;margin:0 auto;padding:0 max(4vw,18px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;font:600 16px/1 "Schibsted Grotesk",system-ui,sans-serif;text-decoration:none;border:0;cursor:pointer;white-space:nowrap}
+.bw{background:#fff;color:var(--deep)}.bw:hover{background:var(--mint)}
+.bb{background:var(--brand);color:#fff}.bb:hover{background:var(--deep)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+[data-rv]{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.8,.2,1),transform .8s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--rd,0)*90ms)}
+[data-rv].vis{opacity:1;transform:none}
+.sticky{position:fixed;top:0;left:0;right:0;z-index:40;background:rgba(59,31,224,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;transform:translateY(-100%);transition:transform .45s cubic-bezier(.2,.8,.2,1);box-shadow:0 10px 30px -18px rgba(10,4,60,.8)}
+.sticky.on{transform:none}
+.sticky .w{display:flex;align-items:center;gap:24px;height:62px}
+.sticky nav{display:flex;gap:22px;font-size:15px;color:#d9d3ff}.sticky nav a{text-decoration:none}.sticky nav a:hover{color:#fff}.sticky nav a{position:relative;padding:6px 0}.sticky nav a.on{color:#fff}.sticky nav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;border-radius:2px;background:var(--mint)}
+.sticky .btn{margin-left:auto;min-height:40px;padding:0 18px;font-size:15px}
+@media(max-width:900px){.sticky nav{display:none}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){[data-rv]{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<meta name="facebook-domain-verification" content="qcxmcz8v7bhk6xu8oss0eqop7pzbs1">
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+
+<style>
+.hero{background:var(--brand);color:#fff;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:auto -10% -40% 30%;height:90%;background:radial-gradient(closest-side,rgba(94,240,180,.18),transparent);pointer-events:none}
+.nav{display:flex;align-items:center;gap:28px;height:72px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:21px;text-decoration:none;letter-spacing:-.03em}
+.logo img{width:34px;height:34px;border-radius:9px;display:block;box-shadow:0 0 0 1.5px rgba(255,255,255,.35),0 6px 14px -6px rgba(10,4,60,.6)}
+.nav nav{display:flex;gap:24px;font-size:15px;color:#cfc8ff}.nav nav a{text-decoration:none}.nav nav a:hover{color:#fff}
+.nav .r{margin-left:auto;display:flex;gap:14px;align-items:center}.nav .r a:first-child{font-size:15px;text-decoration:none;color:#cfc8ff}
+.nav .btn{min-height:40px;padding:0 18px;font-size:15px}
+.hg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px;align-items:center;padding:clamp(36px,6vw,80px) 0 clamp(56px,8vw,110px);position:relative;z-index:1}
+.hero h1{font-size:clamp(40px,5.8vw,76px);letter-spacing:-.045em;line-height:.98}
+.hero .s{font-size:19px;color:#d9d3ff;margin-top:22px;max-width:27em}
+.hero .cta{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;margin-top:30px}
+.hero .cta small{color:#cfc8ff;font-size:15px}
+.hero::before{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='700' viewBox='0 0 900 700'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.07' stroke-width='1.2'%3E%3Cpath d='M620 120c120-30 230 40 230 150s-90 190-220 180-200-70-190-170 60-130 180-160z'/%3E%3Cpath d='M615 80c150-40 280 50 280 190s-110 240-270 228-250-90-236-214 76-164 226-204z'/%3E%3Cpath d='M610 40c180-50 330 60 330 230s-130 290-320 276-300-110-282-258 92-198 272-248z'/%3E%3Cpath d='M605 0c210-60 380 70 380 270s-150 340-370 324-350-130-328-302 108-232 318-292z'/%3E%3Cpath d='M625 160c90-22 180 30 180 110s-70 140-170 132-150-50-144-126 46-94 134-116z'/%3E%3Cpath d='M630 200c60-14 130 20 130 70s-50 90-120 84-100-30-96-80 30-60 86-74z'/%3E%3C/g%3E%3C/svg%3E") right -120px top -60px/900px no-repeat;pointer-events:none}
+.pill{display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 14px 5px 5px;font-size:14px;color:#e6e1ff;margin-bottom:22px}
+@media(max-width:520px){.pill{flex-wrap:wrap;border-radius:16px;padding:6px 12px 8px 6px;gap:6px 10px}}
+.pill b{flex:none;white-space:nowrap;background:var(--mint);color:#06301f;border-radius:99px;padding:3px 10px;font-size:12.5px}
+.bwa{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5);gap:8px}.bwa:hover{background:rgba(255,255,255,.1)}
+.bwa svg{width:18px;height:18px}
+.trust{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:8px;font-size:14.5px;color:#d9d3ff}
+.trust li{display:flex;gap:10px;align-items:center}.trust li::before{content:"";width:16px;height:16px;flex:none;border-radius:50%;background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%2306301f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.htabs{display:flex;gap:18px;align-items:center;margin-top:36px}
+.htabs button{flex:1;background:none;border:0;color:#b9b0f5;font:600 14px inherit;text-align:left;padding:0 0 10px;cursor:pointer;position:relative;min-height:40px;border-bottom:2px solid rgba(255,255,255,.18)}
+.htabs button.on{color:#fff}
+.htabs button i{position:absolute;left:0;bottom:-2px;height:2px;width:0;background:var(--mint)}
+.htabs .pp{flex:none;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(255,255,255,.4);padding:0;display:grid;place-items:center;color:#fff}
+.sc{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s,visibility .6s}
+.sc.on{opacity:1;visibility:visible}
+.sc .toast{transition-delay:0s}.sc.on .tx{opacity:1;transform:none;transition-delay:1s}
+.bo2{left:0;top:40px;width:300px;padding:20px;font-size:14px}
+.bo2 .bh{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}.bo2 .bh span{font-weight:500;color:var(--mut)}
+.bo2 .r{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line)}.bo2 .r span{color:var(--mut)}
+.bo2 .tt{font-size:38px;font-weight:800;letter-spacing:-.045em;color:var(--brand);margin-top:10px}
+.bo2 .st{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;border-radius:99px;padding:4px 10px;background:#fff3d6;color:#8a5a00;transition:.4s}
+.sc.on .bo2 .st{background:#dcf7e9;color:#0b7a46;transition-delay:2.2s}
+.cm2{right:0;top:170px;width:270px;padding:18px;font-size:14px}
+.cm2 .doc{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.cm2 .doc i{width:34px;height:42px;border-radius:5px;background:#e24c3d;color:#fff;font:700 10px/42px sans-serif;text-align:center;font-style:normal;flex:none}
+.cm2 .doc span{display:block;color:var(--mut);font-size:12.5px}
+.cm2 .r{display:flex;justify-content:space-between;padding:5px 0}.cm2 .r span{color:var(--mut)}
+.cm2 .bt{margin-top:10px;border-radius:10px;min-height:40px;display:grid;place-items:center;font-weight:600;background:var(--brand);color:#fff;transition:background .4s}
+.sc.on .cm2 .bt{background:#1faa63;transition-delay:1.8s}
+.sc.on .cm2 .bt span:first-child{display:none}.cm2 .bt span+span{display:none}.sc.on .cm2 .bt span+span{display:inline;animation:sw 2s steps(1)}
+@keyframes sw{0%{visibility:hidden}100%{visibility:visible}}
+.t3{left:30px;bottom:20px}.t3 i{background:#1faa63}
+.wph{position:absolute;right:20px;top:0;width:215px;height:437px}
+.wph .device{transform:scale(.502);transform-origin:0 0}
+.wph .scr{width:390px;height:830px;background:#efe7de;display:flex;flex-direction:column;font:15px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;overflow:hidden}
+.wph .m{display:block}
+.inb{left:0;top:70px;width:calc(100% - 245px);min-width:230px;padding:16px;font-size:14px}
+.inb h4{margin:0 0 8px;font-size:15px}
+.inb .c{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #f0eff7}
+.inb .c i{width:32px;height:32px;border-radius:50%;background:#efedff;color:var(--brand);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;flex:none}
+.inb .c div{flex:1}.inb .c b{display:block;font-size:13.5px}.inb .c span{font-size:12.5px;color:var(--mut)}
+.inb .c em{font-style:normal;font-size:11px;font-weight:600;color:#0b7a46;background:#dcf7e9;border-radius:99px;padding:3px 8px;white-space:nowrap}
+.t4{left:20px;bottom:40px}.t4 i{background:var(--brand)}
+.fwa{position:fixed;right:18px;bottom:18px;z-index:30;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;box-shadow:0 12px 30px -8px rgba(0,0,0,.4)}
+.fwa svg{width:28px;height:28px}
+@media(max-width:560px){.bo2{width:78%;top:30px}.cm2{width:70%;top:auto;bottom:90px}.inb{width:74%;top:20px}.wph{top:auto;bottom:0;right:-10px;transform:scale(.85);transform-origin:bottom right}.htabs{gap:10px}.htabs button{font-size:13px}}
+
+@media(max-width:900px){.nav nav{display:none}.hg{grid-template-columns:1fr;gap:40px}}
+@media(max-width:420px){.nav .r a:first-child{display:none}}
+/* liquid glass */
+.lg{position:relative;isolation:isolate;overflow:hidden;--x:50%;--y:0%;
+ background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));color:#fff;
+ -webkit-backdrop-filter:blur(14px) saturate(180%);backdrop-filter:blur(14px) saturate(180%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.35),inset 0 -10px 18px -6px rgba(255,255,255,.18),0 12px 30px -12px rgba(10,4,60,.55);
+ transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,background .25s}
+.lg::before{content:"";position:absolute;inset:1px;border-radius:inherit;z-index:-1;pointer-events:none;
+ background:radial-gradient(120px 60px at var(--x) var(--y),rgba(255,255,255,.55),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.45) 0,rgba(255,255,255,0) 48%);opacity:.75;transition:opacity .25s}
+.lg::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:-1;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:shine 5.5s ease-in-out infinite}
+@keyframes shine{0%,70%{left:-60%}100%{left:130%}}
+.lg:hover{transform:translateY(-2px) scale(1.02);background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.16))}
+.lg:hover::before{opacity:1}.lg:active{transform:scale(.97)}
+.lg.lw{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.78));color:var(--deep);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 6px rgba(54,7,243,.12),inset 0 0 0 1px rgba(255,255,255,.9),0 14px 34px -12px rgba(10,4,60,.6),0 0 0 6px rgba(255,255,255,.08)}
+.lg.lw:hover{background:linear-gradient(180deg,#fff,rgba(255,255,255,.88))}
+.lg.lb{background:linear-gradient(180deg,#5b37ff,var(--brand) 55%,#2a05c4);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -6px 14px -4px rgba(10,0,80,.45),inset 0 0 0 1px rgba(255,255,255,.18),0 16px 34px -14px rgba(54,7,243,.8)}
+.lg.lb:hover{background:linear-gradient(180deg,#6a4aff,#3d0ff7 55%,#2a05c4)}
+.fwa.lg{position:fixed}
+.lg.lgg{color:#fff;background:linear-gradient(180deg,#3ed683,#1faa63 55%,#14864c);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -6px 14px -4px rgba(0,60,30,.4),0 16px 34px -12px rgba(10,60,30,.7)}
+@media (prefers-reduced-motion:reduce){.lg::after{display:none}}
+/* modo terreno real */
+.device .device-screen.mt,.mt{width:390px;height:830px;background:#f5f4fb;color:#14162c;font:15px/1.35 "Schibsted Grotesk",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.mt .tb{display:flex;align-items:center;gap:14px;padding:58px 16px 8px;font-size:15px;font-weight:600}
+.mt .tb .ic{width:20px;height:16px;border:2px solid #333;border-radius:3px;position:relative}.mt .tb .ic::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:#333}
+.mt .tb .sr{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1.5px solid #e2e0ee;position:relative}.mt .tb .sr::after{content:"";position:absolute;left:9px;top:8px;width:11px;height:11px;border:2px solid #333;border-radius:50%}
+.mt .hd{display:flex;justify-content:space-between;align-items:flex-start;padding:6px 16px 10px}
+.mt .hd b{font-size:22px;letter-spacing:-.02em;display:block}.mt .hd small{color:#6b6d85;font-size:12.5px}
+.mt .ol{display:inline-flex;align-items:center;gap:6px;background:#dff5e8;color:#0b7a46;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:700;white-space:nowrap;transition:background .4s,color .4s}
+.mt .ol::before{content:"";width:12px;height:9px;border:2px solid currentColor;border-color:currentColor transparent transparent;border-radius:50% 50% 0 0}
+.mt .ol.off{background:#ffe3e8;color:#c41e3a}.mt .ol.snd{background:#fff1d1;color:#8a5a00}
+.mt .cx{background:#fff;border-radius:16px;margin:0 12px 12px;padding:14px;box-shadow:0 1px 2px rgba(20,22,44,.05)}
+.mt .rt small{color:#55576f;font-size:13px}.mt .rt .n{font-size:13px;color:#55576f}.mt .rt .n b{font-size:24px;color:#14162c;margin-right:4px}
+.mt .rt .pg{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#55576f}.mt .rt .pg b{color:#14162c}
+.mt .bar{height:7px;border-radius:9px;background:#ecebf5;margin:8px 0 12px;overflow:hidden}.mt .bar i{display:block;height:100%;width:20%;background:var(--brand);border-radius:9px;transition:width .8s}
+.mt .chips{display:flex;flex-wrap:wrap;gap:6px}.mt .chips span{background:#f1f0f8;border-radius:99px;padding:7px 11px;font-size:12.5px;font-weight:600;color:#3b3d57}.mt .chips span em{font-style:normal;color:#6b6d85;font-weight:500}
+.mt .so{display:flex;align-items:center;gap:10px}.mt .av{width:38px;height:38px;border-radius:50%;background:#def5ea;color:#0b7a46;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.mt .so small{display:block;color:#55576f;font-size:12px}.mt .so b{display:block;font-size:17px}.mt .so span{font-size:12.5px;color:#6b6d85}
+.mt .gp{background:#f3f1fd;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px}
+.mt .gp .r1{display:flex;justify-content:space-between;font-weight:700}.mt .gp .r1 a{color:var(--brand);font-size:12.5px}
+.mt .gp .r2{color:var(--brand);font-weight:600;font-size:12.5px;margin-top:4px}
+.mt .gp.near{background:#dff5e8}.mt .gp.near .r1 b{color:#0b7a46}
+.mt .lm{border:1px solid #e9e7f3;border-radius:14px;margin-top:12px;padding:12px}
+.mt .lm .t{display:flex;justify-content:space-between;font-size:13px;font-weight:600}.mt .lm .t span{color:#8a8ca3}
+.mt .lm .in{text-align:center;font-size:22px;font-weight:700;color:#bdbbd3;padding:18px 0 14px;border-bottom:1px solid #efedf6;min-height:60px}
+.mt .lm .in.f{color:#14162c;font:700 30px "JetBrains Mono",monospace}
+.mt .lm .in .cur{display:inline-block;width:2px;height:28px;background:var(--brand);vertical-align:-4px;margin-left:2px;animation:bl 1s steps(1) infinite}
+.mt .lm .cols{display:grid;grid-template-columns:1fr 1fr;text-align:center;padding-top:10px;font-size:12px;color:#6b6d85}
+.mt .lm .cols b{display:block;font-size:19px;color:#14162c}
+.mt .hint{font-size:12.5px;color:#55576f;margin:10px 2px 8px}
+.mt .lk{color:var(--brand);font-weight:600;font-size:13px;margin:8px 2px}
+.mt .bt{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:10px}
+.mt .bt span{border:1.5px solid #e2e0ee;border-radius:12px;padding:12px 16px;font-weight:700;font-size:14px}
+.mt .bt b{background:#b7a6f9;color:#fff;border-radius:12px;display:grid;place-items:center;font-size:15px;transition:background .4s,transform .2s}
+.mt .bt b.on{background:var(--brand)}.mt .bt b.pr{transform:scale(.96)}
+.mt .tab{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #ecebf5;background:#fff;padding:8px 0 30px;text-align:center;font-size:12.5px;font-weight:600;color:#55576f}
+.mt .tab span.on{color:var(--brand);box-shadow:inset 0 3px var(--brand);padding-top:8px}.mt .tab span{padding-top:8px}
+.mt .ls .sw{display:grid;grid-template-columns:1fr 1fr;background:#f1f0f8;border-radius:12px;padding:4px;margin:10px 0}
+.mt .ls .sw span{text-align:center;padding:8px;border-radius:9px;font-size:13px;font-weight:600;color:#6b6d85}.mt .ls .sw span.on{background:#fff;color:var(--brand)}
+.mt .ls .q{border:1.5px solid #e2e0ee;border-radius:12px;padding:10px 12px;color:#8a8ca3;font-size:14px}
+.mt .lr{display:flex;align-items:center;gap:10px;padding:11px 2px;border-top:1px solid #f0eff6}
+.mt .lr .av{width:32px;height:32px;font-size:11px;background:#e7f1fb;color:#2e6aa8}
+.mt .lr div{flex:1}.mt .lr b{display:block;font-size:14.5px}
+.mt .lr em{font-style:normal;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.mt .lr em::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.mt .lr .v{text-align:right}.mt .lr .v b{font-size:15px}.mt .lr .v span{font-size:12px;color:#6b6d85}
+/* collage */
+.col{position:relative;height:540px;justify-self:stretch}
+.cd{position:absolute;background:#fff;color:var(--ink);border-radius:18px;box-shadow:0 30px 60px -28px rgba(10,4,60,.65)}
+.dash{animation:bob 6s ease-in-out infinite;left:0;top:86px;width:calc(100% - 205px);max-width:330px;padding:20px}
+.dash .lb{font-size:13px;color:var(--mut)}
+.dash .big{font-size:32px;font-weight:800;letter-spacing:-.045em;line-height:1.05}
+.dash .row{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.ring{width:70px;height:70px;flex:none}
+.ring circle{fill:none;stroke-width:9}.ring .bg{stroke:#ecebf8}.ring .fg{stroke:var(--brand);stroke-linecap:round;stroke-dasharray:251;stroke-dashoffset:251;transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}
+.ring text{font:700 21px "Schibsted Grotesk",system-ui,sans-serif;fill:var(--ink)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:18px}
+.bars i{flex:1;background:#e4e1fb;border-radius:5px 5px 2px 2px;height:var(--h);transform-origin:bottom;transform:scaleY(.05);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.bars i:last-child{background:var(--brand)}
+.mos{display:flex;gap:10px;margin-top:16px}
+.mos div{flex:1;background:#f6f5fd;border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--mut)}
+.mos b{display:block;font-size:20px;color:var(--ink);letter-spacing:-.02em}
+.tph{position:absolute;right:0;top:40px;width:215px;height:437px}
+.tph .device{transform:scale(.502);transform-origin:0 0}
+.tph .tscr{width:390px;height:830px;background:#1a0f7a;color:#fff;font:16px/1.3 "Schibsted Grotesk",sans-serif;display:flex;flex-direction:column}
+.tmap{flex:1;position:relative;background:#e9e6fb;background-image:linear-gradient(115deg,transparent 46%,#fff 46% 50%,transparent 50%),linear-gradient(20deg,transparent 60%,#fff 60% 63%,transparent 63%);overflow:hidden}
+.tmap .rad{position:absolute;left:50%;top:46%;width:300px;height:300px;margin:-150px;border-radius:50%;background:rgba(59,31,224,.12);box-shadow:inset 0 0 0 2px rgba(59,31,224,.55)}
+.tmap .pin{position:absolute;left:50%;top:46%;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 8px rgba(59,31,224,.2)}
+.tmap .me{position:absolute;left:30%;top:66%;width:20px;height:20px;border-radius:50%;background:#4c8dff;border:3px solid #fff;animation:walk 6s ease-in-out infinite alternate}
+@keyframes walk{to{left:44%;top:52%}}
+.tmap .tg{position:absolute;left:24px;right:24px;top:70px;background:var(--deep);border-radius:16px;padding:14px 16px;font-size:15px}
+.tmap .tg b{display:block;font-size:22px}
+.tbot{padding:22px 22px 44px}
+.tbot small{color:#b3aaf0;font-size:14px}
+.tdig{font:700 46px "JetBrains Mono",monospace;letter-spacing:.06em;margin:6px 0 16px}
+.tbtn{background:var(--mint);color:#06301f;border-radius:16px;text-align:center;padding:16px;font-weight:700;font-size:18px}
+.toast{position:absolute;display:flex;gap:12px;align-items:center;background:#fff;color:var(--ink);border-radius:16px;padding:12px 16px 12px 12px;box-shadow:0 24px 50px -20px rgba(10,4,60,.7);font-size:14px;opacity:0;transform:translateY(14px);transition:.5s cubic-bezier(.2,.8,.2,1)}
+.toast.on{opacity:1;transform:none}
+.toast i.f{background:url(/landing/img/logo.png) center/cover;color:transparent}
+.toast i{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;font-style:normal;font-weight:700;color:#fff}
+.toast b{display:block;font-size:15px}.toast span{color:var(--mut)}
+.hm{position:absolute;left:0;top:60px;animation:bob 6s ease-in-out infinite}.hm .mtr{transform:scale(1.32);transform-origin:top left;margin-bottom:68px}.hml{margin:0 0 0 30px;display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:99px;padding:6px 14px;font-size:13px;font-weight:600;backdrop-filter:blur(8px)}
+.t1{left:40px;bottom:30px}.t1 i{background:#1faa63}
+.t2{left:0;top:6px}.t2 i{background:var(--brand)}
+@media(max-width:900px){.col{height:520px;max-width:560px;width:100%;justify-self:center}}
+@media(max-width:560px){.hm{top:40px}.hm .mtr{transform:scale(1.05);margin-bottom:18px}.col{height:560px}.dash{width:72%;top:70px;padding:16px}.dash .big{font-size:26px}.ring{width:54px;height:54px}.mos div{padding:8px}.mos b{font-size:16px}.tph{top:auto;bottom:0;right:-10px;transform:scale(.85);transform-origin:bottom right}.t2{top:0}.t1{left:0;bottom:70px}}
+</style>
+<div class="sticky" id="stk" aria-hidden="true"><div class="w"><a class="logo" href="#top" tabindex="-1"><img src="/landing/img/logo.png" alt="" width="34" height="34">facilapr</a><nav><a href="#producto" tabindex="-1">Producto</a><a href="#whatsapp" tabindex="-1">Agente de IA</a><a href="#precios" tabindex="-1">Precios</a><a href="#sinsenal" tabindex="-1">Sin señal</a><a href="#empezar" tabindex="-1">Cómo empezar</a><a href="#preguntas" tabindex="-1">Preguntas</a></nav><a class="btn lg lw" href="#demo" tabindex="-1">Pedir una demo</a></div></div>
+<header class="hero" id="top"><div class="w">
+  <div class="nav">
+    <a class="logo" href="#top"><img src="/landing/img/logo.png" alt="" width="34" height="34">facilapr</a>
+    <nav aria-label="Principal"><a href="#whatsapp">WhatsApp</a><a href="#precios">Precios</a><a href="#preguntas">Preguntas</a><a href="/socios">Soy socio</a></nav>
+    <div class="r"><a href="/login">Entrar</a><a class="btn lg lw" href="#demo">Pedir una demo</a></div>
+  </div>
+  <div class="hg">
+    <div>
+      <div class="pill"><b>Tech Provider oficial de Meta</b>Agente de IA que atiende a tus socios por WhatsApp</div>
+      <h1>Software para tu APR: cobra el agua de tu comité sin planillas</h1>
+      <p class="s">Socios, lecturas, boletas, pagos y caja de tu comité de agua potable rural (APR o SSR) en un solo lugar. Cada socio ve lo que debe desde su celular.</p>
+      <div class="cta"><a class="btn lg lw" href="#demo">Pedir una demo</a><a class="btn bwa lg lgg" href="https://wa.me/56942506724"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3z"/></svg>Escríbenos por WhatsApp</a></div>
+      <ul class="trust"><li>Desde 0,7 UF al mes + IVA, sin costo de instalación</li><li>Sin permanencia pagando por mes</li><li>Tech Provider oficial de Meta para WhatsApp</li></ul>
+      <div class="htabs" role="tablist"><button class="on" data-s="0">En terreno<i></i></button><button data-s="1">Cobranza<i></i></button><button data-s="2">Agente de IA<i></i></button><button class="pp" id="pp" aria-label="Pausar">❚❚</button></div>
+    </div>
+    <div class="col" aria-label="Facilapr en uso: panel de la directiva, aplicación del técnico, cobranza y WhatsApp">
+     <div class="sc on" data-s="0">
+      <div class="hm"><div class="mtr" aria-label="Medidor de agua con la lectura avanzando"><div class="bz"><div class="fc">
+          <div class="od" data-od></div><div class="un">m³</div>
+          <div class="dl s1" style="--t:4s"><i></i><b>×0,1</b></div><div class="dl s2" style="--t:1.6s"><i></i><b>×0,01</b></div>
+          <svg class="star" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 1l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#c41e3a"/></svg>
+          <div class="nd"></div><div class="hub"></div></div></div></div><div class="hml">Medidor N.º 148 · Sector norte</div></div>
+      <div class="tph"><div class="device device-iphone-14-pro"><div class="device-frame"><div class="device-screen mt">
+        <div class="tb"><span class="ic"></span>APR El Arrayán<span class="sr"></span></div>
+        <div class="hd"><div><b>Modo terreno</b><small>Carga lecturas aunque no haya señal · Diciembre</small></div><span class="ol">En línea</span></div>
+        <div class="cx rt"><small>Tu ruta de Diciembre</small><div class="pg"><span class="n"><b id="hrn">1</b>de 5</span><span><b id="hrp">20%</b> · faltan <span id="hrf">4</span></span></div><div class="bar"><i id="hrb"></i></div><div class="chips"><span>sector norte <em>· Cambiar ruta</em></span><span>Ver la ruta</span></div></div>
+        <div class="cx"><div class="so"><span class="av">MH</span><div><small>Siguiente socio</small><b>Marta Huenchumán</b><span>Cliente N.º 148</span></div></div>
+          <div class="gp" id="hgp"><div class="r1"><b id="hds">A 7,8 km al noreste</b><a>Abrir en el mapa</a></div><div class="r2">Volver a marcar · Ver mapa</div></div>
+          <div class="lm"><div class="t">Lectura del medidor<span>m³</span></div><div class="in" id="hin">Escribe el número</div>
+            <div class="cols"><div>Anterior<b>1.236</b>Noviembre 2026</div><div>Consumo<b id="hco">—</b>promedio 15 m³</div></div></div>
+          <p class="hint">Debe ser 1.236 o más.</p>
+          <div class="bt"><span>Saltar</span><b id="hbt">Registrar y seguir</b></div></div>
+        <div class="tab"><span class="on">Cargar</span><span>Mis lecturas</span></div>
+      </div></div><div class="device-stripe"></div><div class="device-header"></div><div class="device-sensors"></div><div class="device-btns"></div><div class="device-power"></div><div class="device-home"></div></div></div>
+      <div class="toast t1" id="t1"><i>✓</i><div><b>Lectura registrada</b><span>Medidor N.º 148 · 14 m³ este mes</span></div></div>
+      <div class="toast t2" id="t2"><i class="f">f</i><div><b>Aviso enviado por WhatsApp</b><span>Boleta de noviembre · 49 socios</span></div></div>
+     </div>
+     <div class="sc" data-s="1">
+      <div class="cd bo2"><div class="bh">Boleta N.º 1.204<span>Socio N.º 31</span></div><div class="r"><span>Consumo</span><b>14 m³</b></div><div class="r"><span>Cargo fijo</span><b>$2.100</b></div><div class="r"><span>Vence</span><b>10 dic</b></div><div class="tt">$8.400</div><span class="st">Pagada</span></div>
+      <div class="cd cm2"><div class="doc"><i>PDF</i><div><b>Comprobante.pdf</b><span>Recibido por WhatsApp</span></div></div><div class="r"><span>Monto</span><b>$8.400</b></div><div class="r"><span>Operación</span><b>4589211</b></div><div class="bt"><span>Registrar pago</span><span>Pago registrado ✓</span></div></div>
+      <div class="toast tx t3"><i>✓</i><div><b>Boleta de noviembre pagada</b><span>Se le avisó al socio por WhatsApp</span></div></div>
+     </div>
+     <div class="sc" data-s="2">
+      <div class="cd inb"><h4>Atendido por el agente de IA</h4>
+        <div class="c"><i>JT</i><div><b>Jorge T.</b><span>¿Cuánto debo?</span></div><em>IA respondió</em></div>
+        <div class="c"><i>RM</i><div><b>Rosa M.</b><span>El medidor está goteando</span></div><em>Orden N.º 214</em></div>
+        <div class="c"><i>LP</i><div><b>Luis P.</b><span>Comprobante.pdf</span></div><em>Pago registrado</em></div></div>
+      <div class="wph"><div class="device device-iphone-14-pro"><div class="device-frame"><div class="device-screen scr">
+        <div class="top"><div class="av">A</div><div><b>Comité APR El Arrayán</b><small>en línea</small></div></div>
+        <div class="msgs"><div class="m me">Hola, cuánto debo?<em>21:40</em></div><div class="m">Hola Jorge. Tienes 1 boleta pendiente: noviembre, por <b>$8.400</b>. Vence el 10 de diciembre.<em>21:40</em><div class="btns">Pagar en línea</div></div></div>
+        <div class="inp"><span>Mensaje</span></div></div></div><div class="device-stripe"></div><div class="device-header"></div><div class="device-sensors"></div><div class="device-btns"></div><div class="device-power"></div><div class="device-home"></div></div></div>
+      <div class="toast tx t4"><i class="f">f</i><div><b>Respondido por el asistente</b><span>Con la cuenta real del socio</span></div></div>
+     </div>
+    </div>
+  </div>
+</div></header>
+<main>
+
+<style>
+.mes{padding:clamp(72px,10vw,130px) 0;background:radial-gradient(40% 50% at 95% 10%,rgba(54,7,243,.07),transparent 70%),#fff;position:relative;overflow:hidden}
+.mes h2 em{font-style:normal;background:linear-gradient(transparent 62%,rgba(94,240,180,.55) 62%)}
+.mes .sub{color:var(--mut);font-size:19px;margin-top:16px;max-width:30em}
+.flow2{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin-top:64px}
+.pipe{position:absolute;left:4%;right:4%;top:118px;height:10px;border-radius:9px;background:#e7e4fb;overflow:hidden}
+.pipe::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--brand) 0 26px,#8d7cff 26px 52px);animation:fl 1.6s linear infinite;opacity:.9}
+@keyframes fl{to{background-position:52px 0}}
+.fs{position:relative;display:flex;flex-direction:column}
+.fs .pc{transition:transform .5s cubic-bezier(.2,.8,.2,1);height:236px;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+.fs .n{font:800 15px "Schibsted Grotesk",system-ui,sans-serif;color:var(--brand);margin-top:22px;display:flex;align-items:center;gap:10px}
+.fs .n i{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px;box-shadow:0 0 0 6px #ece9ff}
+.fs:hover .pc{transform:translateY(-10px) scale(1.03)}
+.fs h3{font-size:22px;letter-spacing:-.02em;margin-top:12px;line-height:1.15}
+.fs p{color:var(--mut);font-size:15.5px;margin-top:6px}
+.ui{background:#fff;border-radius:16px;padding:15px;box-shadow:0 0 0 1px rgba(29,15,134,.06),0 22px 44px -20px rgba(29,15,134,.5);font-size:13.5px;width:100%;max-width:250px}
+.ui .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0}
+.ui .r span{color:var(--mut)}.ui .r b{white-space:nowrap}
+.u1{background:linear-gradient(160deg,var(--deep),#3b1fe0);color:#fff;transform:rotate(-2deg)}
+.u1 .gps{display:flex;align-items:center;gap:10px;font-size:13px;color:#d9d3ff}
+.u1 .gps i{width:11px;height:11px;border-radius:50%;background:var(--mint);animation:pl 1.8s infinite}
+@keyframes pl{0%{box-shadow:0 0 0 0 rgba(94,240,180,.7)}100%{box-shadow:0 0 0 14px rgba(94,240,180,0)}}
+.u1 .dg{font:700 36px "JetBrains Mono",monospace;margin:12px 0 10px;letter-spacing:.06em}
+.u1 .dg u{text-decoration:none;color:#ff8fa3}
+.u1 .ap{display:inline-flex;background:rgba(94,240,180,.18);color:var(--mint);border-radius:99px;padding:5px 12px;font-size:12.5px;font-weight:600}
+.mtr{position:relative;width:212px;height:212px;border-radius:50%;background:conic-gradient(from 200deg,#e9c46a,#a77b1d,#f6dc8f,#8c6414,#e9c46a);padding:11px;box-shadow:0 26px 50px -22px rgba(29,15,134,.6),inset 0 2px 3px rgba(255,255,255,.6)}
+.mtr .bz{width:100%;height:100%;border-radius:50%;background:#1a1446;padding:6px}
+.mtr .fc{position:relative;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e8e6f6);overflow:hidden;box-shadow:inset 0 3px 10px rgba(0,0,0,.25)}
+.mtr .fc::after{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(140deg,rgba(255,255,255,.55),transparent 40%);pointer-events:none}
+.mtr .od{position:absolute;left:50%;top:34px;transform:translateX(-50%);display:flex;gap:2px;padding:3px;background:#0c0a24;border-radius:5px;font:700 19px/1 "JetBrains Mono",monospace}
+.mtr .od .d{width:15px;height:24px;overflow:hidden;position:relative;background:#1d1a3d;border-radius:2px;color:#fff}
+.mtr .od .d.r{background:#b3122e}
+.mtr .od .d>div{position:absolute;left:0;right:0;top:0;transition:transform .7s cubic-bezier(.3,1.3,.5,1)}
+.mtr .od span{display:block;height:24px;line-height:24px;text-align:center}
+.mtr .un{position:absolute;left:50%;top:64px;transform:translateX(-50%);font:600 10px "Schibsted Grotesk",sans-serif;color:#6b6890;letter-spacing:.04em}
+.dl{position:absolute;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1.5px #cfcbe6}
+.dl::before{content:"";position:absolute;inset:4px;border-radius:50%;background:repeating-conic-gradient(#9b97bd 0 2deg,transparent 2deg 36deg)}
+.dl i{position:absolute;left:50%;top:50%;width:3px;height:18px;margin:-16px 0 0 -1.5px;background:#c41e3a;border-radius:2px;transform-origin:50% 16px;animation:sp var(--t) linear infinite}
+.dl i::after{content:"";position:absolute;left:-2.5px;top:13px;width:8px;height:8px;border-radius:50%;background:#222}
+.dl b{position:absolute;bottom:-14px;left:0;right:0;text-align:center;font:600 8.5px "Schibsted Grotesk";color:#8b88aa}
+.s1{left:24px;top:92px}.s2{right:24px;top:92px}.s3{left:50%;margin-left:-22px;top:118px}
+.star{position:absolute;left:50%;top:92px;margin-left:-13px;width:26px;height:26px;animation:sp .9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.mtr .nd{position:absolute;left:50%;top:50%;width:4px;height:72px;margin:-66px 0 0 -2px;background:linear-gradient(#c41e3a 70%,#222 70%);border-radius:3px;transform-origin:50% 66px;animation:sp 6s linear infinite;opacity:.9}
+.mtr .hub{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#222;box-shadow:0 0 0 3px #e8e6f6}
+.gpsb{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--deep);color:#fff;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;box-shadow:0 10px 20px -10px rgba(10,4,60,.7)}
+.gpsb i{width:9px;height:9px;border-radius:50%;background:var(--mint);animation:pl 1.8s infinite}
+.u2{transform:rotate(1.5deg)}
+.u2 .bh{display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px}.u2 .bh span{font-weight:500;color:var(--mut)}
+.u2 .tt{font-size:32px;font-weight:800;letter-spacing:-.045em;color:var(--brand);margin-top:4px}
+.u3{transform:rotate(-1.5deg)}
+.u3 .doc{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.u3 .doc i{width:32px;height:40px;border-radius:5px;background:#e24c3d;color:#fff;font:700 10px/40px sans-serif;text-align:center;font-style:normal;flex:none}
+.u3 .doc span{display:block;color:var(--mut);font-size:12.5px}
+.u3 button{width:100%;margin-top:10px;border:0;border-radius:10px;min-height:40px;font:600 14px inherit;background:var(--brand);color:#fff;cursor:pointer;transition:background .3s}
+.u3 button.ok{background:#1faa63}
+.u4{transform:rotate(2deg)}
+.u4 .r{align-items:center;border-bottom:1px solid #f0eff7}.u4 .r:last-child{border:0}
+.u4 .r div b{display:block;font-size:13.5px}.u4 .r div span{font-size:12px;color:var(--mut)}
+.u4 em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--brand);background:#efedff;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.u4 em.c{color:#c41e3a;background:#ffe9ec}
+@media(max-width:1000px){.flow2{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:48px}.pipe{display:none}}
+@media(max-width:560px){.flow2{grid-template-columns:1fr}}
+</style>
+<section class="mes"><div class="w">
+  <h2 data-rv>Del estanque a cada casa: <em>arranques, lecturas y boletas</em></h2>
+  <p class="sub" data-rv style="--rd:1">Cada arranque de tu red de agua potable rural con su lectura, su boleta y su pago, en el mismo sistema.</p>
+  <div class="flow2"><div class="pipe" aria-hidden="true"></div>
+    <div class="fs" data-rv><div class="pc"><div class="mtr" aria-label="Medidor de agua con la lectura avanzando"><div class="bz"><div class="fc">
+          <div class="od" data-od></div><div class="un">m³</div>
+          <div class="dl s1" style="--t:4s"><i></i><b>×0,1</b></div><div class="dl s2" style="--t:1.6s"><i></i><b>×0,01</b></div>
+          <svg class="star" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 1l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#c41e3a"/></svg>
+          <div class="nd"></div><div class="hub"></div></div></div>
+          <span class="gpsb"><i></i>A 82 m</span></div></div>
+      <div class="n"><i>1</i>En terreno</div><h3>El técnico toma la lectura</h3><p>Ve en el mapa a qué distancia está el medidor.</p></div>
+    <div class="fs" data-rv><div class="pc"><div class="ui u2"><div class="bh">Boleta N.º 1.204<span>Nov 2026</span></div><div class="r"><span>Consumo</span><b>14 m³</b></div><div class="r"><span>Cargo fijo</span><b>$2.100</b></div><div class="r"><span>Vence</span><b>10 dic</b></div><div class="tt">$8.400</div></div></div>
+      <div class="n"><i>2</i>Cobro</div><h3>Se emite la boleta</h3><p>Cargo fijo más consumo, con la tarifa de cada arranque.</p></div>
+    <div class="fs" data-rv><div class="pc"><div class="ui u3"><div class="doc"><i>PDF</i><div><b>Comprobante.pdf</b><span>Recibido por WhatsApp</span></div></div><div class="r"><span>Monto</span><b>$8.400</b></div><div class="r"><span>Operación</span><b>4589211</b></div><button type="button" id="reg">Registrar pago</button></div></div>
+      <div class="n"><i>3</i>Pago</div><h3>El socio paga</h3><p>En línea, por transferencia, en efectivo o en Caja Vecina.</p></div>
+    <div class="fs" data-rv><div class="pc"><div class="ui u4"><div class="r"><div><b>Socio N.º 31</b><span>62 días · $16.800</span></div><em>Avisar</em></div><div class="r"><div><b>Socio N.º 77</b><span>95 días</span></div><em class="c">Orden de corte</em></div><div class="r"><div><b>Socio N.º 12</b><span>35 días · $8.400</span></div><em>Avisar</em></div></div></div>
+      <div class="n"><i>4</i>Morosidad</div><h3>Avisos y cortes a tiempo</h3><p>Aviso antes del corte, orden para el técnico y reposición.</p></div>
+  </div>
+</div></section>
+
+<style>
+.sync{padding:clamp(72px,10vw,130px) 0;background:var(--lav);overflow:hidden}
+.sync .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:56px;align-items:center}
+.sync .sub{color:var(--mut);font-size:19px;margin-top:16px;max-width:28em}
+.stp{list-style:none;padding:0;margin:34px 0 0;display:grid;gap:10px}
+.stp li{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border-radius:16px;transition:background .4s,box-shadow .4s;cursor:pointer}
+.stp li i{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:14px;background:#fff;color:var(--brand);box-shadow:inset 0 0 0 1.5px #d6d1f7;transition:.4s}
+.stp li b{display:block;font-size:17px}.stp li span{color:var(--mut);font-size:15px}
+.stp li.on{background:#fff;box-shadow:0 18px 36px -24px rgba(29,15,134,.55)}
+.stp li.on i{background:var(--brand);color:#fff;box-shadow:0 0 0 6px #e4dfff}
+.roles{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.roles span{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:99px;padding:6px 14px 6px 6px;font-size:14px;font-weight:600;box-shadow:0 0 0 1px rgba(29,15,134,.08)}
+.roles span i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11.5px;font-weight:800;color:#fff}
+.syst{position:relative;height:500px}
+.sph{position:absolute;left:0;top:10px;width:236px;height:479px}
+.sph .device{transform:scale(.551);transform-origin:0 0}
+.sph .tscr2{width:390px;height:830px;background:#f6f5fd;font:16px/1.35 "Schibsted Grotesk",sans-serif;color:var(--ink);display:flex;flex-direction:column}
+.sbar{padding:60px 22px 16px;background:var(--brand);color:#fff}
+.sbar small{color:#cfc8ff;font-size:14px}.sbar b{display:block;font-size:22px;margin-top:2px}
+.net{display:inline-flex;align-items:center;gap:8px;margin-top:12px;border-radius:99px;padding:6px 14px;font-size:14px;font-weight:700;transition:background .4s,color .4s}
+.net::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.pk{position:absolute;left:236px;right:300px;top:228px;height:2px;background:repeating-linear-gradient(90deg,#b9b0f5 0 8px,transparent 8px 16px)}
+.pk i{position:absolute;top:-6px;left:0;width:14px;height:14px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 6px rgba(54,7,243,.18);opacity:0}
+.adm{position:absolute;right:0;top:60px;width:300px;background:#fff;border-radius:20px;padding:18px;box-shadow:0 30px 60px -30px rgba(29,15,134,.6)}
+.adm h4{margin:0;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.adm h4 span{font-size:12.5px;font-weight:700;background:#efedff;color:var(--brand);border-radius:99px;padding:3px 10px}
+.adm .q{margin-top:12px;display:grid;gap:8px}
+.adm .q>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#f7f6fd;font-size:14px;opacity:0;transform:translateX(16px);transition:opacity .45s,transform .45s}
+.adm .q>div b{display:block}.adm .q>div span{font-size:12.5px;color:var(--mut)}
+.adm .q em{font-style:normal;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;background:#fff3d6;color:#8a5a00;white-space:nowrap;transition:.4s}
+.adm .who{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #efedf8;font-size:13.5px;color:var(--mut);opacity:0;transition:opacity .4s}
+.adm .who i{width:30px;height:30px;border-radius:50%;background:#0b7a46;color:#fff;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px}
+/* estados */
+.syst[data-s="0"] .mt .net{background:#ffe3e8;color:#c41e3a}
+.syst[data-s="1"] .mt .net{background:#fff1d1;color:#8a5a00}
+.syst[data-s="2"] .mt .net{background:#dff5e8;color:#0b7a46}
+.syst[data-s="0"] .mt .lr em{color:#c41e3a}
+.syst[data-s="1"] .mt .lr em{color:#b07a00}
+.syst[data-s="2"] .mt .lr em{color:#0b7a46}
+.syst[data-s="1"] .pk i{opacity:1;animation:go 1.1s linear infinite}
+@keyframes go{from{left:0}to{left:calc(100% - 14px)}}
+.syst:not([data-s="0"]) .adm .q>div{opacity:1;transform:none}
+.syst .adm .q>div:nth-child(2){transition-delay:.25s}.syst .adm .q>div:nth-child(3){transition-delay:.5s}
+.adm .wt{margin-top:12px;font-size:14px;color:var(--mut);display:flex;align-items:center;gap:10px}.adm .wt::before{content:"";width:16px;height:16px;border-radius:50%;border:2px solid #d6d1f7;border-top-color:var(--brand);animation:sp 1s linear infinite}
+.syst:not([data-s="0"]) .adm .wt{display:none}.syst[data-s="0"] .adm .q{display:none}
+.syst[data-s="2"] .adm .q em{background:#dcf7e9;color:#0b7a46}
+.syst[data-s="2"] .adm .who{opacity:1}
+@media(max-width:900px){.sync .g{grid-template-columns:1fr}.syst{max-width:560px;width:100%;margin:0 auto}}
+@media(max-width:560px){.syst{height:760px}.sph{left:50%;margin-left:-118px}.pk{left:50%;right:auto;top:492px;width:2px;height:60px;background:repeating-linear-gradient(180deg,#b9b0f5 0 8px,transparent 8px 16px)}.pk i{left:-6px!important}@keyframes go{from{top:0}to{top:46px}}.adm{left:0;right:0;width:auto;top:560px}}
+</style>
+<section class="sync" id="sinsenal"><div class="w g">
+  <div>
+    <h2 data-rv>Lecturas sin señal: se envían solas cuando vuelve la conexión</h2>
+    <p class="sub" data-rv style="--rd:1">El técnico sigue su ruta aunque no haya cobertura. Cuando el celular recupera la señal, las lecturas llegan al panel para que la directiva las apruebe.</p>
+    <ol class="stp" id="stp">
+      <li class="on" data-s="0"><i>1</i><div><b>Sin señal en el sector</b><span>La lectura queda guardada en el celular.</span></div></li>
+      <li data-s="1"><i>2</i><div><b>Vuelve la conexión</b><span>Las lecturas se envían solas, sin tocar nada.</span></div></li>
+      <li data-s="2"><i>3</i><div><b>La directiva aprueba</b><span>El presidente o el secretario las aprueba.</span></div></li>
+    </ol>
+    <div class="roles" data-rv style="--rd:2"><span><i style="background:#3607f3">OP</i>Operador</span><span><i style="background:#0b7a46">RV</i>Revisor</span><span><i style="background:#b8860b">TS</i>Tesorero</span><span><i style="background:#c41e3a">SC</i>Secretario</span></div>
+  </div>
+  <div class="syst" id="syst" data-s="0" aria-label="Animación: lecturas guardadas sin conexión que se envían solas y llegan al panel para aprobación">
+    <div class="sph"><div class="device device-iphone-14-pro"><div class="device-frame"><div class="device-screen mt">
+      <div class="tb"><span class="ic"></span>APR El Arrayán<span class="sr"></span></div>
+      <div class="hd"><div><b>Modo terreno</b><small>Carga lecturas aunque no haya señal · Diciembre</small></div><span class="ol off net" id="net">Sin señal</span></div>
+      <div class="cx ls"><b>Tus lecturas de Diciembre · 3</b><div class="q" style="margin-top:10px">Buscar socio o mes</div><div class="sw"><span class="on">Todas 3</span><span id="sws">Sin enviar 3</span></div>
+        <div class="rl">
+          <div class="lr"><span class="av">MH</span><div><b>Marta Huenchumán</b><em>Sin enviar</em></div><div class="v"><b>1.250</b><span>+14 m³</span></div></div>
+          <div class="lr"><span class="av">JT</span><div><b>Jorge Torres</b><em>Sin enviar</em></div><div class="v"><b>912</b><span>+9 m³</span></div></div>
+          <div class="lr"><span class="av">RM</span><div><b>Rosa Millán</b><em>Sin enviar</em></div><div class="v"><b>2.044</b><span>+14 m³</span></div></div>
+        </div></div>
+      <div class="tab"><span>Cargar</span><span class="on">Mis lecturas</span></div>
+    </div></div><div class="device-stripe"></div><div class="device-header"></div><div class="device-sensors"></div><div class="device-btns"></div><div class="device-power"></div><div class="device-home"></div></div></div>
+    <div class="pk" aria-hidden="true"><i></i></div>
+    <div class="adm"><h4>Lecturas por aprobar <span id="cnt">0</span></h4>
+      <p class="wt">Esperando lecturas del terreno…</p>
+      <div class="q"><div><div><b>Marta Huenchumán · 14 m³</b><span>Operador · Sector norte</span></div><em>Por aprobar</em></div><div><div><b>Jorge Torres · 9 m³</b><span>Operador · Sector norte</span></div><em>Por aprobar</em></div><div><div><b>Rosa Millán · 14 m³</b><span>Operador · Sector norte</span></div><em>Por aprobar</em></div></div>
+      <div class="who"><i>RV</i>Aprobadas por la directiva del comité</div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.shot{position:relative;overflow:hidden;padding:clamp(72px,10vw,130px) 0 clamp(64px,8vw,100px);background:radial-gradient(70% 60% at 50% 100%,#4b2cff 0%,transparent 70%),linear-gradient(180deg,#140a5c,var(--deep));color:#fff}
+.shot h2{text-align:center;max-width:15em;margin:0 auto}
+.shot .sub{text-align:center;color:#cfc8ff;font-size:19px;margin:16px auto 0;max-width:30em}
+.stage3{perspective:1600px;margin-top:56px;position:relative}
+.tilt{transform:rotateX(14deg) scale(.96);transform-origin:50% 0;transition:transform 1.2s cubic-bezier(.2,.8,.2,1);border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 60px 120px -30px rgba(0,0,0,.6),0 0 120px -20px rgba(94,240,180,.25)}
+.tilt.in{transform:none}
+.tilt img{display:block;width:100%;height:auto}
+.call{position:absolute;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.12);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:8px 16px 8px 8px;font-size:14px;font-weight:600;white-space:nowrap}
+.call i{width:26px;height:26px;border-radius:50%;background:var(--mint);color:#06301f;display:grid;place-items:center;font-style:normal;font-size:13px}
+.c1{left:-1%;top:-26px}.c2{right:30%;top:-26px}.c3{right:-1%;bottom:-22px}
+.tick{margin-top:72px;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.tick div{display:flex;gap:14px;width:max-content;animation:mq 40s linear infinite}
+.tick div+div{margin-top:14px;animation-direction:reverse}
+.tick span{font-size:clamp(20px,2.4vw,30px);font-weight:700;letter-spacing:-.02em;padding:10px 22px;border-radius:99px;border:1px solid rgba(255,255,255,.22);color:#e9e5ff;white-space:nowrap}
+.tick span.f{background:#fff;color:var(--deep);border-color:#fff}
+@keyframes mq{to{transform:translateX(-50%)}}
+@media(max-width:760px){.call{display:none}.tilt{transform:none}}
+</style>
+<section class="shot" id="producto"><div class="w">
+  <h2 data-rv>Todo tu comité de agua potable rural en un panel</h2>
+  <p class="sub" data-rv style="--rd:1">Lo cobrado, lo que falta, la caja y las lecturas del mes, apenas entras.</p>
+  <div class="stage3" data-rv style="--rd:1">
+    <div class="tilt" id="tilt"><picture><source media="(max-width:600px)" srcset="/landing/img/resumen-m.webp" width="970" height="347"><img src="/landing/img/resumen.webp" width="1580" height="560" alt="Resumen del panel de Facilapr para un comité APR: recaudado del mes, porcentaje cobrado, caja disponible, socios, morosos, consumo y lecturas"></picture></div>
+    <div class="call c1"><i>✓</i>Recaudación del mes en tiempo real</div>
+    <div class="call c2"><i>✓</i>Caja al día</div>
+    <div class="call c3"><i>✓</i>Morosos y lecturas pendientes</div>
+  </div>
+</div>
+  <div class="tick" aria-label="Módulos de Facilapr">
+    <div><span>Socios</span><span class="f">Arranques</span><span>Lecturas en terreno</span><span>Boletas</span><span>Rutas</span><span class="f">Inventario</span><span>Pagos en línea</span><span>Caja</span><span>Giros</span><span class="f">Compras</span><span>Rendiciones</span><span>Socios</span><span class="f">Arranques</span><span>Lecturas en terreno</span><span>Boletas</span><span>Rutas</span><span class="f">Inventario</span><span>Pagos en línea</span><span>Caja</span><span>Giros</span><span class="f">Compras</span><span>Rendiciones</span></div>
+    <div><span>Tarifas residenciales y comerciales</span><span>Subsidios</span><span class="f">Incidentes</span><span>Labores</span><span>Cortes y reposiciones</span><span>Activos fijos</span><span class="f">Portal del socio</span><span>Agente de IA</span><span>Órdenes de trabajo</span><span>Remuneraciones</span><span class="f">Asistencia</span><span>Tarifas residenciales y comerciales</span><span>Subsidios</span><span class="f">Incidentes</span><span>Labores</span><span>Cortes y reposiciones</span><span>Activos fijos</span><span class="f">Portal del socio</span><span>Agente de IA</span><span>Órdenes de trabajo</span><span>Remuneraciones</span><span class="f">Asistencia</span></div>
+  </div>
+</section>
+
+<style>
+.wa{background:radial-gradient(60% 50% at 85% 40%,rgba(94,240,180,.12),transparent 70%),linear-gradient(180deg,var(--deep),#140a5c);color:#fff;padding:clamp(64px,9vw,120px) 0}
+.wa .lede{color:#cfc8ff;font-size:18px;margin-top:16px;max-width:34em}
+.waG{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:72px;margin-top:20px}
+.case{min-height:80vh;display:flex;flex-direction:column;justify-content:center;max-width:26em;opacity:.3;transition:opacity .3s}
+.case.act{opacity:1}
+.case .k{align-self:flex-start;font-size:14px;color:var(--mint);margin-bottom:12px}
+.case h3{font-size:clamp(26px,3vw,38px);letter-spacing:-.03em;line-height:1.06}
+.side .ph{position:sticky;top:calc(50vh - 280px)}
+.case .ph{display:none}
+.ph{width:276px;height:560px}
+.ph .device{transform:scale(.645);transform-origin:0 0}
+.ph .scr{width:390px;height:830px;background:#efe7de;display:flex;flex-direction:column;font:15px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;overflow:hidden}
+.top{background:#f6f6f6;padding:58px 14px 10px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #ddd}
+.top .av{width:38px;height:38px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700}
+.top .av.fa{background:var(--brand) url(/landing/img/logo.png) center/cover;color:transparent}
+.top b{display:block;font-size:16px}.top small{color:#667;font-size:12.5px}
+.msgs{flex:1;padding:14px 12px;display:flex;flex-direction:column;gap:7px;justify-content:flex-end;overflow:hidden}
+.m{max-width:80%;padding:7px 10px 6px;border-radius:9px;background:#fff;box-shadow:0 1px .5px rgba(0,0,0,.13);font-size:15px;display:none}
+.m.on{display:block;animation:pop .28s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}}
+.m.me{align-self:flex-end;background:#d9fdd3}
+.m b{display:inline;font-weight:700}
+.m em{display:block;font-style:normal;font-size:11px;color:#8a8f98;text-align:right;margin-top:2px}
+.m .tag{font-size:12px;color:#0b8f5a;font-weight:600;display:block;margin-bottom:2px}.m .tag.ai{color:var(--brand)}
+.m .btns{margin:8px -10px -6px;border-top:1px solid #eee;text-align:center;color:#0a7cff;padding:8px;font-size:14.5px}.m .btns+.btns{margin-top:6px}
+.m .tt2{display:block;font-weight:700;margin-bottom:2px}.m .ft{display:block;font-size:12px;color:#8a8f98;margin-top:6px}
+.top b .vf{display:inline-block;width:15px;height:15px;border-radius:50%;background:#1faa63;color:#fff;font:700 10px/15px sans-serif;text-align:center;margin-left:4px;vertical-align:1px}
+.case .k.fa{color:#fff;background:#1faa63;border-radius:99px;padding:4px 12px}.case .k.ia{color:var(--mint)}
+.m .doc{display:flex;gap:10px;align-items:center;background:#f2f2f2;border-radius:6px;padding:10px;margin-bottom:4px}
+.m .doc i{width:30px;height:36px;border-radius:3px;background:#e24c3d;color:#fff;font:700 10px/36px sans-serif;text-align:center;font-style:normal}
+.typing{align-self:flex-start;background:#fff;border-radius:9px;padding:9px 12px;display:none;gap:4px}
+.typing.on{display:flex}.typing i{width:7px;height:7px;border-radius:50%;background:#9aa;animation:bl 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:.3}}
+.inp{background:#f6f6f6;padding:10px 12px 34px}.inp span{display:block;background:#fff;border-radius:20px;padding:9px 14px;color:#999;font-size:14px}
+.mbadge{display:inline-flex;align-items:center;gap:10px;margin-top:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:10px 16px 10px 10px;font-size:14px;color:#e6e1ff}.mbadge i{width:34px;height:34px;border-radius:10px;background:#fff;color:var(--deep);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:15px}.mbadge b{display:block;color:#fff;font-size:15px}
+.note{font-size:14px;color:#b3aaf0;margin-top:32px;max-width:52em}
+@media(max-width:820px){.waG{display:flex;flex-direction:column;gap:0;margin-top:8px}.side{order:-1;position:sticky;top:62px;z-index:3;padding:12px 0 26px;margin:0 calc(-1*max(4vw,18px));background:linear-gradient(var(--deep) 82%,rgba(29,15,134,0))}.side .ph{position:static;margin:0 auto;width:177px;height:360px}.side .ph .device{transform:scale(.4135)}.case{min-height:58vh;padding:0;max-width:none;text-align:center;justify-content:flex-start;padding-top:12vh}.case .k{align-self:center}.case h3{font-size:24px}.case .ph{display:none}}
+</style>
+<section class="wa" id="whatsapp"><div class="w">
+  <h2 data-rv>Agente de IA para tu APR: tus socios se atienden solos por WhatsApp</h2>
+  <p class="lede">Sin WhatsApp Business, Facilapr envía los avisos a nombre de tu comité. Con el número del comité conectado, un agente de IA responde con la cuenta real de cada socio, a cualquier hora.</p>
+  <div class="mbadge" data-rv style="--rd:2"><i>✓</i><div><b>Tech Provider oficial de Meta</b>Conectamos el WhatsApp de tu comité por la API oficial de WhatsApp Business</div></div>
+  <div class="waG"><div id="cases"><div class="case"><span class="k fa">Sin WhatsApp Business</span><h3>¿Tu comité no tiene WhatsApp Business? Facilapr envía los avisos por ti</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Deuda</span><h3>“¿Cuánto debo?” y la boleta en PDF, a las 11 de la noche</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Consumo alto</span><h3>“¿Por qué me llegó tan alta?” Detecta la posible filtración</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Corte</span><h3>“No tengo agua” respondido con el aviso del comité</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Pago</span><h3>Llega el comprobante, la directiva registra el pago con un clic</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Reparación</span><h3>Una fuga en el medidor se convierte en orden de trabajo</h3><div class="ph"></div></div><div class="case"><span class="k ia">Agente de IA · Trámites</span><h3>Cambio de titular y acceso al portal, sin ir a la oficina</h3><div class="ph"></div></div></div><div class="side"><div class="ph" id="gph"></div></div></div>
+  <p class="note">Con el número del comité conectado, el comité paga a Meta sus mensajes. Los avisos que envía Facilapr se descuentan de la cuota de tu plan.</p>
+</div></section>
+
+<style>
+.st4{padding:clamp(72px,10vw,120px) 0;background:#fff}
+.st4 .top4{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.st4 .sub{color:var(--mut);font-size:19px;margin-top:16px;max-width:30em}
+.tl{list-style:none;padding:0;margin:56px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;position:relative;counter-reset:t}
+.tl::before{content:"";position:absolute;left:22px;right:22px;top:22px;height:2px;background:linear-gradient(90deg,var(--brand),#a99bff 70%,#e4e0fb)}
+.tl li{position:relative;counter-increment:t}
+.tl li::before{content:counter(t);position:relative;z-index:1;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;color:var(--brand);font-weight:800;font-size:17px;box-shadow:inset 0 0 0 2px var(--brand),0 0 0 8px #fff}
+.tl li:first-child::before{background:var(--brand);color:#fff}
+.tl h3{font-size:20px;letter-spacing:-.02em;margin-top:22px;line-height:1.2}
+.tl p{color:var(--mut);font-size:15.5px;margin-top:8px;line-height:1.6}
+.tl .ch{display:inline-block;margin-top:14px;font-size:13px;font-weight:600;color:#0b7a46;background:#dff5e8;border-radius:99px;padding:4px 11px}
+@media(max-width:900px){.tl{grid-template-columns:1fr;gap:0}.tl::before{left:22px;right:auto;top:22px;bottom:22px;width:2px;height:auto;background:linear-gradient(180deg,var(--brand),#e4e0fb)}.tl li{padding:0 0 32px 72px}.tl li::before{position:absolute;left:0;top:0}.tl h3{margin-top:8px}}
+</style>
+<section class="st4" id="empezar"><div class="w">
+  <div class="top4"><div><h2 data-rv>Empieza a usar Facilapr en tu comité</h2><p class="sub" data-rv style="--rd:1">Sin instalar nada y sin costo de instalación. Así pasa tu comité de las planillas a Facilapr.</p></div><a class="btn lg lb" href="#demo" data-rv style="--rd:2">Pedir una demo</a></div>
+  <ol class="tl">
+    <li data-rv><h3>Pide tu demo</h3><p>Te mostramos Facilapr funcionando, con ejemplos de un comité como el tuyo.</p><span class="ch">Sin costo</span></li>
+    <li data-rv style="--rd:1"><h3>Registramos tu comité</h3><p>Aprobamos el registro y te llegan las credenciales al correo. Tu comité queda con su propia dirección.</p><span class="ch">Sin costo de instalación</span></li>
+    <li data-rv style="--rd:2"><h3>Cargamos tu padrón</h3><p>Nos envías tu planilla de socios y la dejamos cargada en el sistema.</p><span class="ch">Incluido en Estándar y Grande</span></li>
+    <li data-rv style="--rd:3"><h3>Emites tu primera boleta</h3><p>Lecturas, boletas y pagos desde el primer mes, y cada socio con su cuenta en línea.</p><span class="ch">Sin permanencia</span></li>
+  </ol>
+</div></section>
+
+<style>
+.pr{position:relative;overflow:hidden;background:radial-gradient(45% 55% at 85% 55%,rgba(54,7,243,.12),transparent 70%),radial-gradient(35% 45% at 10% 90%,rgba(94,240,180,.18),transparent 70%),var(--lav);padding:clamp(64px,9vw,120px) 0}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:48px;margin-top:40px;align-items:start}
+.q label{font-weight:600;font-size:18px;display:block}
+.q .n{font:700 clamp(56px,8vw,96px)/1 "JetBrains Mono",monospace;letter-spacing:-.04em;color:var(--brand);margin:14px 0 4px}
+.q .n small{font:500 18px "Schibsted Grotesk",sans-serif;color:var(--mut);letter-spacing:0;margin-left:8px}
+.q input[type=range]{width:100%;margin:12px 0 4px;accent-color:var(--brand);height:28px}
+.q .ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.q p{color:var(--mut);font-size:15px;margin-top:22px}
+.res{background:radial-gradient(80% 70% at 100% 0%,rgba(94,240,180,.22),transparent 60%),linear-gradient(150deg,var(--brand),var(--deep));color:#fff;border-radius:24px;padding:32px;box-shadow:0 40px 70px -36px rgba(29,15,134,.8)}
+.res .pl span,.res .clp,.res .f,.res .uf small{color:#cfc8ff!important}.res li.no{color:#8f86d6}.res li.no::before{background:#5a47d8}
+.res .pl{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.res .pl b{font-size:26px;letter-spacing:-.02em}.res .pl span{font-size:14px;color:var(--mut)}
+.res .uf{font-size:clamp(44px,6vw,64px);font-weight:800;letter-spacing:-.045em;line-height:1;margin-top:14px;white-space:nowrap}
+.res .uf small{font-size:18px;font-weight:500;color:var(--mut);letter-spacing:0}
+.res .clp{color:var(--mut);margin-top:6px;font-size:15px}
+.res ul{list-style:none;padding:0;margin:22px 0;columns:2;column-gap:24px;font-size:15px}
+.res li{break-inside:avoid;padding:6px 0 6px 20px;position:relative}
+.res li::before{content:"";position:absolute;left:0;top:14px;width:10px;height:10px;border-radius:50%;background:var(--mint)}
+.res li.no{color:#a3a5bd;text-decoration:line-through}.res li.no::before{background:#dcdcea}
+.res .btn{width:100%}
+.res .f{font-size:13px;color:var(--mut);margin-top:14px;text-align:center}
+@media(max-width:860px){.calc{grid-template-columns:1fr}}@media(max-width:460px){.res ul{columns:1}.res{padding:22px}}
+</style>
+<section class="pr" id="precios"><div class="w">
+  <h2 data-rv>Precios del software para APR según tus socios</h2>
+  <div class="calc" data-rv style="--rd:1">
+    <div class="q">
+      <label for="soc">¿Cuántos socios tiene tu comité?</label>
+      <div class="n"><span id="sn">150</span><small>socios</small></div>
+      <input type="range" id="soc" min="20" max="1500" step="10" value="150">
+      <div class="ticks"><span>20</span><span>200</span><span>800</span><span>1.500+</span></div>
+      <p>Sin permanencia pagando por mes. Plan anual: 1 mes gratis.</p>
+    </div>
+    <div class="res" aria-live="polite">
+      <div class="pl"><b id="pn">Pequeño</b><span id="pf">Hasta 200 socios</span></div>
+      <div class="uf" id="pu">0,7 UF <small>/mes</small></div>
+      <div class="clp" id="pc">Unos $28.900 + IVA</div>
+      <ul id="pl"></ul>
+      <a class="btn lg lw" href="#demo" id="pb">Pedir una demo</a>
+      <p class="f">Pesos aproximados, según la UF del mes. Se aplican límites al uso de la IA.</p>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.faq{padding:clamp(72px,10vw,130px) 0;background:linear-gradient(180deg,#fff,var(--lav))}
+.faq .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:56px;align-items:start}
+.faq .side2{position:sticky;top:40px}
+.faq .side2 p{color:var(--mut);font-size:17px;margin-top:16px}
+.faq .side2 a{display:inline-flex;margin-top:22px}
+.fcat{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.fcat button{font:600 14.5px "Schibsted Grotesk",system-ui,sans-serif;border:1.5px solid #dcd8f5;background:#fff;color:var(--ink);border-radius:99px;padding:8px 14px;cursor:pointer;min-height:40px;display:inline-flex;gap:8px;align-items:center;transition:background .25s,color .25s,border-color .25s,transform .15s}
+.fcat button span{font-size:12px;background:#efedff;color:var(--brand);border-radius:99px;padding:1px 8px;transition:inherit}
+.fcat button:hover{border-color:var(--brand)}.fcat button:active{transform:scale(.96)}
+.fcat button.on{background:var(--brand);color:#fff;border-color:var(--brand)}.fcat button.on span{background:rgba(255,255,255,.2);color:#fff}
+#faq details{background:#fff;border-radius:16px;margin-bottom:10px;box-shadow:0 0 0 1px rgba(29,15,134,.06);transition:box-shadow .3s,transform .3s;opacity:0;transform:translateY(16px)}
+#faq.in details{opacity:1;transform:none;transition:opacity .5s calc(var(--d,0)*60ms),transform .5s calc(var(--d,0)*60ms) cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+#faq details.hide{display:none}
+#faq details:hover{box-shadow:0 0 0 1px rgba(59,31,224,.25),0 14px 30px -20px rgba(29,15,134,.5)}
+#faq details[open]{box-shadow:0 0 0 2px var(--brand),0 20px 40px -24px rgba(29,15,134,.55)}
+summary{list-style:none;cursor:pointer;padding:20px 64px 20px 22px;font-weight:600;font-size:17px;position:relative;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::before,summary::after{content:"";position:absolute;z-index:1;right:24px;top:50%;width:14px;height:2px;background:var(--brand);border-radius:2px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+summary::after{transform:rotate(90deg)}
+details[open] summary::after{transform:rotate(0)}
+details[open] summary::before{transform:rotate(180deg)}
+summary span.ic{position:absolute;right:14px;top:50%;width:34px;height:34px;margin-top:-17px;border-radius:50%;background:#efedff;transition:background .3s}
+details[open] summary span.ic{background:#dcd6ff}
+.ans{overflow:hidden}
+.ans p{color:var(--mut);padding:0 22px 22px;max-width:44em;font-size:16px;line-height:1.65}
+@media(max-width:860px){.faq .g{grid-template-columns:1fr;gap:24px}.faq .side2{position:static}}
+</style>
+<section class="faq" id="preguntas"><div class="w g">
+  <div class="side2" data-rv><h2>Preguntas frecuentes sobre el software para APR</h2><p>Lo que más nos preguntan los comités antes de pasar a Facilapr.</p><a class="btn lg lb" href="https://wa.me/56942506724">Pregúntanos por WhatsApp</a></div>
+  <div><div class="fcat" role="tablist"><button class="on" data-c="all">Todas<span>24</span></button><button data-c="g">General<span>7</span></button><button data-c="c">Lecturas y cobro<span>6</span></button><button data-c="w">WhatsApp e IA<span>5</span></button><button data-c="s">Socios<span>2</span></button><button data-c="p">Precios<span>4</span></button></div>
+<div id="faq">
+<details data-c="g" style="--i:0"><summary>¿Qué es un software para APR y qué hace Facilapr?</summary><div class="ans"><p>Es un sistema para administrar un comité de Agua Potable Rural (APR o SSR) sin planillas sueltas: se cargan los socios y las lecturas de los medidores, el sistema calcula y emite las boletas, registra los pagos con su comprobante, lleva la morosidad y los cortes, y cada socio tiene su cuenta en línea para ver lo que debe.</p></div></details>
+<details data-c="g" style="--i:1"><summary>¿Dónde quedan guardados los datos de nuestros socios?</summary><div class="ans"><p>En la nube. Cada comité entra por su propia dirección y solo su directiva ve sus datos.</p></div></details>
+<details data-c="g" style="--i:2"><summary>¿Cómo pasamos a Facilapr lo que ya tenemos en Excel?</summary><div class="ans"><p>Nos envías tu planilla de socios y la cargamos. En los planes Estándar y Grande te cargamos el padrón nosotros.</p></div></details>
+<details data-c="g" style="--i:3"><summary>¿Sirve también para la caja, las compras y el personal del comité?</summary><div class="ans"><p>Sí. Tiene caja, compras, giros y rendiciones, y en el plan Grande también sueldos, vacaciones y asistencia del personal.</p></div></details>
+<details data-c="g" style="--i:4"><summary>¿Qué es un APR o SSR?</summary><div class="ans"><p>Es el comité o cooperativa que administra el agua potable de una localidad rural. Desde la Ley 20.998 se llaman servicios sanitarios rurales (SSR), aunque en el día a día se les sigue diciendo APR.</p></div></details>
+<details data-c="g" style="--i:5"><summary>¿Cada comité tiene su propia página?</summary><div class="ans"><p>Sí. Cada comité tiene su propio subdominio, y los socios pueden buscar su comité desde la página de Facilapr para entrar a su cuenta.</p></div></details>
+<details data-c="g" style="--i:6"><summary>¿Cómo se registra un comité en Facilapr?</summary><div class="ans"><p>Pides el registro con un email válido. Cuando lo aprobamos, te llegan a ese correo las credenciales para entrar al panel de tu comité.</p></div></details>
+<details data-c="c" style="--i:7"><summary>¿Se pueden registrar lecturas de medidor y ver la morosidad?</summary><div class="ans"><p>Sí. El operador registra las lecturas desde su celular en terreno, la directiva las aprueba y la morosidad se actualiza sola con cada boleta y cada pago.</p></div></details>
+<details data-c="c" style="--i:8"><summary>¿Cómo se manejan los cortes por morosidad?</summary><div class="ans"><p>En Cortes ves a los socios morosos con su deuda y sus días de atraso. Puedes avisarles antes y generar la orden de corte para el operador.</p></div></details>
+<details data-c="c" style="--i:9"><summary>¿Cómo registran los pagos los socios?</summary><div class="ans"><p>Pueden pagar en línea desde su cuenta, o pagar por transferencia, en efectivo o en Caja Vecina y la directiva lo registra con su comprobante.</p></div></details>
+<details data-c="c" style="--i:10"><summary>¿Se puede cobrar una tarifa distinta a los comercios?</summary><div class="ans"><p>Sí. Puedes crear tarifas residenciales y comerciales, y asignar a cada arranque la que corresponde.</p></div></details>
+<details data-c="c" style="--i:11"><summary>¿Qué pasa si un medidor no tiene lectura ese mes?</summary><div class="ans"><p>La boleta de ese mes se emite solo con el cargo fijo.</p></div></details>
+<details data-c="c" style="--i:12"><summary>¿Cómo funciona la aplicación del técnico?</summary><div class="ans"><p>El técnico ve sus tareas en su celular y registra la lectura, el estado del medidor y los cortes. Si el socio tiene ubicación, el mapa le muestra cómo llegar.</p></div></details>
+<details data-c="w" style="--i:14"><summary>¿Los socios pueden escribirle al comité?</summary><div class="ans"><p>Sí, en los planes Estándar y Grande: desde su portal o por WhatsApp, y el comité responde desde Conversaciones o con su asistente con IA.</p></div></details>
+<details data-c="w" style="--i:15"><summary>¿Cómo funciona el agente de IA en WhatsApp?</summary><div class="ans"><p>Responde a los socios con los datos reales de su cuenta: cuánto deben, qué boletas tienen pendientes y cómo pagar. El comité le da sus propias instrucciones, y cuando hace falta una persona, la conversación pasa a la directiva.</p></div></details>
+<details data-c="w" style="--i:16"><summary>¿Tengo que conectar el WhatsApp del comité?</summary><div class="ans"><p>No es obligatorio. Sin conectarlo, Facilapr envía los avisos a nombre de tu comité y cada uno se descuenta de la cuota mensual de plantillas de tu plan. Si conectas el número del comité, conversas directo con tus socios o dejas que responda tu agente de IA, y el comité paga a Meta sus mensajes.</p></div></details>
+<details data-c="w" style="--i:17"><summary>¿El socio puede mandar su comprobante por WhatsApp?</summary><div class="ans"><p>Sí, en los planes Estándar y Grande. El comprobante llega a Conversaciones y la directiva registra el pago con un clic.</p></div></details>
+<details data-c="w" style="--i:18"><summary>¿Qué puede pedir un socio por WhatsApp o desde su portal?</summary><div class="ans"><p>Puede consultar su deuda, pedir acceso a su cuenta, solicitar la reparación de su medidor o la baja del servicio. Esas solicitudes se convierten en órdenes de trabajo.</p></div></details>
+<details data-c="s" style="--i:19"><summary>¿El socio necesita instalar algo?</summary><div class="ans"><p>No. El socio entra a su cuenta desde el navegador de su celular o computador.</p></div></details>
+<details data-c="s" style="--i:20"><summary>¿Puedo enviar correos y comunicados a los socios?</summary><div class="ans"><p>Sí. Puedes emitir comunicados y enviar correos a un socio en particular o a todos.</p></div></details>
+<details data-c="p" style="--i:22"><summary>¿Sirve para un APR pequeño?</summary><div class="ans"><p>Sí. El plan Pequeño es para comités de hasta 200 socios y cuesta 0,7 UF al mes más IVA.</p></div></details>
+<details data-c="p" style="--i:23"><summary>¿El precio incluye IVA?</summary><div class="ans"><p>No. Los precios se muestran en UF más IVA.</p></div></details>
+<details data-c="p" style="--i:24"><summary>¿Hay contrato de permanencia mínima?</summary><div class="ans"><p>No. Pagando por mes no hay permanencia. Si pagas el año, tienes 1 mes gratis.</p></div></details>
+<details data-c="p" style="--i:25"><summary>¿Tiene costo de instalación?</summary><div class="ans"><p>No. Pagas solo la mensualidad de tu plan.</p></div></details>
+</div></div>
+</div></section>
+
+<style>
+.ct{position:relative;overflow:hidden;background:radial-gradient(60% 70% at 15% 20%,rgba(94,240,180,.16),transparent 60%),radial-gradient(50% 60% at 90% 90%,rgba(255,255,255,.12),transparent 60%),linear-gradient(160deg,#4a22ff,var(--brand) 45%,var(--deep));color:#fff;padding:clamp(72px,10vw,120px) 0}
+.ct .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+.ct h2{font-size:clamp(40px,6vw,72px);letter-spacing:-.045em}
+.ct .ways{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.ct .ways span{background:rgba(255,255,255,.12);border-radius:999px;padding:8px 16px;font-size:15px}
+form{color-scheme:light;background:#fff;color:var(--ink);border-radius:24px;padding:30px;display:grid;grid-template-columns:1fr 1fr;gap:16px;box-shadow:0 40px 80px -40px rgba(10,4,60,.7)}
+form h3{grid-column:1/-1;font-size:22px;letter-spacing:-.02em}form h3 span{display:block;font-size:15px;font-weight:500;color:var(--mut);letter-spacing:0;margin-top:4px}
+label.i{display:grid;gap:6px;font-size:14px;font-weight:600}label.f{grid-column:1/-1}
+form input,form select,form textarea{-webkit-appearance:none;appearance:none;font:16px "Schibsted Grotesk",system-ui,sans-serif;background:#f6f5fd!important;color:var(--ink)!important;border:1.5px solid #e6e3f7;border-radius:12px;padding:12px 14px;min-height:50px;width:100%;transition:border-color .2s,background .2s}
+form textarea{min-height:92px;resize:vertical}
+form select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235d6079' stroke-width='2'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important}
+form ::placeholder{color:#9a9cb5}
+form small{grid-column:1/-1;font-size:13px;color:var(--mut);text-align:center}
+form input:focus,form select:focus,form textarea:focus{outline:0;border-color:var(--brand);background:#fff!important;box-shadow:0 0 0 4px rgba(59,31,224,.12)}
+form .btn{grid-column:1/-1}
+.ok{grid-column:1/-1;font-size:15px;color:#0b8f5a;font-weight:600}
+@media(max-width:860px){.ct .g{grid-template-columns:1fr}}@media(max-width:480px){form{grid-template-columns:1fr;padding:20px}}
+footer{background:#120a52;color:#cfc8ff;padding:clamp(56px,7vw,88px) 0 0;font-size:15px;position:relative;overflow:hidden}
+footer .fg{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:40px}
+footer .rg{margin-top:40px}footer .rg h4{margin-bottom:12px}footer .rg ul{display:flex;flex-wrap:wrap;gap:8px}footer .rg a{display:inline-block;border:1px solid rgba(255,255,255,.16);border-radius:99px;padding:6px 12px;font-size:13.5px}footer .rg a:hover{border-color:var(--mint);color:#fff}
+footer .logo{color:#fff}
+footer .ab{margin-top:16px;max-width:26em;line-height:1.6}
+footer .cn{margin-top:22px;display:grid;gap:8px}footer .cn a{color:#fff;text-decoration:none;font-weight:600}footer .cn a:hover{color:var(--mint)}
+footer h4{margin:0 0 14px;color:#fff;font-size:15px}
+footer ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+footer ul a{text-decoration:none}footer ul a:hover{color:#fff}
+footer .seo{margin-top:48px;padding-top:28px;border-top:1px solid rgba(255,255,255,.12);font-size:14px;line-height:1.7;color:#a79ee6}
+footer .seo b{color:#e6e1ff;font-weight:600}
+footer .lgl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;padding:22px 0;font-size:13.5px;color:#a79ee6;border-top:1px solid rgba(255,255,255,.12);margin-top:28px}
+footer .lgl a{text-decoration:none}footer .lgl a:hover{color:#fff}
+footer .big{font-weight:800;font-size:clamp(80px,17vw,260px);letter-spacing:-.06em;line-height:.8;color:rgba(255,255,255,.05);text-align:center;margin-bottom:-.12em;user-select:none}
+@media(max-width:900px){footer .fg{grid-template-columns:1fr 1fr}footer .fg>div:first-child{grid-column:1/-1}}
+@media(max-width:480px){footer .fg{grid-template-columns:1fr}}
+</style>
+<section class="ct" id="demo"><div class="w g">
+  <div>
+    <h2 data-rv>Veamos tu comité</h2>
+    <p style="color:#d9d3ff;margin-top:14px;font-size:18px">Te respondemos dentro de 1 día hábil.</p>
+    <div class="ways"><span>WhatsApp +56 9 4250 6724</span><span>contacto@facilapr.cl</span><span>Instagram @facilapr2026</span></div>
+  </div>
+  <form id="f" data-rv style="--rd:1">
+    <h3>Pide tu demo<span>Te mostramos Facilapr con los datos de tu comité.</span></h3>
+    <label class="i">Nombre<input name="n" autocomplete="name" placeholder="Tu nombre" required></label>
+    <label class="i">Cargo<select name="r"><option>Presidente</option><option>Tesorero</option><option>Secretario</option><option>Administrativo</option><option>Otro</option></select></label>
+    <label class="i f">Comité APR o SSR<input name="c" placeholder="Ej.: Comité APR Santa Elena" required></label>
+    <label class="i">Email o teléfono<input name="e" placeholder="+56 9 …" maxlength="160" required></label>
+    <label class="i">Cantidad de socios<input name="s" id="fs" inputmode="numeric" placeholder="150"></label>
+    <label class="i f">Mensaje (opcional)<textarea name="m" placeholder="Cuéntanos cómo llevan hoy las boletas y los pagos"></textarea></label>
+    <button class="btn bb" type="submit">Pedir una demo</button>
+    <small>Usamos tus datos solo para contactarte por esta solicitud.</small>
+    <input name="sitioWeb" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+    <p class="ok" id="ok" role="status" hidden></p>
+  </form>
+</div></section>
+</main>
+<a class="fwa lg lgg" href="https://wa.me/56942506724" aria-label="Escríbenos por WhatsApp" style="color:#fff"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.6-1.3a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3z"/></svg></a>
+<footer id="socio" aria-label="Pie de página"><div class="w">
+  <div class="fg">
+    <div><a class="logo" href="#top"><img src="/landing/img/logo.png" alt="" width="34" height="34">facilapr</a>
+      <p class="ab">Tech Provider oficial de Meta para WhatsApp. Software para comités y cooperativas de agua potable rural (APR) y servicios sanitarios rurales (SSR) de Chile. Hecho en Temuco, La Araucanía.</p>
+      <div class="cn"><a href="https://wa.me/56942506724">WhatsApp +56 9 4250 6724</a><a href="mailto:contacto@facilapr.cl">contacto@facilapr.cl</a><a href="https://www.instagram.com/facilapr2026">Instagram @facilapr2026</a></div></div>
+    <div><h4>Producto</h4><ul><li><a href="#producto">Panel del comité</a></li><li><a href="#whatsapp">Agente de IA en WhatsApp</a></li><li><a href="#precios">Precios</a></li><li><a href="#preguntas">Preguntas frecuentes</a></li><li><a href="#demo">Pedir una demo</a></li></ul></div>
+    <div><h4>Para socios</h4><ul><li><a href="/socios">Soy socio: mira tu cuenta</a></li><li><a href="/socios">Busca tu comité</a></li><li><a href="/socios">Paga tu boleta en línea</a></li><li><a href="/ayuda">Centro de ayuda</a></li></ul></div>
+    <div><h4>Recursos</h4><ul><li><a href="/ayuda/como-calcular-tarifa-agua-apr">Cómo calcular la tarifa</a></li><li><a href="/ayuda/cortes-por-morosidad-apr">Cortes por morosidad</a></li><li><a href="/planilla-cobro-agua-potable-rural">Planilla gratis en Excel</a></li><li><a href="/terminos">Términos de uso</a></li><li><a href="/privacidad">Privacidad</a></li></ul></div>
+  </div>
+  <div class="rg"><h4>Software APR por región</h4><ul><li><span>APR en Arica y Parinacota</span></li><li><span>APR en Tarapacá</span></li><li><span>APR en Antofagasta</span></li><li><span>APR en Atacama</span></li><li><span>APR en Coquimbo</span></li><li><span>APR en Valparaíso</span></li><li><span>APR en Metropolitana</span></li><li><span>APR en O’Higgins</span></li><li><span>APR en Maule</span></li><li><span>APR en Ñuble</span></li><li><span>APR en Biobío</span></li><li><span>APR en La Araucanía</span></li><li><span>APR en Los Ríos</span></li><li><span>APR en Los Lagos</span></li><li><span>APR en Aysén</span></li><li><span>APR en Magallanes</span></li></ul></div>
+  <p class="seo"><b>Sistema para APR y SSR:</b> lecturas de medidores desde el celular, boletas con cargo fijo y consumo, tarifas residenciales y comerciales, pagos en línea, por transferencia, en efectivo o en Caja Vecina, caja, compras y rendiciones, cortes por morosidad, subsidios, inventario, activos fijos, órdenes de trabajo, remuneraciones del personal y un agente de IA que atiende a los socios por WhatsApp. Para comités de agua potable rural de todo Chile, de Arica a Magallanes.</p>
+  <div class="lgl"><span>© 2026 Facilapr · DESARROLLO DE SOFTWARES A MEDIDAS SpA · RUT 78.324.975-8 · Vicuña Mackenna 678, oficina 307, Temuco, Región de La Araucanía, Chile</span><span><a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></span></div>
+</div>
+<div class="big" aria-hidden="true">facilapr</div>
+</footer>
+
+<script>
+{
+const rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clp=n=>'$'+Math.round(n).toLocaleString('es-CL');
+/* portada */
+const hero0=()=>{const t1=document.getElementById('t1'),t2=document.getElementById('t2');t1.classList.remove('on');t2.classList.remove('on');setTimeout(()=>t2.classList.add('on'),700);};
+const hero=()=>{hero0()};
+hero();
+{const tl=document.getElementById('tilt');new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){tl.classList.add('in');o.disconnect()}},{threshold:.35}).observe(tl)}
+{const tabs=[...document.querySelectorAll('.htabs [data-s]')],scs=[...document.querySelectorAll('.sc')],pp=document.getElementById('pp'),D=7000;let i=0,t0=performance.now(),pause=rm,el=0;
+ const go=n=>{i=n;t0=performance.now();el=0;tabs.forEach((b,j)=>{b.classList.toggle('on',j==i);b.querySelector('i').style.width=j<i?'100%':'0'});scs.forEach((x,j)=>x.classList.toggle('on',j==i));if(i==0){hero0()}};
+ tabs.forEach(b=>b.addEventListener('click',()=>go(+b.dataset.s)));
+ pp.addEventListener('click',()=>{pause=!pause;pp.textContent=pause?'▶':'❚❚';pp.setAttribute('aria-label',pause?'Reproducir':'Pausar');if(!pause)t0=performance.now()-el});
+ const loop=t=>{if(!pause){el=t-t0;tabs[i].querySelector('i').style.width=Math.min(100,el/D*100)+'%';if(el>D)go((i+1)%3)}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+const rb=document.getElementById('reg');rb.addEventListener('click',()=>{rb.classList.toggle('ok');rb.textContent=rb.classList.contains('ok')?'Pago registrado ✓':'Registrar pago'});
+
+/* WhatsApp */
+const CASES=[
+ {k:'Sin WhatsApp Business',fa:1,h:'¿Tu comité no tiene WhatsApp Business? Facilapr envía los avisos por ti',who:'Facilapr',sub:'Cuenta de empresa',
+  m:[['in','<span class="tt2">Boleta de noviembre</span>Hola Marta, tu boleta del Comité APR El Arrayán es de <b>$8.400</b> y vence el 10 de diciembre.<span class="ft">Enviado por Facilapr a nombre de tu comité</span>','9:02',1,'Ver mi boleta|Pagar en línea'],['me','Gracias, la pago hoy','9:15'],['in','<span class="tt2">Corte programado</span>Mañana entre 9:00 y 13:00 h no habrá agua en el Sector norte por mantención de la red.<span class="ft">Enviado por Facilapr a nombre de tu comité</span>','18:30',1]]},
+ {k:'Agente de IA · Deuda',ai:1,h:'“¿Cuánto debo?” y la boleta en PDF, a las 11 de la noche',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','Hola, cuánto debo?','23:04'],['in','Hola Jorge. Tienes 1 boleta pendiente: noviembre, por <b>$8.400</b>. Vence el 10 de diciembre.','23:04',0,'Pagar en línea'],['me','y la de octubre la pagué?','23:05'],['in','Sí, la pagaste el 6 de noviembre por transferencia.','23:05'],['me','me mandas la boleta?','23:05'],['in','<span class="doc"><i>PDF</i>Boleta_noviembre.pdf</span>Aquí está tu boleta de noviembre.','23:05']]},
+ {k:'Agente de IA · Consumo alto',ai:1,h:'“¿Por qué me llegó tan alta?” Detecta la posible filtración',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','Por qué me llegó tan alta la boleta este mes??','10:21'],['in','Tu consumo de noviembre fue <b>31 m³</b>, el doble de tu promedio de los últimos 6 meses (15 m³).','10:21'],['in','Puede ser una filtración dentro de tu casa. ¿Quieres que un técnico revise tu medidor?','10:21',0,'Sí, que lo revisen|No, gracias'],['me','Sí, que lo revisen','10:22'],['in','Listo. Creé la orden de trabajo <b>N.º 215</b>. Te avisamos cuando el técnico vaya en camino.','10:22']]},
+ {k:'Agente de IA · Corte',ai:1,h:'“No tengo agua” respondido con el aviso del comité',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','Buenos días, no tengo agua desde temprano','9:40'],['in','Hola Luis. Hay un corte programado en el Sector norte hasta las 13:00 h por mantención de la red.','9:40'],['me','ah ya, gracias','9:41'],['in','Te aviso por aquí cuando vuelva el agua.','9:41'],['in','El agua ya volvió en tu sector. Gracias por la paciencia.','12:52']]},
+ {k:'Agente de IA · Pago',ai:1,h:'Llega el comprobante, la directiva registra el pago con un clic',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','<span class="doc"><i>PDF</i>Comprobante_transferencia.pdf</span>Ahí va el pago de noviembre','12:03'],['in','Recibí tu comprobante por <b>$8.400</b> de la boleta de noviembre. Ya está en el panel para que la directiva lo registre.','12:03'],['in','Tu pago quedó registrado. Boleta de noviembre pagada.','12:05'],['me','gracias!','12:06']]},
+ {k:'Agente de IA · Reparación',ai:1,h:'Una fuga en el medidor se convierte en orden de trabajo',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','Buenas, el medidor está goteando desde ayer','8:11'],['in','Gracias por avisar, Rosa. ¿Me mandas una foto del medidor?','8:11'],['me','<span class="doc"><i>JPG</i>medidor.jpg</span>','8:13'],['in','Creé la orden de trabajo <b>N.º 214</b> con tu foto para revisar el medidor.','8:13'],['in','El técnico pasará hoy en la tarde. Te avisamos cuando vaya en camino.','8:13']]},
+ {k:'Agente de IA · Trámites',ai:1,h:'Cambio de titular y acceso al portal, sin ir a la oficina',who:'Comité APR El Arrayán',sub:'en línea',
+  m:[['me','Compré la casa de la esquina, cómo paso el agua a mi nombre?','17:02'],['in','Creé tu solicitud de cambio de titular. La directiva te contactará para revisar los documentos.','17:02'],['me','y puedo ver mis boletas por internet?','17:03'],['in','Sí. Envié tu solicitud de acceso al portal de socios. Te avisaré aquí cuando esté aprobada.','17:03'],['in','Tu acceso fue aprobado. Entra con tu RUT en el portal de socios.','18:47',0,'Abrir portal']]}
+];
+
+const ce=document.getElementById('cases'),gph=document.getElementById('gph');
+const phone=c=>`<div class="device device-iphone-14-pro"><div class="device-frame"><div class="device-screen scr">
+<div class="top"><div class="av${c.fa?' fa':''}">${c.fa?'f':'A'}</div><div><b>${c.who}${c.fa?'<span class="vf">✓</span>':''}</b><small>${c.sub}</small></div></div>
+<div class="msgs">${c.m.map(m=>`<div class="m${m[0]=='me'?' me':''}">${m[3]?'<span class="tag">Plantilla de aviso</span>':c.ai&&m[0]=='in'?'<span class="tag ai">Agente de IA</span>':''}${m[1]}<em>${m[2]}</em>${m[4]?m[4].split('|').map(x=>`<div class="btns">${x}</div>`).join(''):''}</div>`).join('')}<div class="typing"><i></i><i></i><i></i></div></div>
+<div class="inp"><span>Mensaje</span></div></div></div><div class="device-stripe"></div><div class="device-header"></div><div class="device-sensors"></div><div class="device-btns"></div><div class="device-power"></div><div class="device-home"></div></div>`;
+
+const blocks=[...ce.children];let cur=-1;
+const step=(root,p)=>{const ms=[...root.querySelectorAll('.m')],n=ms.length,raw=p*(n+.3),k=rm?n:Math.min(n,Math.floor(raw)+(p>0?1:0));
+ ms.forEach((m,j)=>m.classList.toggle('on',j<k));const nx=ms[k];root.querySelector('.typing').classList.toggle('on',!rm&&!!nx&&!nx.classList.contains('me')&&p>0&&raw%1>.5)};
+const tick=()=>{const vh=innerHeight,mob=innerWidth<=820,mid=vh*(mob?.78:.5);let i=0;blocks.forEach((b,j)=>{if(b.getBoundingClientRect().top<mid)i=j});
+ if(i!=cur){cur=i;gph.innerHTML=phone(CASES[i])}
+ blocks.forEach((b,j)=>b.classList.toggle('act',j==i));
+ const r=blocks[i].getBoundingClientRect();step(gph,Math.min(1,Math.max(0,(mid-r.top+vh*.2)/(r.height*(mob?.7:.75)))))};
+addEventListener('scroll',tick,{passive:true});addEventListener('resize',tick);tick();
+
+/* calculadora de plan */
+const F={p:['Boletas y recibos en PDF','Portal para cada socio','1 operador en terreno','Soporte por correo'],
+ e:['Asistente con IA: unas 1.500 respuestas al mes','Chat con tus socios y WhatsApp','Comprobantes por WhatsApp, con un clic','Caja, compras, reportes e informes','Inventario, labores y activos fijos','Arranques por socio','3 operadores en terreno','Te cargamos tu padrón'],
+ g:['Socios y operadores sin tope','RR.HH.: sueldos, vacaciones y asistencia','Incidentes del sistema','Asistente: unas 5.000 respuestas al mes','Administradores con roles','Soporte prioritario']};
+const P=[{max:200,n:'Pequeño',f:'Hasta 200 socios',u:'0,7 UF',c:'Unos $28.900 + IVA',l:F.p.map(x=>[x,1]).concat([['Asistente con IA y WhatsApp',0],['Caja, compras y reportes',0]]),b:'Pedir una demo'},
+ {max:800,n:'Estándar',f:'Hasta 800 socios',u:'1,5 UF',c:'Unos $61.900 + IVA',l:[['Todo lo del Pequeño',1]].concat(F.e.map(x=>[x,1])),b:'Pedir una demo'},
+ {max:1e9,n:'Grande',f:'Más de 800 socios',u:'Desde 6 UF',c:'Unos $247.500 + IVA',l:[['Todo lo del Estándar',1]].concat(F.g.map(x=>[x,1])),b:'Conversemos'}];
+const soc=document.getElementById('soc');
+const plan=()=>{const n=+soc.value,x=P.find(p=>n<=p.max);
+ document.getElementById('sn').textContent=n>=1500?'1.500+':n.toLocaleString('es-CL');
+ document.getElementById('pn').textContent=x.n;document.getElementById('pf').textContent=x.f;
+ document.getElementById('pu').innerHTML=x.u+' <small>/mes</small>';document.getElementById('pc').textContent=x.c;
+ document.getElementById('pl').innerHTML=x.l.map(([t,o])=>`<li${o?'':' class="no"'}>${t}</li>`).join('');
+ document.getElementById('pb').textContent=x.b;document.getElementById('fs').value=n>=1500?'1500+':n};
+soc.addEventListener('input',plan);plan();
+
+/* medidor */
+document.querySelectorAll('[data-od]').forEach((od,k)=>{let v=1247+k*3;const N=5;
+ od.innerHTML=Array.from({length:N},(_,i)=>`<div class="d${i==N-1?' r':''}"><div>${'0123456789'.split('').map(x=>`<span>${x}</span>`).join('')}</div></div>`).join('');
+ const cs=[...od.querySelectorAll('.d>div')];const set=n=>{const t=String(n).padStart(N,'0');cs.forEach((c,i)=>c.style.transform=`translateY(-${+t[i]*24}px)`)};
+ set(v);if(!rm)setInterval(()=>{v=v>=1262?1247:v+1;set(v)},1400+k*300)});
+
+/* scrollspy */
+{const ls=[...document.querySelectorAll('.sticky nav a')],secs=ls.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+ const spy=()=>{let k=-1;secs.forEach((x,i)=>{if(x.getBoundingClientRect().top<innerHeight*.4)k=i});ls.forEach((a,i)=>a.classList.toggle('on',i==k))};addEventListener('scroll',spy,{passive:true});spy()}
+
+/* liquid glass brillo */
+document.querySelectorAll('.lg').forEach(b=>b.addEventListener('pointermove',e=>{const r=b.getBoundingClientRect();b.style.setProperty('--x',(e.clientX-r.left)+'px');b.style.setProperty('--y',(e.clientY-r.top)+'px')}));
+
+/* modo terreno portada */
+{const ds=document.getElementById('hds'),gp=document.getElementById('hgp'),inp=document.getElementById('hin'),co=document.getElementById('hco'),bt=document.getElementById('hbt'),rn=document.getElementById('hrn'),rp=document.getElementById('hrp'),rf=document.getElementById('hrf'),rb=document.getElementById('hrb');
+ const D=[7800,5200,3100,1400,640,210,82];const reset=()=>{ds.textContent='A 7,8 km al noreste';gp.classList.remove('near');inp.className='in';inp.textContent='Escribe el número';co.textContent='—';bt.className='';rn.textContent='1';rp.textContent='20%';rf.textContent='4';rb.style.width='20%'};
+ const run=()=>{reset();let t=600;D.forEach((d,i)=>{setTimeout(()=>{ds.textContent=d>=1000?`A ${(d/1000).toFixed(1).replace('.',',')} km al noreste`:`A ${d} m`;if(d<100)gp.classList.add('near')},t+=500)});
+  const v='1250';t+=500;setTimeout(()=>{inp.className='in f';inp.innerHTML='<span class=cur></span>'},t);
+  [...v].forEach((c,i)=>setTimeout(()=>{inp.innerHTML=v.slice(0,i+1).replace(/^(\d)(\d{3})$/,'$1.$2')+'<span class=cur></span>';if(i==v.length-1){co.textContent='14 m³';bt.className='on'}},t+=320));
+  setTimeout(()=>{bt.classList.add('pr');setTimeout(()=>bt.classList.remove('pr'),180);inp.textContent='1.250';rn.textContent='2';rp.textContent='40%';rf.textContent='3';rb.style.width='40%';const t1=document.getElementById('t1');t1.classList.remove('on');void t1.offsetWidth;t1.classList.add('on')},t+=900)};
+ if(rm){inp.className='in f';inp.textContent='1.250';co.textContent='14 m³';bt.className='on'}else{setTimeout(run,800);setInterval(()=>{if(document.querySelector('.sc[data-s="0"]').classList.contains('on'))run()},9000)}}
+
+/* sin señal */
+{const st=document.getElementById('syst'),li=[...document.querySelectorAll('#stp li')],net=document.getElementById('net'),cnt=document.getElementById('cnt'),em=[...st.querySelectorAll('.lr em')],sws=document.getElementById('sws'),aq=[...st.querySelectorAll('.adm .q em')];
+ const T=['Sin señal','Enviando…','En línea'],E=['Sin enviar','Enviando','Enviada'],C=['0','3','0'],A=['Por aprobar','Por aprobar','Aprobada'];
+ let s=0,tm;const show=n=>{s=n;st.dataset.s=n;li.forEach((l,i)=>l.classList.toggle('on',i==n));net.textContent=T[n];em.forEach(e=>e.textContent=E[n]);cnt.textContent=C[n];sws.textContent='Sin enviar '+(n==0?3:0);aq.forEach(e=>e.textContent=A[n])};
+ const loop=()=>{clearTimeout(tm);tm=setTimeout(()=>{show((s+1)%3);loop()},s==1?2600:3200)};
+ li.forEach(l=>l.addEventListener('click',()=>{show(+l.dataset.s);loop()}));show(0);if(!rm)loop();else show(2)}
+
+/* reveal + sticky + parallax */
+{document.querySelectorAll('.flow2 .fs').forEach((e,i)=>e.style.setProperty('--rd',i));
+ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vis');io.unobserve(e.target)}}),{threshold:.15,rootMargin:'0px 0px -40px 0px'});
+ document.querySelectorAll('[data-rv]').forEach(e=>io.observe(e));
+ const stk=document.getElementById('stk'),hero=document.getElementById('top');
+ new IntersectionObserver(e=>{const on=!e[0].isIntersecting;stk.classList.toggle('on',on);stk.setAttribute('aria-hidden',!on);stk.querySelectorAll('a').forEach(a=>a.tabIndex=on?0:-1)},{threshold:0,rootMargin:'-120px 0px 0px 0px'}).observe(hero);
+ const col=document.querySelector('.col');
+ if(!rm&&matchMedia('(pointer:fine)').matches)hero.addEventListener('mousemove',e=>{const r=hero.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+  col.querySelectorAll('.sc.on>*').forEach((el,i)=>{const k=(i%3+1)*7;el.style.translate=`${-x*k}px ${-y*k}px`})});
+ const pu=document.getElementById('pu');document.getElementById('soc').addEventListener('change',()=>{if(!rm)pu.animate([{transform:'scale(.92)',opacity:.4},{transform:'none',opacity:1}],{duration:350,easing:'cubic-bezier(.2,.8,.2,1)'})});
+ let lp='';const pn=document.getElementById('pn');new MutationObserver(()=>{if(pn.textContent!==lp){lp=pn.textContent;if(!rm)document.querySelector('.res').animate([{transform:'translateY(8px) scale(.98)'},{transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'})}}).observe(pn,{childList:true})}
+
+/* FAQ */
+{const box=document.getElementById('faq'),ds=[...box.querySelectorAll('details')];
+ ds.forEach(d=>{const sm=d.querySelector('summary');sm.insertAdjacentHTML('beforeend','<span class="ic" aria-hidden="true"></span>');const an=d.querySelector('.ans');
+  sm.addEventListener('click',e=>{e.preventDefault();if(rm){d.open=!d.open;return}
+   if(d.open){const h=an.offsetHeight;an.animate([{height:h+'px',opacity:1},{height:'0px',opacity:0}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'}).onfinish=()=>d.open=false}
+   else{ds.forEach(o=>{if(o!==d&&o.open){const a2=o.querySelector('.ans');a2.animate([{height:a2.offsetHeight+'px'},{height:'0px'}],{duration:250}).onfinish=()=>o.open=false}});
+    d.open=true;const h=an.offsetHeight;an.animate([{height:'0px',opacity:0,transform:'translateY(-6px)'},{height:h+'px',opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}})});
+ const stag=()=>{let k=0;ds.forEach(d=>{if(!d.classList.contains('hide'))d.style.setProperty('--d',k++)})};stag();
+ new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){box.classList.add('in');o.disconnect()}},{threshold:.1}).observe(box);
+ const cb=[...document.querySelectorAll('.fcat button')];
+ cb.forEach(b=>b.addEventListener('click',()=>{cb.forEach(x=>x.classList.toggle('on',x===b));const c=b.dataset.c;
+  box.classList.remove('in');ds.forEach(d=>{d.classList.toggle('hide',c!='all'&&d.dataset.c!=c);if(d.classList.contains('hide'))d.open=false});stag();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>box.classList.add('in')))}))}
+
+document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button[type=submit]'),ok=document.getElementById('ok');
+ const d=new FormData(f);d.set('origenCliente',document.referrer);b.disabled=true;ok.hidden=true;
+ let r;try{r=await(await fetch('/api/contacto',{method:'POST',body:new URLSearchParams(d)})).json()}catch{r={ok:false,error:'No se pudo enviar. Escríbenos por WhatsApp al +56 9 4250 6724.'}}
+ ok.hidden=false;ok.textContent=r.ok?'Recibimos tu solicitud. Te escribiremos dentro de 1 día hábil.':r.error;if(r.ok)f.reset();b.disabled=false});
+}
+</script>
+<script>try{if(!localStorage.getItem('fl_origen')){const p=new URLSearchParams(location.search),r=document.referrer?new URL(document.referrer).hostname:'',f=p.get('utm_source')||(r&&r!==location.hostname?r:'directo'),c=p.get('utm_campaign');localStorage.setItem('fl_origen',`${f}${c?` (${c})`:''} · ${location.pathname}`.slice(0,160))}}catch{}</script>
+</body>
+</html>
