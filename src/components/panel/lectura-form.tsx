@@ -3,37 +3,14 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronRight,
-  ClipboardList,
-  Clock3,
-  CloudOff,
-  CloudUpload,
-  CornerDownLeft,
-  Droplets,
-  ListChecks,
-  Loader2,
-  MessageSquarePlus,
-  PartyPopper,
-  RefreshCw,
-  RotateCcw,
-  Route,
-  Search,
-  SkipForward,
-  Smartphone,
-  Users,
-  Wifi,
-  X,
-  XCircle,
-} from "lucide-react";
+import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
 import { UbicacionSocioCampo, type UbicacionSocio } from "@/components/panel/ubicacion-socio";
+import { useSidebar } from "@/components/ui/sidebar";
 import { enviarUbicacionesPendientes } from "@/lib/ubicaciones-offline";
 import type { RutaVista } from "@/lib/rutas-comun";
 import {
@@ -47,16 +24,13 @@ import {
   suscribirConexion,
   type LecturaEnCola,
 } from "@/lib/lecturas-offline";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatearPeriodo } from "@/lib/boletas";
 import { formatearRut } from "@/lib/formato";
 import type { OpcionSocio } from "@/components/panel/socio-buscador";
+import "./terreno.css";
 
-const GRIS = "text-[#5B5970]";
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
 
 /** `anterior`: la última lectura aprobada del socio (o, si no tiene, la de su última boleta): la base del consumo. */
 type Socio = OpcionSocio & {
@@ -143,9 +117,11 @@ function SinSocios({ puedeCargar }: { puedeCargar: boolean }) {
   );
 }
 
+const ETIQUETAS = ["Fuga visible", "Medidor empañado", "Tapa rota", "Medidor enterrado", "Acceso difícil", "Consumo sospechoso"];
+
 /**
- * La lectura de un socio: el número grande, lo anterior y el consumo en vivo, avisos si algo no cuadra y la
- * observación. Se vuelve a montar con cada socio (por su `key`), así empieza limpio y recupera su borrador.
+ * La lectura de un socio: en el celular con teclado propio y los botones fijos abajo; en el computador se escribe y
+ * Enter registra. Se vuelve a montar con cada socio (por su `key`), así empieza limpio y recupera su borrador.
  */
 function FormularioLectura({
   socio,
@@ -157,6 +133,7 @@ function FormularioLectura({
   pendiente,
   accion,
   onSaltar,
+  children,
 }: {
   socio: Socio;
   periodo: string;
@@ -169,15 +146,16 @@ function FormularioLectura({
   pendiente: boolean;
   accion: (formData: FormData) => void;
   onSaltar: () => void;
+  /** La ficha del socio, arriba de la lectura. */
+  children: React.ReactNode;
 }) {
   const borrador = useMemo(() => leerBorrador(socio.id, periodo), [socio.id, periodo]);
   const [valor, setValor] = useState(borrador?.valor ?? "");
-  const [obs, setObs] = useState<string | null>(borrador?.obs ?? null);
+  const [obs, setObs] = useState(borrador?.obs ?? "");
   const [confirmar, setConfirmar] = useState(false);
   const [cambio, setCambio] = useState(false);
   const [finalViejo, setFinalViejo] = useState("");
-  const recuperado = Boolean(borrador);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [hoja, setHoja] = useState<"obs" | "medidor" | null>(null);
 
   const anterior = socio.anterior;
   const v = valor === "" ? null : Number(valor);
@@ -186,185 +164,198 @@ function FormularioLectura({
   // Con medidor nuevo (parte en 0): lo que consumió el viejo hasta retirarlo + lo que lleva el nuevo.
   const consumo =
     v !== null && anterior ? (cambio ? (fin !== null ? fin - anterior.valor : 0) + v : v - anterior.valor) : null;
-  const finalMenor = cambio && fin !== null && !!anterior && fin < anterior.valor;
+  const finalMalo = fin === null || (!!anterior && fin < anterior.valor);
   const menor = !cambio && consumo !== null && consumo < 0;
   const alto = !menor && consumo !== null && socio.promedio != null && socio.promedio > 0 && consumo > socio.promedio * 2;
   const aviso = menor || alto;
-  const puede = v !== null && !bloqueado && !finalMenor;
+  const puede = v !== null && !bloqueado && !(cambio && finalMalo);
 
-  function cambiar(nuevoValor: string, nuevaObs: string | null) {
+  function cambiar(nuevoValor: string, nuevaObs: string) {
     setValor(nuevoValor);
     setObs(nuevaObs);
     setConfirmar(false);
-    guardarBorrador({ socioId: socio.id, periodo, valor: nuevoValor, obs: nuevaObs });
+    guardarBorrador({ socioId: socio.id, periodo, valor: nuevoValor, obs: nuevaObs || null });
   }
+  const tecla = (n: string) => valor.length < 7 && cambiar((valor + n).replace(/^0+(?=\d)/, ""), obs);
+  const etiquetar = (t: string) => {
+    const partes = obs ? obs.split(" · ") : [];
+    cambiar(valor, (partes.includes(t) ? partes.filter((p) => p !== t) : [...partes, t]).join(" · ").slice(0, 300));
+  };
 
   function alEnviar(e: React.FormEvent<HTMLFormElement>) {
     // Una lectura dudosa (menor o muy alta) pide tocar una segunda vez antes de enviarla.
-    if (aviso && !confirmar) {
+    if (!puede) e.preventDefault();
+    else if (aviso && !confirmar) {
       e.preventDefault();
       setConfirmar(true);
     }
   }
 
+  const [clase, mensaje] = bloqueado
+    ? ["bad", `Ya tiene una lectura por revisar en ${formatearPeriodo(periodo)}.`]
+    : menor
+      ? ["bad", `Es menor que la anterior (${miles(anterior?.valor ?? 0)}). Revisa el número.`]
+      : alto
+        ? ["warn", `${miles(consumo ?? 0)} m³: más del doble de su promedio.`]
+        : yaAprobada
+          ? ["warn", "Ya tiene su lectura de este mes aprobada."]
+          : v === null
+            ? ["", anterior ? "Escribe la lectura" : "Primera lectura de este socio"]
+            : ["ok", anterior ? "Consumo normal" : "Lectura inicial"];
+
+  const largo = Math.max(4, valor.length);
+
   return (
-    <form action={accion} onSubmit={alEnviar} className="px-4 pb-4 sm:px-5 sm:pb-5">
+    <form action={accion} onSubmit={alEnviar} className="col">
       <input type="hidden" name="socioId" value={socio.id} />
       <input type="hidden" name="periodo" value={periodo} />
       <input type="hidden" name="valor" value={valor} />
-      <input type="hidden" name="observacion" value={obs ?? ""} />
+      <input type="hidden" name="observacion" value={obs} />
       {cambio && <input type="hidden" name="medidorCambiado" value="1" />}
       {cambio && <input type="hidden" name="lecturaFinalAnterior" value={finalViejo} />}
-
-      {repetir && (
-        <p className="mb-3 flex items-start gap-2.5 rounded-xl border border-[#F6D3D2] bg-[#FFF5F5] px-3 py-2.5 text-[13px] text-[#8A1F1F]">
-          <RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            <b className="font-semibold">Repetir lectura.</b> La directiva rechazó {miles(repetir.valor)} m³{repetir.motivo ? `: «${repetir.motivo}»` : ""}.
-          </span>
-        </p>
-      )}
-      {recuperado && (
-        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-[#F1EEFD] px-3 py-2 text-xs font-medium text-[#2A07A8]">
-          <Smartphone className="size-3.5" aria-hidden />
-          Recuperamos lo que estabas anotando.
-        </p>
-      )}
-
-      {/* El medidor: el número grande, para leerlo de pie y con una mano. */}
-      <div data-tour="ter-medidor" className={cn("rounded-xl border p-4 transition-colors", menor ? "border-[#F2C1C0] bg-[#FFF7F7]" : alto ? "border-[#F6D9B8] bg-[#FFF9F1]" : "border-[#E9E6F4] bg-[#F9F8FD] focus-within:border-[#B9A9F8]")}>
-        <div className="flex items-center justify-between">
-          <label htmlFor="terreno-lectura" className="text-[13px] font-medium">
-            Lectura del medidor
-          </label>
-          <span className={cn("text-xs", GRIS)}>m³</span>
-        </div>
-        <input
-          id="terreno-lectura"
-          ref={inputRef}
-          autoFocus
-          inputMode="numeric"
-          autoComplete="off"
-          value={valor === "" ? "" : miles(Number(valor))}
-          onChange={(e) => cambiar(e.target.value.replace(/\D/g, "").slice(0, 7), obs)}
-          placeholder="Escribe el número"
-          className="mt-1 w-full bg-transparent text-center text-[46px] font-semibold tracking-tight text-[#15132B] tabular-nums outline-none placeholder:text-[22px] placeholder:font-medium placeholder:text-[#C9C6D8]"
-        />
-        <div className="mt-2 grid grid-cols-2 border-t border-[#E9E6F4] pt-3 text-center">
-          <div>
-            <p className={cn("text-xs", GRIS)}>Anterior</p>
-            <p className="font-semibold tabular-nums">{anterior ? miles(anterior.valor) : "—"}</p>
-            <p className={cn("text-[11px]", GRIS)}>{anterior ? `${formatearPeriodo(anterior.periodo)}${anterior.origen === "BOLETA" ? " · su boleta" : ""}` : "primera lectura"}</p>
-          </div>
-          <div className="border-l border-[#E9E6F4]">
-            <p className={cn("text-xs", GRIS)}>Consumo</p>
-            <p className={cn("font-semibold tabular-nums", menor ? "text-[#A32020]" : alto ? "text-[#B86400]" : consumo !== null ? "text-[#075A3C]" : "text-[#B4B2C4]")}>
-              {!anterior && v !== null ? "Inicial" : consumo === null ? "—" : `${consumo > 0 ? "+" : ""}${miles(consumo)} m³`}
-            </p>
-            <p className={cn("text-[11px]", GRIS)}>{socio.promedio != null ? `promedio ${miles(socio.promedio)} m³` : "sin promedio"}</p>
-          </div>
-        </div>
-      </div>
-
       {/* Sin lectura anterior: puede ser el punto de partida del medidor. La directiva la aprueba sin cobrar nada. */}
       {!anterior && !cambio && <input type="hidden" name="comoInicial" value="on" />}
 
-      {bloqueado ? (
-        <p role="alert" className="mt-2 flex items-start gap-1.5 text-[13px] leading-snug text-[#A32020]">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          Este socio ya tiene una lectura por revisar en {formatearPeriodo(periodo)}. Espera a que se revise antes de cargar otra.
-        </p>
-      ) : yaAprobada ? (
-        <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-snug text-[#8F4400]">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          Este socio ya tiene su lectura de {formatearPeriodo(periodo)} aprobada.
-        </p>
-      ) : (
-        <p role={aviso ? "alert" : undefined} className={cn("mt-2 flex items-start gap-1.5 text-[13px] leading-snug", menor ? "text-[#A32020]" : alto ? "text-[#8F4400]" : GRIS)}>
-          {menor ? (
-            <>
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>
-                Es menor que la anterior ({miles(anterior?.valor ?? 0)}). Revisa el número; si cambiaron el medidor, anótalo en la observación. {confirmar && "Toca otra vez para guardarla igual."}
-              </span>
-            </>
-          ) : alto ? (
-            <>
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>
-                Consumo {Math.round((consumo ?? 0) / (socio.promedio ?? 1))}× su promedio. {confirmar ? "Toca otra vez para guardarla igual." : "Revisa el número."}
-              </span>
-            </>
-          ) : anterior ? (
-            `Debe ser ${miles(anterior.valor)} o más.`
-          ) : (
-            "Primera lectura de este socio: la directiva la usa como punto de partida."
-          )}
-        </p>
-      )}
-
-      {anterior &&
-        (cambio ? (
-          <div className="mt-3 rounded-xl border border-[#E9E6F4] bg-[#F9F8FD] p-3">
-            <div className="flex items-center justify-between">
-              <label htmlFor="terreno-final" className="text-[13px] font-medium">
-                Medidor viejo: lo que marcaba al retirarlo
-              </label>
-              <button type="button" onClick={() => { setCambio(false); setFinalViejo(""); }} className="text-xs font-semibold text-[#2A07A8] hover:underline">
-                Quitar
+      <div className="body">
+        {repetir && (
+          <p className="ban bad">
+            Repetir: se rechazó {miles(repetir.valor)} m³{repetir.motivo ? ` («${repetir.motivo}»)` : ""}.
+          </p>
+        )}
+        {children}
+        <div className="card" data-tour="ter-medidor">
+          <div className="top">
+            <span>Lectura, m³</span>
+            <div className="acts">
+              <button type="button" className={cn("chip", obs && "done")} onClick={() => setHoja("obs")}>
+                {obs ? "Observación ✓" : "Observación"}
               </button>
+              {anterior && (
+                <button type="button" className={cn("chip", cambio && "done")} onClick={() => setHoja("medidor")}>
+                  {cambio ? "Medidor nuevo ✓" : "Cambió medidor"}
+                </button>
+              )}
             </div>
+          </div>
+          <div className="dig" role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
+            {Array.from({ length: largo }, (_, k) => {
+              const c = valor.padStart(largo, " ")[k];
+              return (
+                <span key={k} aria-hidden className={c === " " ? "e" : undefined}>
+                  {c === " " ? "0" : c}
+                </span>
+              );
+            })}
+          </div>
+          <div className="campo">
             <input
-              id="terreno-final"
+              autoFocus
               inputMode="numeric"
               autoComplete="off"
-              value={finalViejo === "" ? "" : miles(Number(finalViejo))}
-              onChange={(e) => setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7))}
-              placeholder={`${miles(anterior.valor)} o más`}
-              className="mt-1 w-full bg-transparent text-xl font-semibold tabular-nums outline-none placeholder:text-base placeholder:font-medium placeholder:text-[#C9C6D8]"
+              aria-label="Lectura en metros cúbicos"
+              placeholder="0000"
+              value={valor}
+              onChange={(e) => cambiar(e.target.value.replace(/\D/g, "").slice(0, 7), obs)}
+              onKeyDown={(e) => e.key === "Escape" && cambiar("", obs)}
             />
-            <p className={cn("mt-1 text-[12px] leading-snug", finalMenor ? "text-[#A32020]" : GRIS)}>
-              {finalMenor
-                ? `No puede ser menor que la anterior (${miles(anterior.valor)}).`
-                : "El medidor nuevo parte en 0: arriba anota lo que marca ahora. El consumo suma ambos tramos."}
-            </p>
+            <span>m³</span>
           </div>
-        ) : (
-          <button type="button" onClick={() => setCambio(true)} className="mt-3 flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-[#2A07A8] hover:underline">
-            <RotateCcw className="size-4" aria-hidden />
-            Cambiaron el medidor
+          <div className="stats">
+            <div>
+              {cambio ? "Inicial nuevo" : "Anterior"}
+              <b>{cambio ? 0 : anterior ? miles(anterior.valor) : "—"}</b>
+            </div>
+            <div>
+              Consumo<b>{consumo === null || consumo < 0 ? "—" : `${miles(consumo)} m³`}</b>
+            </div>
+            <div>
+              Promedio<b>{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="vw">
+        <p role="status" className={cn("val", clase)}>
+          {clase === "ok" ? <Check className="size-4 shrink-0" aria-hidden /> : clase ? <AlertTriangle className="size-4 shrink-0" aria-hidden /> : null}
+          {mensaje}
+        </p>
+      </div>
+      <div className="kp">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
+          <button key={n} type="button" onClick={() => tecla(n)}>
+            {n}
           </button>
         ))}
-
-      {obs === null ? (
-        <button type="button" onClick={() => cambiar(valor, "")} className="mt-3 flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-[#2A07A8] hover:underline">
-          <MessageSquarePlus className="size-4" aria-hidden />
-          Agregar observación
+        <button type="button" onClick={() => cambiar("", obs)} style={{ fontSize: 14 }}>
+          Borrar todo
         </button>
-      ) : (
-        <div className="relative mt-3">
-          <Textarea autoFocus aria-label="Observación" value={obs} onChange={(e) => cambiar(valor, e.target.value)} rows={2} maxLength={300} placeholder="Ej.: medidor empañado, cambiaron el medidor, perro suelto…" className="min-h-[68px] rounded-lg border-[#E4E1F0] pr-9 text-base shadow-none md:text-sm" />
-          <button type="button" aria-label="Quitar observación" onClick={() => cambiar(valor, null)} className="absolute top-2 right-2 rounded-md p-1 text-[#8A8799] hover:bg-[#F2F1F7]">
-            <X className="size-3.5" />
-          </button>
+        <button type="button" onClick={() => tecla("0")}>
+          0
+        </button>
+        <button type="button" aria-label="Borrar" onClick={() => cambiar(valor.slice(0, -1), obs)}>
+          <Delete className="size-6" />
+        </button>
+      </div>
+      <div className="act" data-tour="ter-botones">
+        <button type="button" className="btn sec" onClick={onSaltar}>
+          <SkipForward className="size-5" aria-hidden />
+          Saltar
+        </button>
+        <button type="submit" className={cn("btn pri", confirmar && "aviso")} disabled={!puede || pendiente}>
+          {confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
+        </button>
+      </div>
+
+      {hoja && (
+        // Enter dentro de la hoja no debe registrar la lectura.
+        <div className="sheet" onClick={(e) => e.target === e.currentTarget && setHoja(null)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && e.preventDefault()}>
+          <div className="in" role="dialog" aria-modal="true" aria-label={hoja === "obs" ? "Observación del medidor" : "Cambio de medidor"}>
+            {hoja === "obs" ? (
+              <>
+                <h4>Observación del medidor</h4>
+                <p>El comité la verá junto a la lectura.</p>
+                <div className="tg">
+                  {ETIQUETAS.map((t) => (
+                    <button key={t} type="button" className={obs.split(" · ").includes(t) ? "sel" : undefined} onClick={() => etiquetar(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <label className="fl">
+                  Detalle
+                  <textarea rows={3} maxLength={300} value={obs} onChange={(e) => cambiar(valor, e.target.value)} />
+                </label>
+                <div className="sbt">
+                  <button type="button" className="btn sec" onClick={() => { cambiar(valor, ""); setHoja(null); }}>
+                    Quitar
+                  </button>
+                  <button type="button" className="btn pri" onClick={() => setHoja(null)}>
+                    Guardar observación
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h4>Cambio de medidor</h4>
+                <p>El medidor nuevo parte en 0. El consumo suma ambos tramos.</p>
+                <label className="fl">
+                  Lectura final del medidor antiguo
+                  <input inputMode="numeric" autoFocus value={finalViejo} placeholder={`${miles(anterior?.valor ?? 0)} o más`} onChange={(e) => { setCambio(true); setConfirmar(false); setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
+                </label>
+                <div className="sbt">
+                  <button type="button" className="btn sec" onClick={() => { setCambio(false); setFinalViejo(""); setHoja(null); }}>
+                    Quitar
+                  </button>
+                  <button type="button" className="btn pri" disabled={finalMalo} onClick={() => { setCambio(true); setHoja(null); }}>
+                    Guardar cambio
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
-
-      <div data-tour="ter-botones" className="mt-4 grid grid-cols-[auto_1fr] gap-2">
-        <Button type="button" variant="outline" onClick={onSaltar} className="h-12 rounded-xl border-[#E4E1F0] px-4 font-semibold">
-          <SkipForward />
-          Saltar
-        </Button>
-        <Button type="submit" disabled={!puede || pendiente} className={cn("h-12 rounded-xl text-[15px] font-semibold", confirmar && "bg-[#B86400] hover:bg-[#B86400]/90")}>
-          {pendiente && <Loader2 className="animate-spin" />}
-          {confirmar ? "Guardar igual" : enLinea ? "Registrar y seguir" : "Guardar y seguir"}
-          <kbd className="ml-1 hidden items-center rounded bg-white/20 px-1.5 py-0.5 font-sans text-[11px] lg:inline-flex">
-            <CornerDownLeft className="size-3" aria-hidden />
-            <span className="sr-only">Enter</span>
-          </kbd>
-        </Button>
-      </div>
-      {!enLinea && <p className={cn("mt-2 text-center text-xs", GRIS)}>Sin señal: queda guardada en el teléfono.</p>}
     </form>
   );
 }
@@ -390,26 +381,19 @@ export function LecturaForm({
   const router = useRouter();
   const enviandoCola = useRef(false);
   const [enviando, setEnviando] = useState(false);
-  const [pestana, setPestana] = useState<"cargar" | "historial">("cargar");
+  const [pestana, setPestana] = useState<"parada" | "ruta" | "mias">("parada");
   const [periodo, setPeriodo] = useState(periodoActual);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [saltados, setSaltados] = useState<string[]>([]);
   const [formKey, setFormKey] = useState(0);
-  const [buscando, setBuscando] = useState(false);
-  const [verCompleta, setVerCompleta] = useState(false);
-  const filaActual = useRef<HTMLLIElement | null>(null);
-  const [busca, setBusca] = useState("");
   // Lo que se cargó en esta sesión: cuenta de inmediato en la ruta, sin esperar a recargar.
   const [marcados, setMarcados] = useState<string[]>([]);
   const [ultimo, setUltimo] = useState<{ nombre: string; enCola: boolean } | null>(null);
   const [rechazadas, setRechazadas] = useState<Rechazada[]>([]);
   const [busquedaLecturas, setBusquedaLecturas] = useState("");
-  const [vista, setVista] = useState<"todas" | "local">("todas");
   const [verRutas, setVerRutas] = useState(false);
-
-  useEffect(() => {
-    if (verCompleta) filaActual.current?.scrollIntoView({ block: "center" });
-  }, [verCompleta]);
+  const [filtro, setFiltro] = useState<"LOCAL" | "PENDIENTE" | "APROBADA" | "RECHAZADA" | null>(null);
+  const { toggleSidebar } = useSidebar();
 
   // Las ubicaciones marcadas sin señal se envían solas al abrir la pantalla y cuando vuelve la conexión.
   useEffect(() => {
@@ -467,13 +451,8 @@ export function LecturaForm({
   const pct = socios.length ? Math.round((leidosN / socios.length) * 100) : 0;
   const yaLeido = actual ? (estadoPorClave.get(clave(actual.id, periodo)) ?? null) : null;
 
-  const tBusca = sinTildes(busca.trim());
-  const encontrados = pendientes.filter((s) => !tBusca || sinTildes(`${s.nombre} ${s.rut ?? ""} ${s.rut ? formatearRut(s.rut) : ""} ${s.numeroCliente ?? ""}`).includes(tBusca));
-
   function limpiar() {
     setElegidoId(null);
-    setBuscando(false);
-    setBusca("");
     setFormKey((k) => k + 1);
     borrarBorrador();
   }
@@ -487,10 +466,8 @@ export function LecturaForm({
 
   function irA(id: string) {
     setElegidoId(id);
-    setBuscando(false);
-    setBusca("");
     setFormKey((k) => k + 1);
-    setPestana("cargar");
+    setPestana("parada");
   }
 
   function guardarSinConexion(formData: FormData): EstadoForm {
@@ -607,12 +584,10 @@ export function LecturaForm({
   }, [cola, recientes, socios]);
 
   const buscandoLecturas = busquedaLecturas.trim() !== "";
-  const mostradas = useMemo(() => {
-    const q = sinTildes(busquedaLecturas.trim());
-    return items.filter((l) => (vista === "todas" || l.estado === "LOCAL") && (q ? sinTildes(`${l.socio} ${formatearPeriodo(l.periodo)} ${l.valor}`).includes(q) : l.periodo === periodo));
-  }, [items, busquedaLecturas, vista, periodo]);
+  const q = sinTildes(busquedaLecturas.trim());
+  const mostradas = items.filter((l) => (!filtro || l.estado === filtro) && (q ? sinTildes(`${l.socio} ${formatearPeriodo(l.periodo)} ${l.valor}`).includes(q) : l.periodo === periodo));
   const delMes = items.filter((l) => l.periodo === periodo);
-  const nSinEnviar = items.filter((l) => l.estado === "LOCAL" && l.periodo === periodo).length;
+  const cuantas = (e: ItemLectura["estado"]) => delMes.filter((l) => l.estado === e).length;
   const nBadge = porRepetir.length + cola.length;
 
   // Sin padrón no hay a quién tomarle la lectura: se dice claro, en vez de un
@@ -621,454 +596,344 @@ export function LecturaForm({
     return <SinSocios puedeCargar={puedeCargarSocios} />;
   }
 
-  return (
-    <>
-      {/* Celular: una pestaña a la vez, como app. Escritorio (md:): dos columnas, para cargar a la izquierda y las
-          lecturas a la derecha. */}
-      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4 pb-24 md:grid md:max-w-[1080px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-6 md:pb-0">
-        <div className="flex items-center gap-3 md:col-span-2">
-          <div className="min-w-0 flex-1 leading-tight">
-            <h1 className="truncate text-[22px] font-semibold tracking-tight">Modo terreno</h1>
-            <p className={cn("truncate text-[13px]", GRIS)}>Carga lecturas aunque no haya señal · <span className="capitalize">{nombreMes(periodo)}</span></p>
-          </div>
-          <span data-tour="ter-estado" className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold", enLinea ? "bg-[#E6F6EF] text-[#075A3C]" : "bg-[#FFF3E5] text-[#8F4400]")}>
-            {enLinea ? <Wifi className="size-3.5" aria-hidden /> : <CloudOff className="size-3.5" aria-hidden />}
-            {enLinea ? "En línea" : "Sin conexión"}
+  const ESTADOS = [
+    ["LOCAL", "Sin enviar", "p", "#9a5b00", "Sin enviar"],
+    ["PENDIENTE", "Por aprobar", "q", "#1f4fd1", "Por aprobar"],
+    ["APROBADA", "Aprobadas", "a", "#0b7a46", "Aprobada"],
+    ["RECHAZADA", "Rechazadas", "r", "#c2132f", "Rechazada"],
+  ] as const;
+  const orden = { RECHAZADA: 0, LOCAL: 1, PENDIENTE: 2, APROBADA: 3 };
+  const ordenadas = [...mostradas].sort((a, b) => orden[a.estado] - orden[b.estado]);
+  const posicion = actual ? socios.findIndex((s) => s.id === actual.id) + 1 : 0;
+  const despues = ruta.find((s) => s.id !== actual?.id) ?? null;
+  const nombreRuta = rutaActiva ? rutaActiva.nombre : "Todos los socios";
+  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
+  const subtitulo =
+    pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length} paradas` : formatearPeriodo(periodo);
+  const red = (
+    <span data-tour="ter-estado" className={cn("net", enLinea ? "on" : "off")}>
+      {enLinea ? "En línea" : "Sin señal"}
+    </span>
+  );
+
+  const ficha = actual && (
+    <div className="card">
+      <div className="so">
+        <AvatarSocio id={actual.id} nombre={actual.nombre} className="size-11 text-sm" />
+        <div>
+          <span className="m">
+            {actual.numeroCliente ? `N.º ${actual.numeroCliente}` : "Sin número"}
+            {actual.rut ? ` · ${formatearRut(actual.rut)}` : ""}
+            {actual.tipo === "USUARIO" ? " · Usuario" : ""}
           </span>
+          <b>{actual.nombre}</b>
         </div>
+      </div>
+      <div className="loc">
+        <UbicacionSocioCampo key={actual.id} socioId={actual.id} nombre={actual.nombre} ubicacion={actual.ubicacion ?? null} />
+      </div>
+      {despues && (
+        <p className="nx">
+          Después: <b>{despues.nombre}</b>
+        </p>
+      )}
+    </div>
+  );
 
-        {(cola.length > 0 || enviando) && (
-          <div className={cn("flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] md:col-span-2", enLinea ? "border-[#D7EFE4] bg-[#F3FBF7]" : "border-[#F6E2C8] bg-[#FFF9F1]")}>
-            {enviando ? <RefreshCw className="size-4 shrink-0 animate-spin text-[#0A7A52]" aria-hidden /> : <Smartphone className={cn("size-4 shrink-0", enLinea ? "text-[#0A7A52]" : "text-[#B86400]")} aria-hidden />}
-            <span className={cn("flex-1", enLinea ? "text-[#075A3C]" : "text-[#7A3B00]")} role="status">
-              {enviando ? (
-                "Enviando lecturas…"
-              ) : (
-                <>
-                  <b className="font-semibold">
-                    {cola.length} lectura{cola.length === 1 ? "" : "s"}
-                  </b>{" "}
-                  guardada{cola.length === 1 ? "" : "s"} en el teléfono. {enLinea ? "" : "Se enviarán solas cuando vuelva la señal."}
-                </>
-              )}
-            </span>
-            {enLinea && !enviando && (
-              <Button size="sm" onClick={() => void enviarCola()} className="h-8 rounded-lg bg-[#0A9B68] px-3 text-xs font-semibold hover:bg-[#0A9B68]/90">
-                <CloudUpload className="size-3.5" />
-                Enviar ahora
-              </Button>
-            )}
+  return (
+    <div className="terreno">
+      <header className="hd">
+        <button type="button" className="ib" aria-label="Menú" onClick={toggleSidebar}>
+          <Menu className="size-5" />
+        </button>
+        <div className="t">
+          <b>{titulo}</b>
+          <span>{subtitulo}</span>
+        </div>
+        {red}
+      </header>
+      <div className="pb" role="progressbar" aria-label="Avance de tu ruta" aria-valuenow={leidosN} aria-valuemin={0} aria-valuemax={socios.length}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+
+      <div className="zona">
+        <aside className="lado">
+          <h1>Modo terreno</h1>
+          <p>
+            Carga aunque no haya señal · <span className="capitalize">{nombreMes(periodo)}</span>
+          </p>
+          <div className="card" style={{ background: "var(--bg)" }}>
+            <b style={{ fontSize: 18 }}>{leidosN}</b> de {socios.length} lecturas
+            <div className="bar">
+              <i style={{ width: `${pct}%`, background: "var(--brand)" }} />
+            </div>
           </div>
-        )}
+          {red}
+          <button type="button" className={cn("btn sec", pestana !== "mias" && "sel")} onClick={() => setPestana("ruta")}>
+            Ruta
+          </button>
+          <button type="button" className={cn("btn sec", pestana === "mias" && "sel")} onClick={() => setPestana("mias")}>
+            Mis lecturas{nBadge > 0 ? ` · ${nBadge}` : ""}
+          </button>
+        </aside>
 
-        {/* ─── Cargar ─── */}
-        <div className={cn("flex-col gap-4", pestana === "cargar" ? "flex" : "hidden md:flex")}>
-          <section aria-label="Ruta del mes" data-tour="ter-ruta" className={cn("rounded-2xl bg-card p-4 sm:p-5", SOMBRA)}>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <label htmlFor="terreno-periodo" className={cn("text-[13px] font-medium", GRIS)}>
-                  Tu ruta de {nombreMes(periodo)}
-                </label>
-                <p className="mt-0.5 text-[26px] leading-none font-semibold tabular-nums">
-                  {leidosN} <span className={cn("text-base font-medium", GRIS)}>de {socios.length}</span>
-                </p>
-              </div>
-              <div className={cn("text-right text-[13px]", GRIS)}>
-                {marcados.length > 0 && <span className="mb-0.5 block font-semibold text-[#075A3C]">+{marcados.length} hoy</span>}
-                <b className="font-semibold text-[#15132B] tabular-nums">{pct}%</b> · {pendientes.length === 0 ? "ruta completa" : `faltan ${pendientes.length}`}
-              </div>
-            </div>
-            <div role="progressbar" aria-label="Avance de tu ruta" aria-valuenow={leidosN} aria-valuemin={0} aria-valuemax={socios.length} className="mt-3 h-2 overflow-hidden rounded-full bg-[#EEEBF7]">
-              <span className="block h-full rounded-full bg-gradient-to-r from-[#6B46F5] to-[#3A0CE3]" style={{ width: `${leidosN > 0 ? Math.max(pct, 2) : 0}%` }} />
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setVerRutas(true)} className="flex h-9 max-w-full items-center gap-1.5 rounded-full bg-[#F4F3F9] px-3 text-xs font-semibold text-[#2A07A8]">
-              <Route className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{rutaActiva ? rutaActiva.nombre : "Todos los socios"}</span>
-              <span className="font-normal text-[#5B5970]">· {rutas.length > 0 ? "Cambiar ruta" : "Rutas"}</span>
-            </button>
-            <button type="button" onClick={() => setVerCompleta(true)} className="flex h-9 items-center gap-1.5 rounded-full bg-[#F4F3F9] px-3 text-xs font-semibold text-[#2A07A8]">
-              <ListChecks className="size-3.5 shrink-0" aria-hidden />
-              Ver la ruta
-            </button>
-            <div className="relative w-fit">
-              <span className="flex h-9 items-center gap-1 rounded-full bg-[#F4F3F9] px-3 text-xs font-semibold text-[#2A07A8]">Cambiar mes</span>
-              <input
-                id="terreno-periodo"
-                type="month"
-                value={periodo}
-                onChange={(e) => {
-                  if (e.target.value) setPeriodo(e.target.value);
-                  limpiar();
-                  setSaltados([]);
-                  setUltimo(null);
-                }}
-                // En el computador, tocar el campo invisible no abre el calendario solo: se abre a mano.
-                onClick={(e) => {
-                  try {
-                    e.currentTarget.showPicker();
-                  } catch {
-                    /* el navegador lo abre por su cuenta */
-                  }
-                }}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </div>
-            </div>
-          </section>
-
-          {verRutas && (
-            <RutasPanel
-              socios={todosLosSocios.map((s) => ({ id: s.id, nombre: s.nombre, numeroCliente: s.numeroCliente, lat: s.ubicacion?.lat ?? null, lng: s.ubicacion?.lng ?? null }))}
-              rutas={rutas}
-              esAdmin={esAdmin}
-              elegida={rutaActiva?.id ?? ""}
-              onElegir={(id) => {
-                guardarRutaElegida(id);
-                limpiar();
-                setSaltados([]);
-                setUltimo(null);
-              }}
-              onCerrar={() => setVerRutas(false)}
-            />
-          )}
-
+        {/* ─── Parada ─── */}
+        <section aria-label="Parada actual" className={cn("col parada", pestana !== "parada" && "oculta")}>
           {ultimo && (
-            <p role="status" className="flex items-center gap-2 rounded-xl bg-[#E6F6EF] px-4 py-2 text-[13px] font-semibold text-[#075A3C]">
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">{ultimo.enCola ? `${ultimo.nombre}: guardada en este teléfono, se envía al volver la señal` : `${ultimo.nombre} registrado, pendiente de revisión`}</span>
+            <p role="status" className="ban ok" style={{ margin: "8px 12px 0" }}>
+              <Check className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{ultimo.enCola ? `${ultimo.nombre}: guardada en el teléfono` : `${ultimo.nombre}: guardada`}</span>
             </p>
           )}
-
           {estado && !estado.ok && (
-            <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-[13px] text-destructive">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p role="alert" className="ban bad" style={{ margin: "8px 12px 0" }}>
               {estado.error}
             </p>
           )}
-
           {!actual ? (
-            <div className={cn("flex flex-col items-center gap-2 rounded-2xl bg-card px-6 py-10 text-center", SOMBRA)}>
-              <PartyPopper className="size-9 text-primary" aria-hidden />
-              <p className="text-lg font-semibold">¡Ruta terminada!</p>
-              <p className={cn("text-sm", GRIS)}>{cola.length > 0 ? "Recuerda enviar las lecturas cuando tengas señal." : `Todos los socios tienen lectura en ${formatearPeriodo(periodo)}.`}</p>
-            </div>
-          ) : (
-            <div className={cn("overflow-hidden rounded-2xl bg-card", SOMBRA)}>
-              <div className="flex items-center gap-3 p-4 pb-3 sm:p-5 sm:pb-3">
-                <AvatarSocio id={actual.id} nombre={actual.nombre} className="size-11 text-sm" />
-                <div className="min-w-0 flex-1">
-                  <p className={cn("text-xs font-medium", GRIS)}>{elegido ? "Socio elegido" : "Siguiente socio"}</p>
-                  <p className="truncate text-[17px] leading-tight font-semibold">{actual.nombre}</p>
-                  <p className={cn("mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]", GRIS)}>
-                    {actual.numeroCliente ? `Cliente N° ${actual.numeroCliente}` : "Sin número"}
-                    {actual.rut ? (
-                      <span>· {formatearRut(actual.rut)}</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#FFF3E5] px-1.5 py-px text-[11px] font-semibold text-[#8F4400]">
-                        <AlertTriangle className="size-3" aria-hidden />
-                        Sin RUT
-                      </span>
-                    )}
-                    {actual.tipo === "USUARIO" && <span>· Usuario</span>}
-                  </p>
-                </div>
-                <Button type="button" variant="outline" size="icon" aria-label="Buscar otro socio de la ruta" onClick={() => setBuscando(true)} className="size-11 shrink-0 rounded-xl border-[#E4E1F0]">
-                  <Search className="size-5" />
-                </Button>
+            <div className="body">
+              <div className="card" style={{ textAlign: "center", padding: 32 }}>
+                <b>Ruta completa</b>
+                <p>{cola.length > 0 ? "Quedan lecturas por enviar." : `Todos tienen lectura en ${formatearPeriodo(periodo)}.`}</p>
               </div>
-              <UbicacionSocioCampo key={actual.id} socioId={actual.id} nombre={actual.nombre} ubicacion={actual.ubicacion ?? null} />
-
-              {enNavegador ? (
-                <FormularioLectura
-                  key={`${actual.id}-${periodo}-${formKey}`}
-                  socio={actual}
-                  periodo={periodo}
-                  enLinea={enLinea}
-                  repetir={porRepetirMap.get(actual.id) ?? null}
-                  bloqueado={yaLeido === "PENDIENTE" || !periodoValido}
-                  yaAprobada={yaLeido === "APROBADA"}
-                  pendiente={pendiente}
-                  accion={accion}
-                  onSaltar={saltar}
-                />
-              ) : (
-                <div className="px-4 pb-4 sm:px-5 sm:pb-5" aria-hidden>
-                  <div className="h-[200px] rounded-xl bg-[#F9F8FD]" />
-                </div>
-              )}
-
-              {ruta.length > 1 && (
-                <div className="border-t border-[#F0EEF6] bg-[#FAFAFD] px-4 py-3 sm:px-5">
-                  <p className={cn("mb-1 text-xs font-semibold tracking-wide uppercase", GRIS)}>Próximos</p>
-                  <ul>
-                    {ruta
-                      .filter((s) => s.id !== actual.id)
-                      .slice(0, 3)
-                      .map((p) => (
-                        <li key={p.id}>
-                          <button type="button" onClick={() => irA(p.id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                            <AvatarSocio id={p.id} nombre={p.nombre} className="size-8 text-[10px]" />
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.nombre}</span>
-                            <span className={cn("text-xs tabular-nums", porRepetirMap.has(p.id) ? "text-[#A32020]" : GRIS)}>{porRepetirMap.has(p.id) ? "por repetir" : p.numeroCliente ? `N° ${p.numeroCliente}` : ""}</span>
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                </div>
-              )}
             </div>
+          ) : enNavegador ? (
+            <FormularioLectura
+              key={`${actual.id}-${periodo}-${formKey}`}
+              socio={actual}
+              periodo={periodo}
+              enLinea={enLinea}
+              repetir={porRepetirMap.get(actual.id) ?? null}
+              bloqueado={yaLeido === "PENDIENTE" || !periodoValido}
+              yaAprobada={yaLeido === "APROBADA"}
+              pendiente={pendiente}
+              accion={accion}
+              onSaltar={saltar}
+            >
+              {ficha}
+            </FormularioLectura>
+          ) : (
+            <div className="body">{ficha}</div>
           )}
+        </section>
 
-          <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
-
-          {rechazadas.length > 0 && (
-            <section className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
-              <h2 className="text-[0.95rem] font-semibold text-destructive">No se pudieron registrar</h2>
-              <ul className="mt-2 flex flex-col gap-1 text-[0.85rem]">
-                {rechazadas.map((r) => (
-                  <li key={r.lectura.idLocal}>
-                    {r.lectura.socioNombre} · {r.lectura.periodo} · lectura {r.lectura.valor}: {r.error}
-                  </li>
-                ))}
-              </ul>
-              <Button type="button" variant="outline" className="mt-4" onClick={() => setRechazadas([])}>
-                Entendido
-              </Button>
-            </section>
-          )}
-        </div>
+        {/* ─── Ruta ─── (en el computador se ve al centro mientras no se pidan «Mis lecturas») */}
+        <section aria-label="Ruta" data-tour="ter-ruta" className={cn("col medio ruta", pestana !== "ruta" && "oculta", pestana === "parada" && "defecto")}>
+          <div className="body">
+            <div className="filtros">
+              <button type="button" className="chip" onClick={() => setVerRutas(true)}>
+                {nombreRuta} · Cambiar ruta
+              </button>
+              <label className="chip">
+                <span className="capitalize">{nombreMes(periodo)}</span> · Cambiar mes
+                <input
+                  type="month"
+                  aria-label="Mes de las lecturas"
+                  value={periodo}
+                  onChange={(e) => {
+                    if (e.target.value) setPeriodo(e.target.value);
+                    limpiar();
+                    setSaltados([]);
+                    setUltimo(null);
+                  }}
+                  // Tocar el campo invisible no siempre abre el calendario: se abre a mano.
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker();
+                    } catch {
+                      /* el navegador lo abre por su cuenta */
+                    }
+                  }}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+            <CroquisRuta
+              nombre={nombreRuta}
+              color="#3607f3"
+              seguirme={pestana === "ruta"}
+              puntos={socios.flatMap((s, i) =>
+                s.ubicacion ? [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado: estadoPorClave.has(clave(s.id, periodo)) ? ("hecho" as const) : s.id === actual?.id ? ("actual" as const) : ("pendiente" as const) }] : []
+              )}
+              faltan={socios.filter((s) => !s.ubicacion).length}
+            />
+            <div className="rsum">
+              <div>
+                <b>{leidosN}</b>Listas
+              </div>
+              <div>
+                <b>{pendientes.filter((s) => saltados.includes(s.id)).length}</b>Saltadas
+              </div>
+              <div>
+                <b>{pendientes.filter((s) => !saltados.includes(s.id)).length}</b>Faltan
+              </div>
+            </div>
+            <div className="lst">
+              {socios.map((s, i) => {
+                const hecho = estadoPorClave.has(clave(s.id, periodo));
+                const t = hecho ? "ok" : s.id === actual?.id ? "cu" : saltados.includes(s.id) ? "sk" : "";
+                return (
+                  <button key={s.id} type="button" className={cn("stop", t)} disabled={hecho} onClick={() => irA(s.id)}>
+                    <span className="nb">{hecho ? <Check className="size-4" aria-label="Listo" /> : t === "sk" ? "–" : i + 1}</span>
+                    <span className="n">
+                      <b>{s.nombre}</b>
+                      <span>{porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}</span>
+                    </span>
+                    {t === "cu" && <em>Ahora</em>}
+                  </button>
+                );
+              })}
+            </div>
+            <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
+          </div>
+        </section>
 
         {/* ─── Mis lecturas ─── */}
-        <section className={cn("flex-col gap-4 md:sticky md:top-4 md:max-h-[calc(100vh-6rem)] md:overflow-y-auto", pestana === "historial" ? "flex" : "hidden md:flex")}>
-          {porRepetir.length > 0 && (
-            <div className={cn("overflow-hidden rounded-2xl bg-card", SOMBRA)}>
-              <div className="flex items-center gap-2 border-b border-[#F6D3D2] bg-[#FFF5F5] px-4 py-3 sm:px-5">
-                <RotateCcw className="size-4 text-[#A32020]" aria-hidden />
-                <h2 className="flex-1 text-[15px] font-semibold text-[#8A1F1F]">
-                  Por repetir <span className="font-normal">· {porRepetir.length}</span>
-                </h2>
-              </div>
-              <ul className="divide-y divide-[#F3F1F8]">
-                {porRepetir.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <AvatarSocio id={p.id} nombre={p.nombre} className="size-9" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{p.nombre}</span>
-                      <span className="block truncate text-xs text-[#A32020]">{porRepetirMap.get(p.id)?.motivo ?? "La directiva rechazó la lectura"}</span>
-                    </span>
-                    <Button size="sm" onClick={() => irA(p.id)} className="h-9 shrink-0 rounded-lg px-3 text-xs font-semibold">
-                      Volver a leer
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className={cn("overflow-hidden rounded-2xl bg-card", SOMBRA)}>
-            <div className="flex flex-col gap-3 border-b border-[#F0EEF6] p-4 sm:px-5">
-              <h2 className="text-[15px] font-semibold">
-                Tus lecturas de {nombreMes(periodo)} <span className={cn("font-normal", GRIS)}>· {delMes.length}</span>
-              </h2>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input aria-label="Buscar entre tus lecturas" value={busquedaLecturas} onChange={(e) => setBusquedaLecturas(e.target.value)} placeholder="Buscar socio o mes" className="h-11 rounded-xl border-[#E4E1F0] bg-white pl-9 text-base shadow-none md:text-sm" />
-              </div>
-              <div role="tablist" aria-label="Filtro" className="grid grid-cols-2 gap-1 rounded-lg bg-[#F4F3F9] p-1">
-                {(
-                  [
-                    ["todas", "Todas", delMes.length],
-                    ["local", "Sin enviar", nSinEnviar],
-                  ] as const
-                ).map(([k, t, n]) => (
-                  <button key={k} type="button" role="tab" aria-selected={vista === k} onClick={() => setVista(k)} className={cn("h-9 rounded-md text-[13px] font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", vista === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}>
-                    {t} <span className={cn("text-xs font-medium tabular-nums", vista === k ? "text-[#6B46F5]" : "text-[#A19FB2]")}>{n}</span>
+        <section aria-label="Mis lecturas" className={cn("col medio", pestana !== "mias" && "oculta")}>
+          <div className="body">
+            {cola.length > 0 || enviando ? (
+              <div className="ban">
+                <CloudOff className="size-5 shrink-0" aria-hidden />
+                <span role="status">{enviando ? "Enviando lecturas…" : `${cola.length} ${cola.length === 1 ? "lectura espera señal" : "lecturas esperan señal"}.`}</span>
+                {enLinea && !enviando && (
+                  <button type="button" className="chip" onClick={() => void enviarCola()}>
+                    Enviar ahora
                   </button>
+                )}
+              </div>
+            ) : (
+              enLinea && (
+                <div className="ban ok">
+                  <Check className="size-5 shrink-0" aria-hidden />
+                  <span>Todo enviado al comité.</span>
+                </div>
+              )
+            )}
+            {rechazadas.length > 0 && (
+              <div className="ban bad">
+                <span>
+                  {rechazadas.map((r) => (
+                    <span key={r.lectura.idLocal} className="block">
+                      {r.lectura.socioNombre}: {r.error}
+                    </span>
+                  ))}
+                </span>
+                <button type="button" className="chip" onClick={() => setRechazadas([])}>
+                  Entendido
+                </button>
+              </div>
+            )}
+            <div className="card prog">
+              <div className="r">
+                <span>Lecturas de {nombreMes(periodo)}</span>
+                <span>
+                  <b>{delMes.length}</b> de {socios.length}
+                </span>
+              </div>
+              <div className="bar">
+                {ESTADOS.map(([k, , , color]) => (
+                  <i key={k} style={{ width: `${(cuantas(k) / socios.length) * 100}%`, background: color }} />
                 ))}
               </div>
             </div>
-            {mostradas.length > 0 ? (
-              <ul className="divide-y divide-[#F3F1F8]">
-                {mostradas.map((l) => (
-                  <li key={l.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <AvatarSocio id={l.socioId} nombre={l.socio} className="size-9" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{l.socio}</span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                        {l.estado === "LOCAL" ? (
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#B86400]">
-                            <Smartphone className="size-3" aria-hidden />
-                            En el teléfono
-                          </span>
-                        ) : l.estado === "APROBADA" ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-[#075A3C]">
-                            <CheckCircle2 className="size-3" aria-hidden />
-                            Aprobada
-                          </span>
-                        ) : l.estado === "RECHAZADA" ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-[#A32020]">
-                            <XCircle className="size-3" aria-hidden />
-                            Rechazada
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 font-medium text-[#B86400]">
-                            <Clock3 className="size-3" aria-hidden />
-                            Enviada · por revisar
-                          </span>
-                        )}
-                        {buscandoLecturas && <span className={GRIS}>{formatearPeriodo(l.periodo)}</span>}
+            <div className="sum">
+              {ESTADOS.map(([k, nombre, , color]) => (
+                <button key={k} type="button" aria-pressed={filtro === k} className={filtro === k ? "sel" : undefined} style={{ "--c": color } as React.CSSProperties} onClick={() => setFiltro(filtro === k ? null : k)}>
+                  <b>{cuantas(k)}</b>
+                  {nombre}
+                </button>
+              ))}
+            </div>
+            <label className="srch">
+              <Search className="size-4 shrink-0" aria-hidden />
+              <input aria-label="Buscar socio" placeholder="Buscar socio" value={busquedaLecturas} onChange={(e) => setBusquedaLecturas(e.target.value)} />
+            </label>
+            {porRepetir.length > 0 && !filtro && !buscandoLecturas && (
+              <>
+                <p className="hdr2">Por corregir</p>
+                {porRepetir.map((p) => (
+                  <div key={p.id} className="card rej">
+                    <div className="li">
+                      <AvatarSocio id={p.id} nombre={p.nombre} className="size-9" />
+                      <span className="n">
+                        <b>{p.nombre}</b>
+                        <span className="st r">Rechazada</span>
                       </span>
-                      {l.estado === "RECHAZADA" && l.motivo && <span className="mt-1 block text-xs text-[#A32020]">Motivo: {l.motivo}</span>}
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-[15px] font-semibold tabular-nums">{miles(l.valor)}</span>
-                      <span className={cn("block text-xs tabular-nums", GRIS)}>{l.consumo === null ? "inicial" : `${l.consumo > 0 ? "+" : ""}${miles(l.consumo)} m³`}</span>
-                    </span>
-                  </li>
+                      <span className="v">
+                        <b>{miles(porRepetirMap.get(p.id)!.valor)}</b>
+                      </span>
+                    </div>
+                    <p className="why">{porRepetirMap.get(p.id)?.motivo ?? "La directiva rechazó la lectura"}</p>
+                    <button type="button" className="btn pri" onClick={() => irA(p.id)}>
+                      Volver a leer
+                    </button>
+                  </div>
                 ))}
-              </ul>
+              </>
+            )}
+            {ordenadas.length > 0 ? (
+              <div className="lst">
+                {ordenadas.map((l) => {
+                  const [, , tono, , nombre] = ESTADOS.find((e) => e[0] === l.estado)!;
+                  return (
+                    <div key={l.id} className="li">
+                      <AvatarSocio id={l.socioId} nombre={l.socio} className="size-9" />
+                      <span className="n">
+                        <b>{l.socio}</b>
+                        <span className={`st ${tono}`}>
+                          {nombre}
+                          {buscandoLecturas ? ` · ${formatearPeriodo(l.periodo)}` : ""}
+                        </span>
+                        {l.estado === "RECHAZADA" && l.motivo && <span>{l.motivo}</span>}
+                      </span>
+                      <span className="v">
+                        <b>{miles(l.valor)}</b>
+                        <span>{l.consumo === null ? "inicial" : `${l.consumo > 0 ? "+" : ""}${miles(l.consumo)} m³`}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
-              <p className={cn("px-6 py-12 text-center text-sm", GRIS)}>
-                {items.length === 0 ? "Todavía no has cargado lecturas." : vista === "local" ? "Todo enviado." : buscandoLecturas ? "Ninguna lectura coincide con la búsqueda." : `No hay lecturas tuyas en ${formatearPeriodo(periodo)}.`}
-              </p>
+              <div className="card" style={{ textAlign: "center", padding: 24, color: "var(--mut)" }}>
+                {buscandoLecturas ? "Sin resultados" : filtro === "LOCAL" ? "Todo enviado" : "Sin lecturas"}
+              </div>
             )}
           </div>
         </section>
       </div>
 
-      {buscando && (
-        <div className="fixed inset-0 z-50">
-          <button type="button" aria-label="Cerrar búsqueda" onClick={() => setBuscando(false)} className="absolute inset-0 bg-[#15132B]/35" />
-          <div role="dialog" aria-modal="true" aria-label="Buscar socio de la ruta" className="absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-2xl bg-white sm:inset-x-auto sm:top-24 sm:bottom-auto sm:left-1/2 sm:w-[460px] sm:-translate-x-1/2 sm:rounded-2xl">
-            <div className="flex items-center gap-2 border-b border-[#F0EEF6] p-3">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input autoFocus aria-label="Buscar socio" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nombre, RUT o N° de cliente" className="h-11 rounded-xl border-[#E4E1F0] pl-9 text-base shadow-none md:text-sm" />
-              </div>
-              <Button variant="ghost" onClick={() => setBuscando(false)} className="h-11 rounded-xl px-3 font-semibold">
-                Cerrar
-              </Button>
-            </div>
-            <p className={cn("px-4 pt-3 text-xs font-semibold tracking-wide uppercase", GRIS)}>Pendientes en tu ruta · {pendientes.length}</p>
-            <ul className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-4">
-              {encontrados.slice(0, 80).map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => irA(p.id)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-[#F8F7FC] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                    <AvatarSocio id={p.id} nombre={p.nombre} className="size-9" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{p.nombre}</span>
-                      <span className={cn("block text-xs", porRepetirMap.has(p.id) ? "text-[#A32020]" : GRIS)}>
-                        {p.numeroCliente ? `N° ${p.numeroCliente}` : "Sin número"}
-                        {porRepetirMap.has(p.id) ? " · por repetir" : p.anterior ? ` · ant. ${miles(p.anterior.valor)}` : " · primera lectura"}
-                      </span>
-                    </span>
-                    {p.id === actual?.id ? <span className="text-xs font-semibold text-[#2A07A8]">Actual</span> : <ChevronRight className="size-4 text-[#B4B2C4]" aria-hidden />}
-                  </button>
-                </li>
-              ))}
-              {encontrados.length === 0 && <li className={cn("px-3 py-8 text-center text-sm", GRIS)}>{busca.trim() ? "Ningún socio pendiente coincide." : "No quedan socios pendientes."}</li>}
-              {encontrados.length > 80 && <li className={cn("px-3 py-3 text-center text-xs", GRIS)}>Se muestran los primeros 80. Escribe para acotar.</li>}
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {verCompleta && (
-        <div className="fixed inset-0 z-50">
-          <button type="button" aria-label="Cerrar la ruta" onClick={() => setVerCompleta(false)} className="absolute inset-0 bg-[#15132B]/35" />
-          <div role="dialog" aria-modal="true" aria-label="La ruta completa" className="absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-2xl bg-white sm:inset-x-auto sm:top-24 sm:bottom-auto sm:left-1/2 sm:w-[460px] sm:-translate-x-1/2 sm:rounded-2xl">
-            <div className="flex items-center gap-2 border-b border-[#F0EEF6] p-4">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold">{rutaActiva ? rutaActiva.nombre : "Todos los socios"}</p>
-                <p className={cn("text-xs", GRIS)}>
-                  {leidosN} de {socios.length} · {nombreMes(periodo)}
-                </p>
-              </div>
-              <Button variant="ghost" onClick={() => setVerCompleta(false)} className="h-11 rounded-xl px-3 font-semibold">
-                Cerrar
-              </Button>
-            </div>
-            <div className="px-4 pt-3">
-              <CroquisRuta
-                nombre={rutaActiva ? rutaActiva.nombre : "Todos los socios"}
-                color="#3A0CE3"
-                seguirme
-                puntos={socios.flatMap((s, i) =>
-                  s.ubicacion ? [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado: estadoPorClave.has(clave(s.id, periodo)) ? ("hecho" as const) : s.id === actual?.id ? ("actual" as const) : ("pendiente" as const) }] : []
-                )}
-                faltan={socios.filter((s) => !s.ubicacion).length}
-              />
-            </div>
-            <ol className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-              {socios.map((s, i) => {
-                const estado = estadoPorClave.get(clave(s.id, periodo));
-                const esActual = s.id === actual?.id;
-                return (
-                  <li key={s.id} ref={esActual ? filaActual : undefined}>
-                    <button
-                      type="button"
-                      disabled={Boolean(estado)}
-                      onClick={() => {
-                        irA(s.id);
-                        setVerCompleta(false);
-                      }}
-                      className={cn("flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", esActual ? "bg-[#F4F1FF]" : "enabled:hover:bg-[#F8F7FC]")}
-                    >
-                      <span className={cn("w-6 shrink-0 text-center text-xs tabular-nums", GRIS)}>{i + 1}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-sm font-semibold", estado && "font-medium text-[#8B89A0]")}>{s.nombre}</span>
-                        <span className={cn("block text-xs", GRIS)}>
-                          {s.numeroCliente ? `N° ${s.numeroCliente}` : "Sin número"}
-                          {porRepetirMap.has(s.id) ? " · por repetir" : ""}
-                        </span>
-                      </span>
-                      {estado ? (
-                        <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[#075A3C]">
-                          <CheckCircle2 className="size-4" aria-hidden />
-                          {estado === "APROBADA" ? "Hecho" : "Tomada"}
-                        </span>
-                      ) : esActual ? (
-                        <span className="shrink-0 text-xs font-semibold text-[#2A07A8]">Aquí vas</span>
-                      ) : (
-                        <ChevronRight className="size-4 shrink-0 text-[#B4B2C4]" aria-hidden />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        </div>
-      )}
-
-      {/* Barra de pestañas fija abajo, como una app nativa. El relleno inferior
-          respeta la barra de gestos de iPhone. */}
-      <nav aria-label="Secciones" data-tour="ter-nav" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E4E0F2] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <div className="mx-auto grid w-full max-w-[480px] grid-cols-2">
-          {(
-            [
-              { id: "cargar", label: "Cargar", icono: Droplets, badge: 0 },
-              { id: "historial", label: "Mis lecturas", icono: ClipboardList, badge: nBadge },
-            ] as const
-          ).map(({ id, label, icono: Icono, badge }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setPestana(id)}
-              aria-current={pestana === id ? "page" : undefined}
-              className={cn("relative flex min-h-[62px] flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset", pestana === id ? "text-primary" : "text-[#55526A]")}
-            >
-              {pestana === id && <span aria-hidden className="absolute inset-x-10 top-0 h-[3px] rounded-b-full bg-primary" />}
-              <span className="relative">
-                <Icono className="size-5" aria-hidden />
-                {badge > 0 && <span className="absolute -top-1.5 -right-2.5 flex size-4 items-center justify-center rounded-full bg-[#E58200] text-[10px] font-bold text-white">{badge}</span>}
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
+      <nav aria-label="Secciones" data-tour="ter-nav" className="tabs">
+        {(
+          [
+            ["parada", "Parada", Droplets, 0],
+            ["ruta", "Ruta", IconoMapa, 0],
+            ["mias", "Mis lecturas", ClipboardList, nBadge],
+          ] as const
+        ).map(([id, texto, Icono, n]) => (
+          <button key={id} type="button" className={pestana === id ? "on" : undefined} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>
+            <Icono className="size-5" aria-hidden />
+            {texto}
+            {n > 0 && <span className="bd">{n}</span>}
+          </button>
+        ))}
       </nav>
-    </>
+
+      {verRutas && (
+        <RutasPanel
+          socios={todosLosSocios.map((s) => ({ id: s.id, nombre: s.nombre, numeroCliente: s.numeroCliente, lat: s.ubicacion?.lat ?? null, lng: s.ubicacion?.lng ?? null }))}
+          rutas={rutas}
+          esAdmin={esAdmin}
+          elegida={rutaActiva?.id ?? ""}
+          onElegir={(id) => {
+            guardarRutaElegida(id);
+            limpiar();
+            setSaltados([]);
+            setUltimo(null);
+          }}
+          onCerrar={() => setVerRutas(false)}
+        />
+      )}
+    </div>
   );
 }
