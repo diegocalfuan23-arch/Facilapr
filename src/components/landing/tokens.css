@@ -1,3 +1,7 @@
+/* El marco de los celulares va en la capa components, igual que en la maqueta: las clases de Tailwind
+   (fondo, escala) pueden sobrescribirlo. */
+@import "./devices.css" layer(components);
+
 /* Estilos de Tailwind de la portada (src/app/page.tsx). Todo lo que reemplaza valores del panel (colores
    de shadcn, tipografía, bordes, enlaces) vive bajo .landing, así el panel no cambia. */
 

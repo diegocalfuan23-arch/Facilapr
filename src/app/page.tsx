@@ -17,7 +17,6 @@ import { SyncSection } from "@/components/landing/sync-section";
 import { TrustSection } from "@/components/landing/trust-section";
 import { WhatsAppSection } from "@/components/landing/whatsapp-section";
 import { JSON_LD } from "@/components/landing/datos/content";
-import "@/components/landing/devices.css";
 import "@/components/landing/landing.css";
 
 // El título y la descripción son los del layout (los mismos de siempre); aquí va lo propio de la portada.
