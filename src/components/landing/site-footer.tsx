@@ -19,20 +19,20 @@ const COLUMNS = [
   {
     title: "Para socios",
     links: [
-      { href: "#", label: "Soy socio: mira tu cuenta" },
-      { href: "#", label: "Busca tu comité" },
-      { href: "#", label: "Envía tu comprobante de pago" },
-      { href: "#", label: "Centro de ayuda" },
+      { href: "/socios", label: "Soy socio: mira tu cuenta" },
+      { href: "/socios", label: "Busca tu comité" },
+      { href: "/socios", label: "Envía tu comprobante de pago" },
+      { href: "/ayuda", label: "Centro de ayuda" },
     ],
   },
   {
     title: "Recursos",
     links: [
-      { href: "#", label: "Cómo calcular la tarifa" },
-      { href: "#", label: "Cortes por morosidad" },
-      { href: "#", label: "Planilla gratis en Excel" },
-      { href: "#", label: "Términos de uso" },
-      { href: "#", label: "Privacidad" },
+      { href: "/ayuda/como-calcular-tarifa-agua-apr", label: "Cómo calcular la tarifa" },
+      { href: "/ayuda/cortes-por-morosidad-apr", label: "Cortes por morosidad" },
+      { href: "/planilla-cobro-agua-potable-rural", label: "Planilla gratis en Excel" },
+      { href: "/terminos", label: "Términos de uso" },
+      { href: "/privacidad", label: "Privacidad" },
     ],
   },
 ];
@@ -117,11 +117,11 @@ export function SiteFooter() {
               307, Temuco, Región de La Araucanía, Chile
             </span>
             <span>
-              <a href="#" className={LINK}>
+              <a href="/terminos" className={LINK}>
                 Términos
               </a>{" "}
               ·{" "}
-              <a href="#" className={LINK}>
+              <a href="/privacidad" className={LINK}>
                 Privacidad
               </a>
             </span>

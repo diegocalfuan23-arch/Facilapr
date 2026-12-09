@@ -6,5 +6,5 @@ export const NAV_LINKS = [
   { href: "#precios", label: "Precios" },
   { href: "#confianza", label: "Tus datos" },
   { href: "#preguntas", label: "Preguntas" },
-  { href: "#socio", label: "Soy socio" },
+  { href: "/socios", label: "Soy socio" },
 ];

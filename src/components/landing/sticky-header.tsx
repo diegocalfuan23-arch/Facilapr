@@ -20,7 +20,7 @@ export function StickyHeader() {
     });
     io.observe(hero);
 
-    const sections = NAV_LINKS.map((l) => document.querySelector<HTMLElement>(l.href));
+    const sections = NAV_LINKS.map((l) => (l.href.startsWith("#") ? document.querySelector<HTMLElement>(l.href) : null));
     const spy = () => {
       let k = -1;
       let best = -1e9;
