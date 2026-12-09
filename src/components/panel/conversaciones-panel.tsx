@@ -131,7 +131,9 @@ export function ConversacionesPanel({
 
   const iaActiva = ajustesIa.disponible && ajustesIa.modo !== "APAGADO";
   const estado = estadoIa(ajustesIa);
-  const pausadaDe = (id: string) => conversaciones.find((c) => c.socioId === id)?.iaPausada ?? false;
+  // Un socio que aún no escribió no está en la lista de conversaciones: su pausa se recuerda aquí hasta que tenga una.
+  const [pausasLocales, setPausasLocales] = useState<Record<string, boolean>>({});
+  const pausadaDe = (id: string) => conversaciones.find((c) => c.socioId === id)?.iaPausada ?? pausasLocales[id] ?? contactos.find((c) => c.socioId === id)?.iaPausada ?? false;
   const conIa = (id: string) => iaActiva && !pausadaDe(id);
   // La conversación abierta se está leyendo: no cuenta como pendiente aunque la lista aún no se haya actualizado.
   const noLeidosDe = (c: ConversacionResumen) => (c.socioId === seleccionado ? 0 : c.sinLeer);
@@ -292,6 +294,7 @@ export function ConversacionesPanel({
               onIaPausada={(pausada) => {
                 // Se cambia al instante en la misma lista que se actualiza sola. Una actualización que venía en camino traería el
                 // valor viejo y desharía el cambio: se descarta.
+                setPausasLocales((p) => ({ ...p, [socio.socioId]: pausada }));
                 void cliente.cancelQueries({ queryKey: ["conversaciones"] });
                 cliente.setQueryData<ConversacionResumen[]>(["conversaciones"], (prev) => prev?.map((c) => (c.socioId === socio.socioId ? { ...c, iaPausada: pausada } : c)));
               }}
