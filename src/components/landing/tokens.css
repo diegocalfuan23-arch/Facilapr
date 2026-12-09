@@ -1,0 +1,260 @@
+/* Estilos de Tailwind de la portada (src/app/page.tsx). Todo lo que reemplaza valores del panel (colores
+   de shadcn, tipografía, bordes, enlaces) vive bajo .landing, así el panel no cambia. */
+
+@theme {
+  /* Colores de marca para usar como utilidades: bg-brand, text-deep, etc. */
+  --color-brand: #3607f3;
+  --color-deep: #1d0f86;
+  --color-mint: #5ef0b4;
+  --color-ink: #12142b;
+  --color-lav: #f1effe;
+  --color-cert: #8a5a00;
+  --color-cert-bg: #fff1d6;
+  --color-ok: #0b8f5a;
+  --color-placeholder: #9a9cb5;
+
+  /* Sombras con el tono morado de la marca. Llevan prefijo lp- para no cambiar las del panel. */
+  --shadow-lp-xs: 0 1px 2px 0 rgb(29 15 134 / 0.06);
+  --shadow-lp-sm: 0 1px 3px 0 rgb(29 15 134 / 0.1), 0 1px 2px -1px rgb(29 15 134 / 0.08);
+  --shadow-lp-md: 0 4px 6px -1px rgb(29 15 134 / 0.1), 0 2px 4px -2px rgb(29 15 134 / 0.08);
+  --shadow-card: 0 0 0 1px rgb(29 15 134 / 0.06), 0 22px 44px -20px rgb(29 15 134 / 0.35);
+  --shadow-lp-2xl: 0 40px 80px -40px rgb(10 4 60 / 0.7);
+  --radius-card: 18px;
+
+  --animate-shine: shine 5.5s ease-in-out infinite;
+  @keyframes shine {
+    0%,
+    70% {
+      left: -60%;
+    }
+    100% {
+      left: 130%;
+    }
+  }
+}
+
+/* Variables de shadcn con los colores de la portada. */
+.landing {
+  --radius: 0.75rem;
+  --background: #ffffff;
+  --foreground: #12142b;
+  --card: #ffffff;
+  --card-foreground: #12142b;
+  --popover: #ffffff;
+  --popover-foreground: #12142b;
+  --primary: #3607f3;
+  --primary-foreground: #ffffff;
+  --secondary: #f1effe;
+  --secondary-foreground: #1d0f86;
+  --muted: #f1effe;
+  --muted-foreground: #5d6079;
+  --accent: #f1effe;
+  --accent-foreground: #1d0f86;
+  --destructive: #c2132f;
+  --border: #e3e2ef;
+  --input: #e3e2ef;
+  --ring: #3607f3;
+  --ink: #12142b;
+  --mut: #5d6079;
+  --line: #e3e2ef;
+  --lav: #f1effe;
+  --brand: #3607f3;
+  --deep: #1d0f86;
+  --mint: #5ef0b4;
+  color-scheme: light;
+}
+
+/* ---- Botones de vidrio de la marca (variantes de <Button>) ---- */
+@utility glass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --x: 50%;
+  --y: 0%;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.12));
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    inset 0 -1px 0 rgb(255 255 255 / 0.18),
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 -10px 18px -6px rgb(255 255 255 / 0.18),
+    0 12px 30px -12px rgb(10 4 60 / 0.55);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.25s,
+    background 0.25s;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    border-radius: inherit;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(120px 60px at var(--x) var(--y), rgb(255 255 255 / 0.55), transparent 70%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.45) 0, rgb(255 255 255 / 0) 48%);
+    opacity: 0.75;
+    transition: opacity 0.25s;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.45), transparent);
+    transform: skewX(-18deg);
+    animation: var(--animate-shine);
+  }
+  &:hover {
+    transform: translateY(-2px) scale(1.02);
+  }
+  &:hover::before {
+    opacity: 1;
+  }
+  &:active {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      display: none;
+    }
+  }
+}
+
+@utility glass-light {
+  color: var(--color-deep);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.78));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 6px rgb(54 7 243 / 0.12),
+    inset 0 0 0 1px rgb(255 255 255 / 0.9),
+    0 14px 34px -12px rgb(10 4 60 / 0.6),
+    0 0 0 6px rgb(255 255 255 / 0.08);
+  &:hover {
+    background: linear-gradient(180deg, #fff, rgb(255 255 255 / 0.88));
+  }
+}
+
+@utility glass-brand {
+  color: #fff;
+  background: linear-gradient(180deg, #5b37ff, var(--color-brand) 55%, #2a05c4);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -6px 14px -4px rgb(10 0 80 / 0.45),
+    inset 0 0 0 1px rgb(255 255 255 / 0.18),
+    0 16px 34px -14px rgb(54 7 243 / 0.8);
+  &:hover {
+    background: linear-gradient(180deg, #6a4aff, #3d0ff7 55%, #2a05c4);
+  }
+}
+
+@utility glass-green {
+  color: #fff;
+  background: linear-gradient(180deg, #3ed683, #1faa63 55%, #14864c);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    inset 0 -6px 14px -4px rgb(0 60 30 / 0.4),
+    0 16px 34px -12px rgb(10 60 30 / 0.7);
+}
+
+/* ---- Base de la portada ---- */
+@layer base {
+  .landing * {
+    @apply border-border outline-ring/50;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  html:has(.landing) {
+    scroll-padding-top: 72px;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  .landing {
+    background: #fff;
+    color: var(--ink);
+    font:
+      17px/1.55 var(--font-brand),
+      "Schibsted Grotesk",
+      system-ui,
+      sans-serif;
+    overflow-x: clip;
+  }
+  .landing h2 {
+    font-size: clamp(32px, 4.6vw, 54px);
+  }
+  .landing p {
+    margin: 0;
+  }
+  .landing :focus-visible {
+    outline: 3px solid var(--mint);
+    outline-offset: 2px;
+  }
+  .landing a {
+    text-decoration: underline;
+  }
+  .landing h1,
+  .landing h2,
+  .landing h3 {
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+}
+
+@utility wrap {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: max(4vw, 18px);
+}
+
+@layer components {
+  /* Aparición suave al entrar en pantalla (PageEffects agrega .vis) */
+  .landing [data-rv] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 0.8s cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition-delay: calc(var(--rd, 0) * 90ms);
+  }
+  .landing [data-rv].vis {
+    opacity: 1;
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landing [data-rv] {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes tap {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
