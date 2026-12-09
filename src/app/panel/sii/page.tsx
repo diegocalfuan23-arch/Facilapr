@@ -12,6 +12,7 @@ import { ambienteDe } from "@/lib/sii/conexion";
 import { ultimoSet } from "@/lib/sii/certificacion";
 import { SiiCertificacion } from "@/components/panel/sii-certificacion";
 import { reintentarEnvios } from "@/lib/sii/automatico";
+import { revisionPorEnviar } from "@/lib/sii/revision";
 import { SiiVista } from "@/components/panel/sii-vista";
 import { SiiBoletas } from "@/components/panel/sii-boletas";
 
@@ -69,6 +70,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
       .limit(ULTIMOS),
     db.select({ estado: siiDocumentos.estado, n: count() }).from(siiDocumentos).where(delAmbiente).groupBy(siiDocumentos.estado),
   ]);
+  const revision = await revisionPorEnviar(apr.id, ambiente);
   const set = ambiente === "certificacion" ? await ultimoSet(apr.id) : [];
   const cuantas = (estado: string) => porEstado.find((e) => e.estado === estado)?.n ?? 0;
   const omitidas = sinEmitir.flatMap((b) => {
@@ -99,6 +101,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         // petición cortada se pueden reintentar.
         porEnviar={config?.resolucionFecha ? cuantas("FIRMADA") + cuantas("ENVIANDO") : 0}
         enviadas={cuantas("ENVIADA")}
+        revision={revision}
         documentos={documentos.map((d) => {
           // Las del set de certificación no son de ningún socio ni de una boleta del comité.
           const caso = (d.datos as FotoDocumento).boleta.referencia;

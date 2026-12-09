@@ -21,15 +21,16 @@ async function enviarTodo(aprId: string, opciones?: Parameters<typeof enviarPend
 }
 
 /**
- * Lo que corre después de aprobar lecturas, si el comité lo activó: emite sus boletas y, con la resolución puesta, las
- * envía. Un fallo no deshace la aprobación: quedan por emitir o «Sin enviar» en Boletas SII.
+ * Lo que corre después de aprobar lecturas, si el comité lo activó: emite sus boletas y las deja «Sin enviar». Nunca
+ * las envía solas: alguien las revisa antes, porque una aceptada solo se corrige con nota de crédito. Un fallo no deshace
+ * la aprobación: quedan por emitir en Boletas SII.
  */
 export async function emitirAlAprobarLecturas(apr: { id: string; slug: string | null; plan: string }, boletaIds: string[]) {
   try {
     if (boletaIds.length === 0 || !siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) return;
     const config = await db.query.siiConfigs.findFirst({
       where: eq(siiConfigs.aprId, apr.id),
-      columns: { emitirAlAprobar: true, resolucionFecha: true },
+      columns: { emitirAlAprobar: true },
     });
     if (!config?.emitirAlAprobar) return;
 
@@ -39,25 +40,23 @@ export async function emitirAlAprobarLecturas(apr: { id: string; slug: string | 
       if (!r.ok) console.error("SII: no se pudo emitir al aprobar", apr.id);
       if (!r.ok || r.quedan === 0) break;
     }
-    if (config.resolucionFecha) await enviarTodo(apr.id);
   } catch (e) {
     console.error("SII: falló la emisión al aprobar", apr.id, e instanceof Error ? e.name : "");
   }
 }
 
 /**
- * Vuelve a mandar lo que no salió. Si el comité emite al aprobar, todo lo pendiente; si envía a mano, solo lo que ya
- * intentó enviar. Corre una vez al día y cada vez que el comité abre Boletas SII.
+ * Vuelve a mandar lo que no salió: solo lo que alguien ya mandó a enviar. Corre una vez al día y cada vez que el comité abre Boletas SII.
  */
 export async function reintentarEnvios(apr: { id: string; slug: string | null; plan: string }) {
   try {
     if (!siiHabilitado(apr.slug, apr.plan) || !cifradoListo()) return 0;
     const config = await db.query.siiConfigs.findFirst({
       where: eq(siiConfigs.aprId, apr.id),
-      columns: { emitirAlAprobar: true, resolucionFecha: true },
+      columns: { resolucionFecha: true },
     });
     if (!config?.resolucionFecha) return 0;
-    return await enviarTodo(apr.id, { automatico: config.emitirAlAprobar ? "todas" : "fallidas" });
+    return await enviarTodo(apr.id, { automatico: "fallidas" });
   } catch (e) {
     console.error("SII: falló el reintento", apr.id, e instanceof Error ? e.name : "");
     return 0;

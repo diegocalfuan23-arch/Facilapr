@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, FileText, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { anularDocumentoSii, borrarPruebasSii, consultarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar, reemitirDocumentoSii } from "@/app/panel/sii/actions";
+import { anularDocumentoSii, borrarPruebasSii, consultarSii, descartarSinEnviarSii, emitirBoletas, enviarBoletasSii, guardarEmitirAlAprobar, reemitirDocumentoSii } from "@/app/panel/sii/actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatearPeriodo } from "@/lib/boletas";
 import { cn } from "@/lib/utils";
+import type { Revision } from "@/lib/sii/revision";
 
 type Documento = {
   id: string;
@@ -48,6 +49,7 @@ export function SiiBoletas({
   emitirAlAprobar,
   porEnviar,
   enviadas,
+  revision,
   documentos,
 }: {
   ambiente: "certificacion" | "produccion";
@@ -60,6 +62,7 @@ export function SiiBoletas({
   emitirAlAprobar: boolean;
   porEnviar: number;
   enviadas: number;
+  revision: Revision;
   documentos: Documento[];
 }) {
   const router = useRouter();
@@ -112,8 +115,23 @@ export function SiiBoletas({
       else toast.error(r.error);
     });
 
+  const [revisando, setRevisando] = useState(false);
+  const [descartandoTodas, descartarTodasCon] = useTransition();
+
+  const descartarTodas = () =>
+    descartarTodasCon(async () => {
+      const r = await descartarSinEnviarSii();
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success(`Descartadas: ${r.descartadas}`);
+      setRevisando(false);
+    });
+
   const enviar = () =>
     enviarCon(async () => {
+      setRevisando(false);
       setError(null);
       const r = await enviarBoletasSii();
       if (!r.ok) return setError(r.error);
@@ -215,9 +233,9 @@ export function SiiBoletas({
       {(porEnviar > 0 || enviadas > 0) && (
         <div className="flex flex-wrap items-center gap-2">
           {porEnviar > 0 && (
-            <Button variant="outline" onClick={enviar} disabled={enviando}>
+            <Button variant="outline" onClick={() => setRevisando(true)} disabled={enviando}>
               {enviando && <Loader2 className="animate-spin" />}
-              Enviar {porEnviar} {real ? "al SII" : "a pruebas del SII"}
+              Revisar y enviar {porEnviar}
             </Button>
           )}
           {enviadas > 0 && (
@@ -279,6 +297,36 @@ export function SiiBoletas({
           ))}
         </ul>
       )}
+      <Dialog open={revisando} onOpenChange={setRevisando}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>
+              {revision.cuantas} {revision.cuantas === 1 ? "boleta" : "boletas"} · ${revision.total.toLocaleString("es-CL")}
+            </DialogTitle>
+            <DialogDescription>{revision.raras.length ? `Para revisar: ${revision.raras.length}` : "Sin montos raros."}</DialogDescription>
+          </DialogHeader>
+          {revision.raras.length > 0 && (
+            <ul className="max-h-64 divide-y divide-[#F3F1F8] overflow-y-auto text-sm">
+              {revision.raras.map((r) => (
+                <li key={r.folio} className="flex items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1 truncate">{r.socio}</span>
+                  <span className="shrink-0 text-xs text-[#8A4B00]">{r.motivo}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">${r.monto.toLocaleString("es-CL")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={descartandoTodas} onClick={descartarTodas}>
+              {descartandoTodas && <Loader2 className="animate-spin" />}
+              Descartar todas
+            </Button>
+            <Button onClick={enviar} disabled={enviando || descartandoTodas}>
+              Enviar {real ? "al SII" : "a pruebas"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={confirmando} onOpenChange={setConfirmando}>
         <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>

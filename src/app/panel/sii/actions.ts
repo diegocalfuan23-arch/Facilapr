@@ -200,6 +200,30 @@ export async function anularDocumentoSii(id: string, notaCredito: number | null)
   return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
 }
 
+/**
+ * Descarta de una vez las boletas que nunca se mandaron al SII, para corregirlas y emitirlas de nuevo sin nota de
+ * crédito. Las que ya se intentó enviar no entran: podrían haber llegado y se revisan una por una.
+ */
+export async function descartarSinEnviarSii(): Promise<{ ok: true; descartadas: number } | { ok: false; error: string }> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { ambiente: true } });
+  const descartadas = await db
+    .update(siiDocumentos)
+    .set({ estado: "ANULADA", updatedAt: new Date() })
+    .where(
+      and(
+        eq(siiDocumentos.aprId, c.apr.id),
+        eq(siiDocumentos.ambiente, ambienteDe(config?.ambiente)),
+        eq(siiDocumentos.estado, "FIRMADA"),
+        eq(siiDocumentos.intentos, 0)
+      )
+    )
+    .returning({ id: siiDocumentos.id });
+  revalidatePath("/panel/sii");
+  return descartadas.length ? { ok: true, descartadas: descartadas.length } : { ok: false, error: "No hay boletas sin enviar que descartar." };
+}
+
 /** Borra todas las boletas del ambiente de pruebas. Lo emitido de verdad no se toca y los folios usados no vuelven. */
 export async function borrarPruebasSii(): Promise<ResultadoSii> {
   const c = await comite();
