@@ -116,6 +116,7 @@ export function SiiBoletas({
     });
 
   const [revisando, setRevisando] = useState(false);
+  const [avance, setAvance] = useState<string | null>(null);
   const [descartandoTodas, descartarTodasCon] = useTransition();
 
   const descartarTodas = () =>
@@ -133,9 +134,22 @@ export function SiiBoletas({
     enviarCon(async () => {
       setRevisando(false);
       setError(null);
-      const r = await enviarBoletasSii();
-      if (!r.ok) return setError(r.error);
-      toast.success(`Enviadas: ${r.enviadas}${r.quedan ? `. Quedan ${r.quedan}` : ""}`);
+      let enviadas = 0;
+      // El SII recibe de a 50: se sigue hasta que no quede ninguna. El tope evita insistir sin fin.
+      for (let tanda = 0; tanda < 100; tanda++) {
+        const r = await enviarBoletasSii();
+        if (!r.ok) {
+          setError(enviadas ? `Se enviaron ${enviadas}. ${r.error}` : r.error);
+          break;
+        }
+        enviadas += r.enviadas;
+        if (r.quedan === 0) {
+          toast.success(`Enviadas: ${enviadas}`);
+          break;
+        }
+        setAvance(`${enviadas} de ${enviadas + r.quedan}`);
+      }
+      setAvance(null);
     });
 
   const consultar = () =>
@@ -235,7 +249,7 @@ export function SiiBoletas({
           {porEnviar > 0 && (
             <Button variant="outline" onClick={() => setRevisando(true)} disabled={enviando}>
               {enviando && <Loader2 className="animate-spin" />}
-              Revisar y enviar {porEnviar}
+              {avance ? `Enviando ${avance}` : `Revisar y enviar ${porEnviar}`}
             </Button>
           )}
           {enviadas > 0 && (

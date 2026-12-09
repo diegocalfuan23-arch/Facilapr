@@ -53,6 +53,7 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 - **Quién tiene Boletas SII (06-12):** los planes Estándar y Grande (capacidad `sii` en `lib/planes.ts`); el Pequeño trabaja con recibos. `SII_COMITES` queda como activación manual extra para cualquier plan (pruebas). Un comité en prueba gratuita tiene las funciones del Grande, así que también la ve. No hay enlace en el menú lateral: se entra por `/panel/sii`.
 
 - Pruebas solo en certificación, nunca en producción.
+- El socio recibe la boleta electrónica solo ya aceptada; antes, el recibo. Antes de reintentar un envío se pregunta al SII por el folio (`FAU` = no la tiene; sin probar en vivo). Descartar devuelve los folios del final del tramo.
 - Nada sale solo al SII (08-12): «Emitir al aprobar» deja las boletas sin enviar; se envían tras «Revisar y enviar». Solo se reintenta lo que alguien ya mandó a enviar.
 - La nota de crédito (61) se hace en sii.cl; generarla desde Facilapr va junto con la factura (33), pendiente.
 - Las boletas de pruebas nunca llegan al socio.

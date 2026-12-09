@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { siiDocumentos } from "@/lib/db/schema";
 import type { ReciboDatos } from "@/lib/recibo";
@@ -23,7 +23,7 @@ export async function imprimirDocumento(documento: Documento, cobro: ReciboDatos
     prueba:
       documento.ambiente !== "produccion"
         ? "Ambiente de pruebas del SII."
-        : documento.estado === "FIRMADA" || documento.estado === "RECHAZADA"
+        : documento.estado === "FIRMADA" || documento.estado === "ENVIANDO" || documento.estado === "ENVIADA" || documento.estado === "RECHAZADA"
           ? "Sin aceptar por el SII."
           : documento.estado === "ANULADA"
             ? "Anulada."
@@ -32,7 +32,7 @@ export async function imprimirDocumento(documento: Documento, cobro: ReciboDatos
 }
 
 /**
- * La boleta electrónica de un cobro, si el comité la emitió de verdad y ya salió hacia el SII: es el documento que le
+ * La boleta electrónica de un cobro, si el comité la emitió de verdad y el SII ya la aceptó: es el documento que le
  * corresponde recibir al socio. Null si no la hay (las de pruebas no se entregan) o si no se pudo imprimir; entonces
  * va el recibo del comité.
  */
@@ -41,7 +41,7 @@ export async function boletaElectronicaDe(cobro: ReciboDatos) {
     const [documento] = await db
       .select()
       .from(siiDocumentos)
-      .where(and(eq(siiDocumentos.boletaId, cobro.id), eq(siiDocumentos.ambiente, "produccion"), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA"])))
+      .where(and(eq(siiDocumentos.boletaId, cobro.id), eq(siiDocumentos.ambiente, "produccion"), eq(siiDocumentos.estado, "ACEPTADA")))
       .orderBy(desc(siiDocumentos.createdAt))
       .limit(1);
     if (!documento) return null;

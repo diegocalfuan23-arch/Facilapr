@@ -4,7 +4,8 @@ import { siiConfigs, siiDocumentos } from "@/lib/db/schema";
 import { descifrarSii } from "@/lib/sii/seguridad";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { armarSobre } from "@/lib/sii/dte/sobre";
-import { ambienteDe, consultarEnvio, enviarSobre, pedirToken, type EstadoEnvio } from "@/lib/sii/conexion";
+import type { FotoDocumento } from "@/lib/sii/emision";
+import { ambienteDe, consultarBoleta, consultarEnvio, enviarSobre, pedirToken, type EstadoEnvio } from "@/lib/sii/conexion";
 
 /**
  * Mandar las boletas firmadas al SII y recoger su respuesta, en el ambiente en que esté el comité. Lo emitido en el
@@ -88,20 +89,48 @@ export async function enviarPendientes(
     .returning();
   if (tomadas.length === 0) return { ok: false, error: "Otra persona las está enviando." };
   tomadas.sort((a, b) => a.tipo - b.tipo || a.folio - b.folio);
-  const estas = inArray(siiDocumentos.id, tomadas.map((d) => d.id));
+  let estas = inArray(siiDocumentos.id, tomadas.map((d) => d.id));
 
   const devolver = async (error: string) => {
-    await db.update(siiDocumentos).set({ estado: "FIRMADA", error, updatedAt: new Date() }).where(estas);
+    await db.update(siiDocumentos).set({ estado: "FIRMADA", error, updatedAt: new Date() }).where(and(estas, eq(siiDocumentos.estado, "ENVIANDO")));
     return { ok: false as const, error };
   };
 
   // Si el comité cambió de ambiente entre medio, no se manda nada al servidor equivocado.
   if (c.ambiente !== ambiente) return devolver("El comité cambió de ambiente. Vuelve a enviar.");
 
+  // Lo que ya se intentó antes pudo haber llegado aunque se perdiera la respuesta: se pregunta antes de repetirlo.
+  const porMandar: typeof tomadas = [];
+  for (const d of tomadas) {
+    if (d.intentos <= 1) {
+      porMandar.push(d);
+      continue;
+    }
+    const { boleta } = d.datos as FotoDocumento;
+    const r = await consultarBoleta(ambiente, c.token, {
+      rutEmisor: c.rutEmisor,
+      tipo: d.tipo,
+      folio: d.folio,
+      rutReceptor: boleta.receptor.rut,
+      monto: d.monto,
+      fecha: boleta.fecha,
+    });
+    if (!r.ok) return devolver(r.error);
+    if (!r.recibida) porMandar.push(d);
+    else
+      await db
+        .update(siiDocumentos)
+        .set({ estado: "ACEPTADA", error: r.codigo === "DOK" ? null : `El SII ya tenía este folio (${r.codigo}). Revísalo en sii.cl.`, updatedAt: new Date() })
+        .where(eq(siiDocumentos.id, d.id));
+  }
+  const contar = async () => (await db.select({ quedan: sql<number>`count(*)::int` }).from(siiDocumentos).where(libres()))[0].quedan;
+  if (porMandar.length === 0) return { ok: true, enviadas: 0, quedan: await contar() };
+  estas = inArray(siiDocumentos.id, porMandar.map((d) => d.id));
+
   let sobre: ReturnType<typeof armarSobre>;
   try {
     sobre = armarSobre(
-      tomadas.map((d) => ({ id: `T${d.tipo}F${d.folio}`, tipo: d.tipo as 39 | 41, folio: d.folio, total: d.monto, xml: d.xml, timbre: "" })),
+      porMandar.map((d) => ({ id: `T${d.tipo}F${d.folio}`, tipo: d.tipo as 39 | 41, folio: d.folio, total: d.monto, xml: d.xml, timbre: "" })),
       {
         rutEmisor: c.rutEmisor,
         rutEnvia,
@@ -117,13 +146,12 @@ export async function enviarPendientes(
     rutEnvia,
     rutEmisor: c.rutEmisor,
     bytes: sobre.bytes,
-    nombre: `boletas-${tomadas[0].tipo}-${tomadas[0].folio}.xml`,
+    nombre: `boletas-${porMandar[0].tipo}-${porMandar[0].folio}.xml`,
   });
   if (!respuesta.ok) return devolver(respuesta.error);
 
   await db.update(siiDocumentos).set({ estado: "ENVIADA", trackId: respuesta.trackId, error: null, updatedAt: new Date() }).where(estas);
-  const [{ quedan }] = await db.select({ quedan: sql<number>`count(*)::int` }).from(siiDocumentos).where(libres());
-  return { ok: true, enviadas: tomadas.length, quedan };
+  return { ok: true, enviadas: porMandar.length, quedan: await contar() };
 }
 
 /** El SII todavía está revisando el sobre. */
