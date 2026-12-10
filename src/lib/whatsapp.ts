@@ -218,7 +218,7 @@ export function textoBoletaApi(
  * Plantilla `boleta_vencida`: el recordatorio de una boleta que ya pasó su vencimiento. Se usa apenas Meta la aprueba
  * (ver lib/whatsapp-plantillas-activas.ts); mientras no, se manda la de siempre.
  */
-export const PLANTILLA_BOLETA_VENCIDA = "boleta_vencida_v2";
+export const PLANTILLA_BOLETA_VENCIDA = "estado_boleta_vencida";
 
 /** Los valores de {{1}}…{{6}} de `boleta_vencida`, en ese orden. */
 export function parametrosBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
@@ -241,11 +241,14 @@ export const boletaEstaVencida = (b: { fechaVencimiento: Date; montoTotal: numbe
 export function textoBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
   const p = parametrosBoletaVencidaApi(comite, boleta);
   return [
-    `Hola ${p[0]}, te escribe ${p[1]}. Tu boleta de agua de ${p[2]}, por ${p[3]}, venció el ${p[4]}.`,
+    `Hola ${p[0]}, ${p[1]} te informa el estado de tu boleta de agua.`,
     "",
-    `Cómo pagar: ${p[5]}`,
+    `Período: ${p[2]}`,
+    `Saldo pendiente: ${p[3]}`,
+    `Fecha de vencimiento: ${p[4]}`,
+    `Formas de pago: ${p[5]}`,
     "",
-    "Si ya pagaste, ignora este mensaje.",
+    "Si ya realizaste el pago, no necesitas hacer nada más.",
   ].join("\n");
 }
 
