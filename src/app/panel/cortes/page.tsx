@@ -9,6 +9,7 @@ import { puede, type Plan } from "@/lib/planes";
 import { listarInsumos } from "@/lib/inventario";
 import { operadoresDelComite } from "@/lib/rutas";
 import { CortesPanel } from "@/components/panel/cortes-panel";
+import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
 
 export const metadata: Metadata = {
   title: "Órdenes",
@@ -69,6 +70,7 @@ export default async function CortesPage() {
       repactaciones={repactaciones}
       sociosConDeuda={sociosConDeuda}
       socios={padron}
+      envioAutomatico={envioAutomaticoActivo()}
       diasGracia={apr.diasGraciaCorte}
       boletasParaCorte={apr.boletasParaCorte}
       comite={{

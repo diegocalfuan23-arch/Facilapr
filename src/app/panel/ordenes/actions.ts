@@ -8,6 +8,10 @@ import { requireAdmin, requireApr } from "@/lib/apr-session";
 import { MAX_FOTO_BASE64 } from "@/lib/ordenes";
 import { crearLaborDeReparacion, limpiarDatosLabor } from "@/lib/labor-orden";
 import type { Plan } from "@/lib/planes";
+import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
+import { parametrosAvisoCorteApi, PLANTILLA_AVISO_CORTE } from "@/lib/whatsapp";
+import { registrarMensaje } from "@/lib/whatsapp-mensajes";
+import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 
 export type ResultadoOrden = { ok: true } | { ok: false; error: string };
 
@@ -58,6 +62,55 @@ export async function registrarAvisoCorte(socioId: string): Promise<ResultadoOrd
     enviadoPorId: user.id,
     deudaAlAvisar: await deudaDe(socioId),
   });
+  refrescar();
+  return { ok: true };
+}
+
+/**
+ * Manda el aviso de corte por la API de WhatsApp (plantilla `aviso_corte_v2`): lo que debe, hace cuántos días, el plazo y
+ * cómo pagar. Todo sale de la base, nunca del cliente: solo se recibe el id del socio. `manual: true` avisa que no se pudo
+ * enviar solo (sin cupo o sin consentimiento) y que la pantalla debe abrir WhatsApp.
+ */
+export async function enviarAvisoCorteWhatsApp(socioId: string): Promise<ResultadoOrden | { ok: false; error: string; manual: true }> {
+  const { user, apr } = await requireApr();
+  if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede avisar." };
+  if (!envioAutomaticoActivo()) return { ok: false, error: "El envío automático no está activado.", manual: true };
+
+  const socio = await db.query.socios.findFirst({
+    where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)),
+    columns: { id: true, nombre: true, telefono: true, whatsappConsentimiento: true },
+  });
+  if (!socio) return { ok: false, error: "Ese socio no pertenece a tu comité." };
+  if (!socio.telefono) return { ok: false, error: "El socio no tiene teléfono." };
+  if (!socio.whatsappConsentimiento) {
+    return { ok: false, error: "Este socio no aceptó recibir WhatsApp automáticos. Se abre WhatsApp para enviarlo a mano.", manual: true };
+  }
+
+  const [f] = await db
+    .select({
+      deuda: sql<number>`coalesce(sum(${boletas.montoTotal} - ${boletas.montoPagado}), 0)::int`,
+      masAntigua: sql<Date | null>`min(${boletas.fechaVencimiento}) filter (where ${boletas.fechaVencimiento} < now())`,
+    })
+    .from(boletas)
+    .where(and(eq(boletas.socioId, socioId), ne(boletas.estado, "ANULADA"), sql`${boletas.montoPagado} < ${boletas.montoTotal}`));
+  if (!f || f.deuda <= 0) return { ok: false, error: "Este socio no tiene deuda." };
+  const diasVencida = f.masAntigua ? Math.max(0, Math.floor((Date.now() - new Date(f.masAntigua).getTime()) / 86_400_000)) : 0;
+
+  const cupo = await cupoWhatsapp(apr.id, apr.plan as Plan);
+  if (!cupo.disponible) return { ok: false, error: MENSAJE_SIN_CUPO, manual: true };
+
+  const r = await enviarPlantilla(socio.telefono, PLANTILLA_AVISO_CORTE, {
+    parametros: parametrosAvisoCorteApi(
+      { nombre: apr.nombre, slug: apr.slug, infoPago: apr.infoPago },
+      { socioNombre: socio.nombre, deuda: f.deuda, diasVencida, diasAviso: apr.diasAvisoCorte }
+    ),
+  });
+  if (!r.ok) {
+    console.error("WhatsApp aviso de corte:", r.error);
+    return { ok: false, error: "WhatsApp no pudo enviar el mensaje. Se abre WhatsApp para enviarlo a mano.", manual: true };
+  }
+  await registrarMensaje({ aprId: apr.id, socioId, tipo: "AVISO_CORTE", plantilla: PLANTILLA_AVISO_CORTE, metaId: r.id });
+  await db.insert(avisosCorte).values({ aprId: apr.id, socioId, enviadoPorId: user.id, deudaAlAvisar: f.deuda });
   refrescar();
   return { ok: true };
 }

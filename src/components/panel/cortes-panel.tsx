@@ -8,6 +8,7 @@ import {
   darDeAlta,
   deudaDeArranque,
   pedirOtraEvidencia,
+  enviarAvisoCorteWhatsApp,
   registrarAvisoCorte,
   resolverSolicitud,
   type ResultadoOrden,
@@ -32,6 +33,7 @@ import type { MorosoFila, OrdenFila } from "@/lib/ordenes-datos";
 import {
   enlaceWhatsApp,
   mensajeAvisoCorte,
+  textoAvisoCorteApi,
   mensajeCorteRealizado,
   mensajeReanudacion,
   mensajeReposicion,
@@ -133,10 +135,13 @@ export function CortesPanel({
   repactaciones,
   sociosConDeuda,
   socios,
+  envioAutomatico,
   diasGracia,
   boletasParaCorte,
   comite,
 }: {
+  /** El panel envía los avisos por la API de WhatsApp en vez de abrir WhatsApp. */
+  envioAutomatico: boolean;
   /** El plan incluye Labores: una reparación aprobada puede convertirse en labor. */
   conLabores: boolean;
   insumos: Insumo[];
@@ -774,10 +779,20 @@ export function CortesPanel({
           moroso={avisando}
           comite={comite}
           onCerrar={() => setAvisando(null)}
+          envioAutomatico={envioAutomatico}
           onEnviar={(m) => {
-            abrirWhatsapp(m.telefono, mensajeAvisoCorte(comite, { socioNombre: m.nombre, deuda: m.deuda, diasVencida: m.diasVencida, diasAviso: comite.diasAviso }));
-            ejecutar(() => registrarAvisoCorte(m.socioId), "Aviso anotado");
+            const manual = () => {
+              abrirWhatsapp(m.telefono, mensajeAvisoCorte(comite, { socioNombre: m.nombre, deuda: m.deuda, diasVencida: m.diasVencida, diasAviso: comite.diasAviso }));
+              ejecutar(() => registrarAvisoCorte(m.socioId), "Aviso anotado");
+            };
             setAvisando(null);
+            if (!envioAutomatico) return manual();
+            iniciar(async () => {
+              const r = await enviarAvisoCorteWhatsApp(m.socioId);
+              if (r.ok) return void toast.success("Aviso enviado por WhatsApp");
+              toast.error(r.error);
+              if ("manual" in r) manual();
+            });
           }}
         />
       )}
@@ -817,16 +832,20 @@ export function CortesPanel({
 function AvisoCorteDialog({
   moroso,
   comite,
+  envioAutomatico,
   onCerrar,
   onEnviar,
 }: {
   moroso: MorosoFila;
   comite: DatosComiteWhatsApp & { diasAviso: number };
+  /** Sale por la API de WhatsApp con la plantilla aprobada, en vez de abrir WhatsApp. */
+  envioAutomatico: boolean;
   onCerrar: () => void;
   onEnviar: (m: MorosoFila) => void;
 }) {
   const valido = telefonoValidoParaWhatsApp(moroso.telefono);
-  const texto = mensajeAvisoCorte(comite, { socioNombre: moroso.nombre, deuda: moroso.deuda, diasVencida: moroso.diasVencida, diasAviso: comite.diasAviso });
+  const datosAviso = { socioNombre: moroso.nombre, deuda: moroso.deuda, diasVencida: moroso.diasVencida, diasAviso: comite.diasAviso };
+  const texto = envioAutomatico ? textoAvisoCorteApi(comite, datosAviso) : mensajeAvisoCorte(comite, datosAviso);
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[90vh] sm:w-[520px] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">
@@ -862,7 +881,7 @@ function AvisoCorteDialog({
           </Button>
           <Button type="button" disabled={!valido} onClick={() => onEnviar(moroso)} className="h-11 rounded-xl px-5 font-semibold">
             <MessageCircle className="size-4" />
-            Abrir WhatsApp
+            {envioAutomatico ? "Enviar por WhatsApp" : "Abrir WhatsApp"}
           </Button>
         </div>
       </DialogContent>

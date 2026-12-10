@@ -218,6 +218,39 @@ export function textoBoletaApi(
   ].join("\n");
 }
 
+/** Plantilla aprobada del aviso de corte por la API: lleva la deuda, el plazo y cómo pagar. */
+export const PLANTILLA_AVISO_CORTE = "aviso_corte_v2";
+
+/** Los valores de {{1}}…{{6}} de `aviso_corte_v2`, en ese orden. */
+export function parametrosAvisoCorteApi(
+  comite: DatosComiteWhatsApp,
+  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number }
+) {
+  return [
+    primerNombre(d.socioNombre),
+    comite.nombre,
+    clp.format(d.deuda),
+    String(d.diasVencida),
+    String(d.diasAviso),
+    paraVariable(comite.infoPago ?? "", "Consulta en la oficina del comité"),
+  ];
+}
+
+/** El texto de `aviso_corte_v2` ya relleno: lo que recibe el socio y lo que muestra la vista previa. */
+export function textoAvisoCorteApi(
+  comite: DatosComiteWhatsApp,
+  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number }
+) {
+  const p = parametrosAvisoCorteApi(comite, d);
+  return [
+    `Hola ${p[0]}, te escribe ${p[1]}. Tu cuenta de agua tiene ${p[2]} vencidos hace ${p[3]} días. Para evitar el corte del servicio, regulariza tu deuda dentro de los próximos ${p[4]} días.`,
+    "",
+    `Cómo pagar: ${p[5]}`,
+    "",
+    "Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
+  ].join("\n");
+}
+
 /** Días que dura el enlace de invitación al portal (ver lib/invitacion-socio.ts). */
 export const DIAS_VIGENCIA_INVITACION = 14;
 
