@@ -9,7 +9,7 @@ import { boletas, pagos, repactaciones, socios } from "@/lib/db/schema";
 import { urlComprobante } from "@/lib/comprobante-enlace";
 import { codigoRecibo, urlRecibo } from "@/lib/recibo-enlace";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { parametrosBoletaApi, plantillaBoletaApi } from "@/lib/whatsapp";
+import { boletaVencidaActiva, parametrosBoletaApi, parametrosBoletaVencidaApi, PLANTILLA_BOLETA_VENCIDA, plantillaBoletaApi } from "@/lib/whatsapp";
 import { registrarMensaje } from "@/lib/whatsapp-mensajes";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 import type { Plan } from "@/lib/planes";
@@ -762,16 +762,21 @@ export async function enviarBoletaPorWhatsApp(boletaId: string): Promise<Resulta
   const cupo = await cupoWhatsapp(apr.id, apr.plan as Plan);
   if (!cupo.disponible) return { ok: false, error: MENSAJE_SIN_CUPO, sinCupo: true };
 
-  const plantilla = plantillaBoletaApi();
-  const r = await enviarPlantilla(b.telefono, plantilla, {
-    parametros: parametrosBoletaApi(
-      { nombre: apr.nombre, slug: apr.slug, infoPago: apr.infoPago },
-      { ...b, reciboUrl: urlRecibo(b.id) },
-      plantilla
-    ),
-    // Siempre por el número de Facilapr, del cupo del plan: así Meta no le cobra los avisos al comité aunque haya conectado el suyo.
-    sufijoBoton: codigoRecibo(b.id),
-  });
+  const comiteDatos = { nombre: apr.nombre, slug: apr.slug, infoPago: apr.infoPago };
+  // Una boleta que ya venció y sigue con saldo no es una boleta nueva: se manda el recordatorio, no el "ya está disponible".
+  const vencida = boletaVencidaActiva() && b.fechaVencimiento.getTime() < Date.now() && b.montoPagado < b.montoTotal;
+  const plantilla = vencida ? PLANTILLA_BOLETA_VENCIDA : plantillaBoletaApi();
+  const r = await enviarPlantilla(
+    b.telefono,
+    plantilla,
+    vencida
+      ? { parametros: parametrosBoletaVencidaApi(comiteDatos, { ...b, reciboUrl: urlRecibo(b.id) }) }
+      : {
+          parametros: parametrosBoletaApi(comiteDatos, { ...b, reciboUrl: urlRecibo(b.id) }, plantillaBoletaApi()),
+          // Siempre por el número de Facilapr, del cupo del plan: así Meta no le cobra los avisos al comité aunque haya conectado el suyo.
+          sufijoBoton: codigoRecibo(b.id),
+        }
+  );
   if (!r.ok) {
     // El detalle va al registro del servidor; a la directiva, un aviso que pueda entender.
     console.error("WhatsApp boleta:", r.error);

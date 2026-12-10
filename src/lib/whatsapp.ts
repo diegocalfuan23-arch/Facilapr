@@ -218,6 +218,26 @@ export function textoBoletaApi(
   ].join("\n");
 }
 
+/**
+ * Plantilla `boleta_vencida`: el recordatorio de una boleta que ya pasó su vencimiento. Se usa solo si en Vercel
+ * WHATSAPP_PLANTILLA_VENCIDA vale "boleta_vencida" (cuando Meta ya la aprobó); si no, se manda la de siempre.
+ */
+export const PLANTILLA_BOLETA_VENCIDA = "boleta_vencida";
+export const boletaVencidaActiva = () => process.env.WHATSAPP_PLANTILLA_VENCIDA === PLANTILLA_BOLETA_VENCIDA;
+
+/** Los valores de {{1}}…{{6}} de `boleta_vencida`, en ese orden. */
+export function parametrosBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
+  const v = valoresDe(comite, boleta);
+  return [
+    v.nombre,
+    v.comite,
+    v.periodo,
+    clp.format(saldo(boleta.montoTotal, boleta.montoPagado)),
+    v.vence,
+    paraVariable(v.como_pagar, "Consulta en la oficina del comité"),
+  ];
+}
+
 /** Plantilla aprobada del aviso de corte por la API: lleva la deuda, el plazo y cómo pagar. */
 export const PLANTILLA_AVISO_CORTE = "aviso_corte_v2";
 
