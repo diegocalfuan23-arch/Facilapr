@@ -16,7 +16,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const CARD = "h-full w-full max-w-[250px] justify-center gap-0 p-4 text-[13.5px]";
+const CARD = "w-full max-w-[250px] gap-0 p-4 text-[13.5px]";
 
 const MOROSOS = [
   { socio: "Socio N.º 31", detalle: "62 días · $16.800", corte: false },
@@ -65,7 +65,7 @@ export function FlowSection() {
             </p>
           </div>{" "}
           <div className="group relative flex flex-col" data-rv data-step>
-            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-stretch min-[561px]:h-[300px]">
+            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-center min-[561px]:h-[300px]">
               <Card className={CARD}>
                 <div className="mb-1.5 flex justify-between font-bold">
                   Boleta N.º 1.204<span className="text-muted-foreground font-medium">Nov 2026</span>
@@ -94,7 +94,7 @@ export function FlowSection() {
             </p>
           </div>{" "}
           <div className="group relative flex flex-col" data-rv data-step>
-            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-stretch min-[561px]:h-[300px]">
+            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-center min-[561px]:h-[300px]">
               <Card className={CARD}>
                 <div className="mb-2 flex items-center gap-2.5">
                   <span className="grid h-10 w-8 flex-none place-items-center rounded-[5px] bg-[#e24c3d] text-[10px] font-bold text-white">
@@ -122,7 +122,7 @@ export function FlowSection() {
             </p>
           </div>{" "}
           <div className="group relative flex flex-col" data-rv data-step>
-            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-stretch min-[561px]:h-[300px]">
+            <div className="relative z-[1] flex justify-center transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-2.5 group-hover:scale-[1.03] items-center min-[561px]:h-[300px]">
               <Card className={CARD}>
                 {MOROSOS.map((m, i) => (
                   <div key={m.socio}>
