@@ -1,0 +1,363 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Check, ChevronLeft, ChevronRight, EyeOff, Link2, Loader2, MoreHorizontal, NotebookPen, Trash2, Undo2, Upload } from "lucide-react";
+import {
+  borrarLineas,
+  conciliar,
+  conciliarVarias,
+  desconciliar,
+  ignorar,
+  importarCartola,
+  registrarEnCaja,
+  type ResultadoConciliacion,
+} from "@/app/panel/conciliacion/actions";
+import type { DatosConciliacion, ItemLibro, LineaConciliacion } from "@/lib/conciliacion";
+import { nombreMes, mesVecino } from "@/lib/finanzas-comun";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useConfirmar } from "@/components/ui/confirmar";
+import { cn } from "@/lib/utils";
+
+const GRIS = "text-[#5B5970]";
+const clp = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString("es-CL")}`;
+const fechaCorta = (f: string) => `${f.slice(8, 10)}-${f.slice(5, 7)}`;
+const FILA = "grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-4 sm:grid-cols-[64px_minmax(0,1fr)_120px_minmax(0,260px)] sm:px-6";
+
+/**
+ * La cartola del banco contra el libro del comité. Arriba, los saldos de los dos y la diferencia; abajo, cada línea de
+ * la cartola con lo que le corresponde en el libro (o la sugerencia de qué podría ser) y, al final, lo anotado como
+ * pasado por el banco que la cartola no trae.
+ */
+export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConciliacion; soloLectura: boolean }) {
+  const router = useRouter();
+  const [pendiente, iniciar] = useTransition();
+  const [ocupada, setOcupada] = useState<string | null>(null);
+  const [enlazando, setEnlazando] = useState<LineaConciliacion | null>(null);
+  const [anotando, setAnotando] = useState<LineaConciliacion | null>(null);
+  const archivoRef = useRef<HTMLInputElement>(null);
+  const { confirmar, dialogo } = useConfirmar();
+
+  const { mes, lineas, sinCartola, saldoBanco, saldoLibro, alDia } = datos;
+  const sugeridas = lineas.filter((l) => l.estado === "PENDIENTE" && l.sugerencia);
+  const pendientes = lineas.filter((l) => l.estado === "PENDIENTE").length;
+  const diferencia = saldoBanco !== null && saldoLibro !== null ? saldoBanco - saldoLibro : null;
+
+  function correr(clave: string, accion: () => Promise<ResultadoConciliacion>, exito?: string) {
+    setOcupada(clave);
+    iniciar(async () => {
+      const r = await accion().catch(() => ({ ok: false as const, error: "No pudimos guardar. Revisa tu conexión." }));
+      setOcupada(null);
+      if (!r.ok) return void toast.error(r.error);
+      if (r.mensaje || exito) toast.success(r.mensaje ?? exito);
+      if (r.mes && r.mes !== mes) router.push(`/panel/conciliacion?mes=${r.mes}`);
+      else router.refresh();
+    });
+  }
+
+  function subir(archivo: File) {
+    const datosForm = new FormData();
+    datosForm.set("archivo", archivo);
+    correr("__subir", () => importarCartola(datosForm));
+  }
+
+  const irA = (delta: number) => router.push(`/panel/conciliacion?mes=${mesVecino(mes, delta)}`);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="icon" aria-label="Mes anterior" onClick={() => irA(-1)}>
+            <ChevronLeft />
+          </Button>
+          <span className="min-w-36 text-center text-[15px] font-semibold capitalize">{nombreMes(mes)}</span>
+          <Button variant="outline" size="icon" aria-label="Mes siguiente" onClick={() => irA(1)}>
+            <ChevronRight />
+          </Button>
+        </div>
+        {!soloLectura && (
+          <>
+            <input
+              ref={archivoRef}
+              type="file"
+              accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) subir(f);
+              }}
+            />
+            <Button onClick={() => archivoRef.current?.click()} disabled={pendiente}>
+              {ocupada === "__subir" ? <Loader2 className="animate-spin" /> : <Upload />}
+              Subir cartola
+            </Button>
+          </>
+        )}
+      </div>
+
+      <Card className="grid grid-cols-2 gap-4 p-6 sm:grid-cols-4">
+        <Dato titulo="Según el banco" valor={saldoBanco === null ? "—" : clp(saldoBanco)} nota={alDia ? `al ${fechaCorta(alDia)}` : "sin saldo en la cartola"} />
+        <Dato titulo="Según el libro" valor={saldoLibro === null ? "—" : clp(saldoLibro)} nota={saldoLibro === null ? "falta el saldo inicial en Caja" : alDia ? `al ${fechaCorta(alDia)}` : ""} />
+        <Dato
+          titulo="Diferencia"
+          valor={diferencia === null ? "—" : clp(diferencia)}
+          nota={diferencia === null ? "" : diferencia === 0 ? "cuadra" : "por revisar"}
+          tono={diferencia === null ? undefined : diferencia === 0 ? "ok" : "mal"}
+        />
+        <Dato titulo="Pendientes" valor={String(pendientes)} nota={`de ${lineas.length} ${lineas.length === 1 ? "línea" : "líneas"}`} />
+      </Card>
+
+      {!soloLectura && sugeridas.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#F4F3F9] px-4 py-2">
+          <span className="text-[14px]">
+            {sugeridas.length} {sugeridas.length === 1 ? "línea coincide" : "líneas coinciden"} con el libro
+          </span>
+          <Button
+            variant="outline"
+            disabled={pendiente}
+            onClick={() => correr("__todas", () => conciliarVarias(sugeridas.map((l) => ({ lineaId: l.id, clave: l.sugerencia!.clave }))))}
+          >
+            {ocupada === "__todas" ? <Loader2 className="animate-spin" /> : <Check />}
+            Conciliar todas
+          </Button>
+        </div>
+      )}
+
+      <Card className="gap-0 overflow-hidden p-0">
+        {lineas.length === 0 ? (
+          <p className={cn("px-6 py-8 text-center text-[14px]", GRIS)}>Sin cartola en {nombreMes(mes)}. Súbela en Excel, CSV o PDF.</p>
+        ) : (
+          <ul className="divide-y divide-[#F0EEF6]">
+            {lineas.map((l) => (
+              <li key={l.id} className={FILA}>
+                <span className={cn("text-[13px] tabular-nums", GRIS)}>{fechaCorta(l.fecha)}</span>
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-medium">{l.descripcion}</p>
+                  {l.documento && <p className={cn("text-[12px] tabular-nums", GRIS)}>N.º {l.documento}</p>}
+                </div>
+                <span className={cn("text-right text-[14px] font-semibold tabular-nums", l.monto > 0 && "text-[#0A7A52]")}>{clp(l.monto)}</span>
+                <div className="col-span-3 flex items-center justify-end gap-2 sm:col-span-1">
+                  <Estado linea={l} />
+                  {!soloLectura && (
+                    <Acciones
+                      linea={l}
+                      ocupada={ocupada === l.id}
+                      deshabilitado={pendiente}
+                      onConciliar={() => correr(l.id, () => conciliar(l.id, l.sugerencia!.clave))}
+                      onEnlazar={() => setEnlazando(l)}
+                      onAnotar={() => setAnotando(l)}
+                      onIgnorar={() => correr(l.id, () => ignorar(l.id))}
+                      onDeshacer={() => correr(l.id, () => desconciliar(l.id))}
+                      onBorrar={async () => {
+                        if (!(await confirmar({ titulo: "¿Borrar esta línea?", boton: "Borrar" }))) return;
+                        correr(l.id, () => borrarLineas([l.id]));
+                      }}
+                    />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {sinCartola.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-[17px] font-semibold">En el libro, no en la cartola</h2>
+          <Card className="gap-0 overflow-hidden p-0">
+            <ul className="divide-y divide-[#F0EEF6]">
+              {sinCartola.map((i) => (
+                <li key={i.clave} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-4 px-4 py-4 sm:grid-cols-[64px_minmax(0,1fr)_120px] sm:px-6">
+                  <span className={cn("text-[13px] tabular-nums", GRIS)}>{fechaCorta(i.fecha)}</span>
+                  <p className="truncate text-[14px]">{i.texto}</p>
+                  <span className="text-right text-[14px] font-semibold tabular-nums">{clp(i.monto)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
+
+      {enlazando && (
+        <EnlazarDialog
+          linea={enlazando}
+          disponibles={datos.disponibles}
+          onCerrar={() => setEnlazando(null)}
+          onElegir={(clave) => {
+            const id = enlazando.id;
+            setEnlazando(null);
+            correr(id, () => conciliar(id, clave), "Línea conciliada");
+          }}
+        />
+      )}
+      {anotando && (
+        <AnotarDialog
+          linea={anotando}
+          onCerrar={() => setAnotando(null)}
+          onGuardar={(concepto) => {
+            const id = anotando.id;
+            setAnotando(null);
+            correr(id, () => registrarEnCaja(id, concepto), "Anotado en Caja");
+          }}
+        />
+      )}
+      {dialogo}
+    </>
+  );
+}
+
+function Dato({ titulo, valor, nota, tono }: { titulo: string; valor: string; nota: string; tono?: "ok" | "mal" }) {
+  return (
+    <div className="min-w-0">
+      <p className={cn("text-[13px]", GRIS)}>{titulo}</p>
+      <p className={cn("text-[24px] leading-tight font-semibold tabular-nums", tono === "ok" && "text-[#0A7A52]", tono === "mal" && "text-[#C0362C]")}>{valor}</p>
+      {nota && <p className={cn("text-[12px]", GRIS)}>{nota}</p>}
+    </div>
+  );
+}
+
+function Estado({ linea: l }: { linea: LineaConciliacion }) {
+  if (l.estado === "CONCILIADA" && l.enlace) {
+    return (
+      <span className={cn("flex min-w-0 items-center gap-1 text-[13px]", GRIS)}>
+        <Check className="size-4 shrink-0 text-[#0A7A52]" aria-label="Conciliada" />
+        <span className="truncate">{l.enlace.texto}</span>
+      </span>
+    );
+  }
+  if (l.estado === "IGNORADA") return <span className={cn("text-[13px]", GRIS)}>Ignorada</span>;
+  if (l.sugerencia) {
+    return (
+      <span className="min-w-0 truncate text-[13px]" title={l.sugerencia.texto}>
+        ¿{l.sugerencia.texto}?
+      </span>
+    );
+  }
+  return <span className="text-[13px] font-medium text-[#B86400]">Sin registro</span>;
+}
+
+function Acciones(p: {
+  linea: LineaConciliacion;
+  ocupada: boolean;
+  deshabilitado: boolean;
+  onConciliar: () => void;
+  onEnlazar: () => void;
+  onAnotar: () => void;
+  onIgnorar: () => void;
+  onDeshacer: () => void;
+  onBorrar: () => void;
+}) {
+  const l = p.linea;
+  if (p.ocupada) return <Loader2 className="size-4 animate-spin text-[#5B5970]" />;
+  if (l.estado !== "PENDIENTE") {
+    return (
+      <Button variant="ghost" size="icon" aria-label="Deshacer" title="Deshacer" disabled={p.deshabilitado} onClick={p.onDeshacer}>
+        <Undo2 />
+      </Button>
+    );
+  }
+  return (
+    <>
+      {l.sugerencia && (
+        <Button variant="outline" size="sm" disabled={p.deshabilitado} onClick={p.onConciliar}>
+          Conciliar
+        </Button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Más acciones" disabled={p.deshabilitado} />}>
+          <MoreHorizontal />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onClick={p.onEnlazar}>
+            <Link2 />
+            Enlazar con el libro
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={p.onAnotar}>
+            <NotebookPen />
+            Anotar en Caja
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={p.onIgnorar}>
+            <EyeOff />
+            Ignorar
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={p.onBorrar} variant="destructive">
+            <Trash2 />
+            Borrar línea
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+/** Elegir a mano qué registro del libro es esta línea. Primero los del mismo monto. */
+function EnlazarDialog({ linea, disponibles, onCerrar, onElegir }: { linea: LineaConciliacion; disponibles: ItemLibro[]; onCerrar: () => void; onElegir: (clave: string) => void }) {
+  const [busca, setBusca] = useState("");
+  const opciones = useMemo(() => {
+    const t = busca.trim().toLowerCase();
+    return disponibles
+      .filter((i) => i.monto === linea.monto && (!t || i.texto.toLowerCase().includes(t)))
+      .sort((a, b) => Math.abs(Date.parse(a.fecha) - Date.parse(linea.fecha)) - Math.abs(Date.parse(b.fecha) - Date.parse(linea.fecha)))
+      .slice(0, 50);
+  }, [busca, disponibles, linea]);
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Enlazar {clp(linea.monto)}</DialogTitle>
+          <DialogDescription>
+            {fechaCorta(linea.fecha)} · {linea.descripcion}
+          </DialogDescription>
+        </DialogHeader>
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar socio o concepto" autoFocus />
+        {opciones.length === 0 ? (
+          <p className={cn("py-4 text-center text-[14px]", GRIS)}>Nada en el libro con ese monto. Anótalo en Caja o regístralo en Pagos.</p>
+        ) : (
+          <ul className="max-h-80 divide-y divide-[#F0EEF6] overflow-y-auto">
+            {opciones.map((i) => (
+              <li key={i.clave}>
+                <button type="button" onClick={() => onElegir(i.clave)} className="flex w-full items-center gap-4 px-2 py-2 text-left hover:bg-[#F4F3F9]">
+                  <span className={cn("w-12 shrink-0 text-[13px] tabular-nums", GRIS)}>{fechaCorta(i.fecha)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px]">{i.texto}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Anotar en Caja lo que salió o entró por el banco y nadie registró. */
+function AnotarDialog({ linea, onCerrar, onGuardar }: { linea: LineaConciliacion; onCerrar: () => void; onGuardar: (concepto: string) => void }) {
+  const [concepto, setConcepto] = useState(linea.descripcion.slice(0, 200));
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {linea.monto > 0 ? "Ingreso" : "Egreso"} de {clp(Math.abs(linea.monto))}
+          </DialogTitle>
+          <DialogDescription>{fechaCorta(linea.fecha)} · por transferencia</DialogDescription>
+        </DialogHeader>
+        <Input value={concepto} onChange={(e) => setConcepto(e.target.value)} maxLength={200} placeholder="Qué fue" autoFocus />
+        <DialogFooter>
+          <Button variant="outline" onClick={onCerrar}>
+            Cancelar
+          </Button>
+          <Button onClick={() => onGuardar(concepto)} disabled={!concepto.trim()}>
+            Anotar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
