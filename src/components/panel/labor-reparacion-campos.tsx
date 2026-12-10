@@ -11,15 +11,16 @@ const GRIS = "text-[#5B5970]";
 type Linea = { clave: number; insumoId: string; cantidad: string };
 
 /** Lo que se pide al aprobar o crear una reparación para que su labor nazca completa. */
-export type FormLaborReparacion = { responsable: string; fecha: string; lineas: Linea[] };
+export type FormLaborReparacion = { responsable: string; fecha: string; hora: string; lineas: Linea[] };
 
-export const laborReparacionInicial = (): FormLaborReparacion => ({ responsable: "", fecha: hoyEnChile(), lineas: [] });
+export const laborReparacionInicial = (): FormLaborReparacion => ({ responsable: "", fecha: hoyEnChile(), hora: "", lineas: [] });
 
 /** Lo que se manda al servidor: solo los materiales completos. */
 export function datosDeLaborReparacion(f: FormLaborReparacion) {
   return {
     responsable: f.responsable,
     fecha: f.fecha,
+    hora: f.hora,
     materiales: f.lineas.flatMap((l) => {
       const cantidad = Number(l.cantidad.replace(",", "."));
       return l.insumoId && cantidad > 0 ? [{ insumoId: l.insumoId, cantidad }] : [];
@@ -60,8 +61,13 @@ export function CamposLaborReparacion({ valor, onCambio, insumos, responsables }
           </datalist>
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold">Fecha</span>
-          <Input type="date" value={valor.fecha} onChange={(e) => onCambio({ ...valor, fecha: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+          <span className="mb-1.5 block text-[13px] font-semibold">
+            Fecha y hora <span className={cn("font-normal", GRIS)}>· hora opcional</span>
+          </span>
+          <div className="grid grid-cols-[minmax(0,1fr)_112px] gap-2">
+            <Input type="date" aria-label="Fecha" value={valor.fecha} onChange={(e) => onCambio({ ...valor, fecha: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+            <Input type="time" aria-label="Hora" value={valor.hora} onChange={(e) => onCambio({ ...valor, hora: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+          </div>
         </label>
       </div>
 
