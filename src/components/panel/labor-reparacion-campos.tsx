@@ -7,7 +7,6 @@ import { formatoCantidad, unidadCorta, type Insumo } from "@/lib/inventario-comu
 import { cn } from "@/lib/utils";
 
 const GRIS = "text-[#5B5970]";
-const SELECT = "h-11 w-full rounded-xl border border-[#E4E1F0] bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 type Linea = { clave: number; insumoId: string; cantidad: string };
 
@@ -45,14 +44,20 @@ export function CamposLaborReparacion({ valor, onCambio, insumos, responsables }
           <span className="mb-1.5 block text-[13px] font-semibold">
             Responsable <span className={cn("font-normal", GRIS)}>· opcional</span>
           </span>
-          <select value={valor.responsable} onChange={(e) => onCambio({ ...valor, responsable: e.target.value })} className={SELECT}>
-            <option value="">Sin asignar</option>
+          {/* Se escribe cualquier nombre (el presidente, un gasfíter externo); los operadores aparecen como sugerencia. */}
+          <Input
+            list="rep-responsables"
+            value={valor.responsable}
+            onChange={(e) => onCambio({ ...valor, responsable: e.target.value })}
+            placeholder="Nombre de quien la hace"
+            maxLength={120}
+            className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none"
+          />
+          <datalist id="rep-responsables">
             {responsables.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
+              <option key={r} value={r} />
             ))}
-          </select>
+          </datalist>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold">Fecha</span>

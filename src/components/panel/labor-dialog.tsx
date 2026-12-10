@@ -514,21 +514,16 @@ export function LaborDialog({
                 </div>
               </Fila>
               <Fila id="lab-responsable" label="Responsable" opcional>
-                {opcionesResponsable.length > 0 ? (
-                  <div className="relative">
-                    <UserRound className={cn("pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2", responsable ? "text-[#8F8CA3]" : "text-[#8A4B00]")} aria-hidden />
-                    <select id="lab-responsable" name="responsable" value={responsable} onChange={(e) => setResponsable(e.target.value)} className={cn(SELECT, "pl-9", !responsable && "text-[#8A4B00]")}>
-                      <option value="">Sin asignar</option>
-                      {opcionesResponsable.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <Input id="lab-responsable" name="responsable" value={responsable} onChange={(e) => setResponsable(e.target.value)} placeholder="Nombre de quien la hace" maxLength={120} className={CAMPO} />
-                )}
+                {/* Se escribe cualquier nombre (el presidente, un gasfíter externo); los operadores aparecen como sugerencia. */}
+                <div className="relative">
+                  <UserRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8F8CA3]" aria-hidden />
+                  <Input id="lab-responsable" name="responsable" list="lab-responsables" value={responsable} onChange={(e) => setResponsable(e.target.value)} placeholder="Nombre de quien la hace" maxLength={120} className={cn(CAMPO, "pl-9")} />
+                  <datalist id="lab-responsables">
+                    {opcionesResponsable.map((r) => (
+                      <option key={r} value={r} />
+                    ))}
+                  </datalist>
+                </div>
               </Fila>
             </section>
 
