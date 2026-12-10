@@ -14,6 +14,8 @@ import {
   resolverSolicitud,
   type ResultadoOrden,
 } from "@/app/panel/ordenes/actions";
+import { laborParaEditar } from "@/app/panel/labores/actions";
+import type { LaborFila } from "@/lib/labores-comun";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -180,6 +182,19 @@ export function CortesPanel({
   const [viendo, setViendo] = useState<OrdenFila | null>(null);
   const [laborDe, setLaborDe] = useState<OrdenFila | null>(null);
   const [notaDe, setNotaDe] = useState<OrdenFila | null>(null);
+  const [laborEditar, setLaborEditar] = useState<LaborFila | null>(null);
+  const [abriendoLabor, iniciarAperturaLabor] = useTransition();
+
+  /** «Editar» una orden: si tiene labor, se abre la labor (fecha, hora, responsable, materiales); si no, su nota. */
+  function editarOrden(o: OrdenFila) {
+    if (!o.laborId || !conLabores) return setNotaDe(o);
+    const id = o.laborId;
+    iniciarAperturaLabor(async () => {
+      const l = await laborParaEditar(id).catch(() => null);
+      if (l) setLaborEditar(l);
+      else toast.error("No pudimos abrir la labor de esta orden.");
+    });
+  }
   const [resolviendo, setResolviendo] = useState<{ orden: OrdenFila; aprobar: boolean } | null>(null);
   const [pendiente, iniciar] = useTransition();
 
@@ -360,9 +375,9 @@ export function CortesPanel({
           </Button>,
           ...(grande
             ? [
-                <Button key="nota" variant="outline" disabled={pendiente} onClick={() => setNotaDe(o)} className={contorno}>
-                  <Pencil className="size-4" />
-                  Editar nota
+                <Button key="editar" variant="outline" disabled={pendiente || abriendoLabor} onClick={() => editarOrden(o)} className={contorno}>
+                  {abriendoLabor ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                  Editar
                 </Button>,
               ]
             : []),
@@ -823,6 +838,8 @@ export function CortesPanel({
           }}
         />
       )}
+
+      {laborEditar && <LaborDialog key={laborEditar.id} labor={laborEditar} insumos={insumos} responsables={responsables} onCerrar={() => setLaborEditar(null)} />}
 
       {laborDe && (
         <LaborDialog

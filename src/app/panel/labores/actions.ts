@@ -9,6 +9,8 @@ import { cerrarOrdenDeLabor, reabrirOrdenDeLabor } from "@/lib/labor-orden";
 import { ErrorRutaLabor, sincronizarRutasDeLabor } from "@/lib/rutas-labores";
 import { requireAdmin } from "@/lib/apr-session";
 import { laboresDelOperador } from "@/lib/labores-operador";
+import { listarLabores } from "@/lib/labores";
+import type { LaborFila } from "@/lib/labores-comun";
 import { mensajeError } from "@/lib/db-errores";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
@@ -24,6 +26,7 @@ function refrescar() {
   revalidatePath("/panel/labores");
   revalidatePath("/panel/rutas");
   revalidatePath("/panel/inventario");
+  revalidatePath("/panel/cortes");
 }
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha no es válida.");
@@ -265,4 +268,10 @@ export async function eliminarLabor(id: string): Promise<ResultadoLabores> {
 
   refrescar();
   return { ok: true };
+}
+
+/** Una labor completa, para editarla desde otra pantalla (p. ej. la orden de reparación que la originó). */
+export async function laborParaEditar(id: string): Promise<LaborFila | null> {
+  const { apr } = await requireAdmin();
+  return (await listarLabores(apr.id)).find((l) => l.id === id) ?? null;
 }
