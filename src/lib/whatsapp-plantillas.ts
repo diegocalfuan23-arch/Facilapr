@@ -156,3 +156,19 @@ export async function editarPlantilla(p: { id: string; texto: string; ejemplos: 
   if (!r.ok) return r;
   return { ok: true, datos: { estado: "PENDING" } };
 }
+
+/**
+ * Borra una plantilla del número de Facilapr (solo ese idioma, por su id). Meta no deja volver a crear otra con el mismo
+ * nombre hasta unas 4 semanas después, y los envíos que la usen empiezan a fallar.
+ */
+export async function eliminarPlantilla(p: { id: string; nombre: string }): Promise<Resultado<{ estado: string }>> {
+  const c = credenciales();
+  if (!c.ok) return c;
+  if (!/^\d{5,30}$/.test(p.id) || !/^[a-z0-9_]{1,512}$/.test(p.nombre)) return { ok: false, error: "Plantilla inválida." };
+  const r = await llamar<{ success?: boolean }>(
+    graph(`${c.datos.waba}/message_templates?hsm_id=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.nombre)}`),
+    { method: "DELETE", headers: { Authorization: `Bearer ${c.datos.token}` } }
+  );
+  if (!r.ok) return r;
+  return { ok: true, datos: { estado: "DELETED" } };
+}
