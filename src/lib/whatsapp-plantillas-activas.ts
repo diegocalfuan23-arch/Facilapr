@@ -7,6 +7,8 @@ import { PLANTILLA_BOLETA_VENCIDA, type PlantillaBoleta } from "@/lib/whatsapp";
  *
  * La lista se pide a Meta como mucho cada 5 minutos. Si Meta no responde se sigue con la última que se conoció, y si
  * nunca se conoció se usa lo de siempre (`boleta_disponible`, sin el recordatorio de vencida).
+ *
+ * Solo cuentan las de utilidad: si Meta pasa una a marketing, cuesta más y puede no llegar, así que se deja de usar.
  */
 const VIGENCIA_MS = 5 * 60_000;
 let memoria: { en: number; aprobadas: Set<string> } | null = null;
@@ -16,7 +18,7 @@ async function aprobadas(): Promise<Set<string> | null> {
   const idioma = process.env.WHATSAPP_IDIOMA?.trim() || "es_CL";
   const r = await plantillasEnMeta().catch(() => null);
   if (r?.ok) {
-    memoria = { en: Date.now(), aprobadas: new Set(r.datos.filter((p) => p.estado === "APPROVED" && p.idioma === idioma).map((p) => p.nombre)) };
+    memoria = { en: Date.now(), aprobadas: new Set(r.datos.filter((p) => p.estado === "APPROVED" && p.idioma === idioma && p.categoria === "UTILITY").map((p) => p.nombre)) };
   } else if (memoria) {
     // Meta no respondió: se conserva lo último que se supo y se reintenta en un rato.
     memoria = { ...memoria, en: Date.now() - VIGENCIA_MS + 60_000 };
