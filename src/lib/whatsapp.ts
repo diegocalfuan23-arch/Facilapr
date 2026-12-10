@@ -161,10 +161,6 @@ export function mensajeBoleta(
  */
 export type PlantillaBoleta = "boleta_disponible" | "boleta_disponible_v2";
 
-/** Cuál se usa lo decide WHATSAPP_PLANTILLA_BOLETA (solo en el servidor). */
-export const plantillaBoletaApi = (): PlantillaBoleta =>
-  process.env.WHATSAPP_PLANTILLA_BOLETA === "boleta_disponible_v2" ? "boleta_disponible_v2" : "boleta_disponible";
-
 /** Meta no acepta variables vacías ni con saltos de línea o espacios repetidos: las líneas se unen con " · ". */
 function paraVariable(texto: string, respaldo: string) {
   return texto.trim().replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ").slice(0, 300) || respaldo;
@@ -219,11 +215,10 @@ export function textoBoletaApi(
 }
 
 /**
- * Plantilla `boleta_vencida`: el recordatorio de una boleta que ya pasó su vencimiento. Se usa solo si en Vercel
- * WHATSAPP_PLANTILLA_VENCIDA vale "boleta_vencida" (cuando Meta ya la aprobó); si no, se manda la de siempre.
+ * Plantilla `boleta_vencida`: el recordatorio de una boleta que ya pasó su vencimiento. Se usa apenas Meta la aprueba
+ * (ver lib/whatsapp-plantillas-activas.ts); mientras no, se manda la de siempre.
  */
 export const PLANTILLA_BOLETA_VENCIDA = "boleta_vencida";
-export const boletaVencidaActiva = () => process.env.WHATSAPP_PLANTILLA_VENCIDA === PLANTILLA_BOLETA_VENCIDA;
 
 /** Los valores de {{1}}…{{6}} de `boleta_vencida`, en ese orden. */
 export function parametrosBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {

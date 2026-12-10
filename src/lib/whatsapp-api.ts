@@ -12,8 +12,8 @@
  *    Se prende solo cuando las plantillas ya están aprobadas.
  *  - WHATSAPP_IDIOMA: código de idioma de las plantillas (por defecto "es_CL", el "Spanish (CHL)" de Meta).
  *    Tiene que coincidir exacto con el de la plantilla o Meta responde "plantilla no encontrada".
- *  - WHATSAPP_PLANTILLA_BOLETA: "boleta_disponible_v2" para usar la versión con consumo y cómo pagar;
- *    si falta, se usa "boleta_disponible".
+ *  Qué plantilla de la boleta se usa lo decide Meta: apenas aprueba `boleta_disponible_v2` o `boleta_vencida` se usan
+ *  solas (lib/whatsapp-plantillas-activas.ts); no hay variable que activar.
  */
 
 /** Las variables se leen sin espacios: un espacio al pegar el valor en Vercel hace que Meta responda que el objeto no existe. */
