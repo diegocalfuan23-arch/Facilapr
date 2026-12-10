@@ -10,6 +10,7 @@ import { listarInsumos } from "@/lib/inventario";
 import { operadoresDelComite } from "@/lib/rutas";
 import { CortesPanel } from "@/components/panel/cortes-panel";
 import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
+import { plantillaAvisoCorteActiva } from "@/lib/whatsapp-plantillas-activas";
 
 export const metadata: Metadata = {
   title: "Órdenes",
@@ -71,6 +72,7 @@ export default async function CortesPage() {
       sociosConDeuda={sociosConDeuda}
       socios={padron}
       envioAutomatico={envioAutomaticoActivo()}
+      plantillaAviso={envioAutomaticoActivo() ? await plantillaAvisoCorteActiva() : "aviso_corte_v2"}
       diasGracia={apr.diasGraciaCorte}
       boletasParaCorte={apr.boletasParaCorte}
       comite={{

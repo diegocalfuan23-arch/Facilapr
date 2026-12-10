@@ -252,8 +252,12 @@ export function textoBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: Datos
   ].join("\n");
 }
 
-/** Plantilla aprobada del aviso de corte por la API: lleva la deuda, el plazo y cómo pagar. */
-export const PLANTILLA_AVISO_CORTE = "aviso_corte_v2";
+/**
+ * Plantillas del aviso de corte por la API: llevan la deuda, el plazo y cómo pagar, con las mismas variables. La v3 solo
+ * cambia la última línea (no pide responder, porque no todos los comités reciben respuestas) y se usa apenas Meta la
+ * aprueba como utilidad (ver lib/whatsapp-plantillas-activas.ts).
+ */
+export type PlantillaAvisoCorte = "aviso_corte_v2" | "aviso_corte_v3";
 
 /** Los valores de {{1}}…{{6}} de `aviso_corte_v2`, en ese orden. */
 export function parametrosAvisoCorteApi(
@@ -273,7 +277,8 @@ export function parametrosAvisoCorteApi(
 /** El texto de `aviso_corte_v2` ya relleno: lo que recibe el socio y lo que muestra la vista previa. */
 export function textoAvisoCorteApi(
   comite: DatosComiteWhatsApp,
-  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number }
+  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number },
+  plantilla: PlantillaAvisoCorte
 ) {
   const p = parametrosAvisoCorteApi(comite, d);
   return [
@@ -281,7 +286,7 @@ export function textoAvisoCorteApi(
     "",
     `Cómo pagar: ${p[5]}`,
     "",
-    "Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
+    plantilla === "aviso_corte_v3" ? "Si ya pagaste, ignora este mensaje." : "Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
   ].join("\n");
 }
 

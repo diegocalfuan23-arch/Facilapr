@@ -34,6 +34,7 @@ import {
   enlaceWhatsApp,
   mensajeAvisoCorte,
   textoAvisoCorteApi,
+  type PlantillaAvisoCorte,
   mensajeCorteRealizado,
   mensajeReanudacion,
   mensajeReposicion,
@@ -136,12 +137,15 @@ export function CortesPanel({
   sociosConDeuda,
   socios,
   envioAutomatico,
+  plantillaAviso = "aviso_corte_v2",
   diasGracia,
   boletasParaCorte,
   comite,
 }: {
   /** El panel envía los avisos por la API de WhatsApp en vez de abrir WhatsApp. */
   envioAutomatico: boolean;
+  /** La plantilla con que sale el aviso automático, para que la vista previa muestre el mismo texto. */
+  plantillaAviso?: PlantillaAvisoCorte;
   /** El plan incluye Labores: una reparación aprobada puede convertirse en labor. */
   conLabores: boolean;
   insumos: Insumo[];
@@ -780,6 +784,7 @@ export function CortesPanel({
           comite={comite}
           onCerrar={() => setAvisando(null)}
           envioAutomatico={envioAutomatico}
+          plantillaAviso={plantillaAviso}
           onEnviar={(m) => {
             const manual = () => {
               abrirWhatsapp(m.telefono, mensajeAvisoCorte(comite, { socioNombre: m.nombre, deuda: m.deuda, diasVencida: m.diasVencida, diasAviso: comite.diasAviso }));
@@ -833,6 +838,7 @@ function AvisoCorteDialog({
   moroso,
   comite,
   envioAutomatico,
+  plantillaAviso,
   onCerrar,
   onEnviar,
 }: {
@@ -840,12 +846,13 @@ function AvisoCorteDialog({
   comite: DatosComiteWhatsApp & { diasAviso: number };
   /** Sale por la API de WhatsApp con la plantilla aprobada, en vez de abrir WhatsApp. */
   envioAutomatico: boolean;
+  plantillaAviso: PlantillaAvisoCorte;
   onCerrar: () => void;
   onEnviar: (m: MorosoFila) => void;
 }) {
   const valido = telefonoValidoParaWhatsApp(moroso.telefono);
   const datosAviso = { socioNombre: moroso.nombre, deuda: moroso.deuda, diasVencida: moroso.diasVencida, diasAviso: comite.diasAviso };
-  const texto = envioAutomatico ? textoAvisoCorteApi(comite, datosAviso) : mensajeAvisoCorte(comite, datosAviso);
+  const texto = envioAutomatico ? textoAvisoCorteApi(comite, datosAviso, plantillaAviso) : mensajeAvisoCorte(comite, datosAviso);
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[90vh] sm:w-[520px] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">

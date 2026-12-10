@@ -9,7 +9,8 @@ import { MAX_FOTO_BASE64 } from "@/lib/ordenes";
 import { crearLaborDeReparacion, limpiarDatosLabor } from "@/lib/labor-orden";
 import type { Plan } from "@/lib/planes";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { parametrosAvisoCorteApi, PLANTILLA_AVISO_CORTE } from "@/lib/whatsapp";
+import { parametrosAvisoCorteApi } from "@/lib/whatsapp";
+import { plantillaAvisoCorteActiva } from "@/lib/whatsapp-plantillas-activas";
 import { registrarMensaje } from "@/lib/whatsapp-mensajes";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 
@@ -99,7 +100,8 @@ export async function enviarAvisoCorteWhatsApp(socioId: string): Promise<Resulta
   const cupo = await cupoWhatsapp(apr.id, apr.plan as Plan);
   if (!cupo.disponible) return { ok: false, error: MENSAJE_SIN_CUPO, manual: true };
 
-  const r = await enviarPlantilla(socio.telefono, PLANTILLA_AVISO_CORTE, {
+  const plantilla = await plantillaAvisoCorteActiva();
+  const r = await enviarPlantilla(socio.telefono, plantilla, {
     parametros: parametrosAvisoCorteApi(
       { nombre: apr.nombre, slug: apr.slug, infoPago: apr.infoPago },
       { socioNombre: socio.nombre, deuda: f.deuda, diasVencida, diasAviso: apr.diasAvisoCorte }
@@ -109,7 +111,7 @@ export async function enviarAvisoCorteWhatsApp(socioId: string): Promise<Resulta
     console.error("WhatsApp aviso de corte:", r.error);
     return { ok: false, error: "WhatsApp no pudo enviar el mensaje. Se abre WhatsApp para enviarlo a mano.", manual: true };
   }
-  await registrarMensaje({ aprId: apr.id, socioId, tipo: "AVISO_CORTE", plantilla: PLANTILLA_AVISO_CORTE, metaId: r.id });
+  await registrarMensaje({ aprId: apr.id, socioId, tipo: "AVISO_CORTE", plantilla, metaId: r.id });
   await db.insert(avisosCorte).values({ aprId: apr.id, socioId, enviadoPorId: user.id, deudaAlAvisar: f.deuda });
   refrescar();
   return { ok: true };

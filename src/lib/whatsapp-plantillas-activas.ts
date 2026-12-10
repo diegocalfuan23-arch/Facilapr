@@ -1,5 +1,5 @@
 import { plantillasEnMeta } from "@/lib/whatsapp-plantillas";
-import { PLANTILLA_BOLETA_VENCIDA, type PlantillaBoleta } from "@/lib/whatsapp";
+import { PLANTILLA_BOLETA_VENCIDA, type PlantillaAvisoCorte, type PlantillaBoleta } from "@/lib/whatsapp";
 
 /**
  * Qué plantillas de la boleta usar, según lo que Meta tiene aprobado en el número de Facilapr. Así una plantilla nueva
@@ -34,4 +34,9 @@ export async function plantillaBoletaActiva(): Promise<PlantillaBoleta> {
 /** ¿Está aprobado el recordatorio de boleta vencida? */
 export async function boletaVencidaActiva(): Promise<boolean> {
   return (await aprobadas())?.has(PLANTILLA_BOLETA_VENCIDA) ?? false;
+}
+
+/** La plantilla del aviso de corte: la v3 (sin pedir respuesta) apenas Meta la aprueba como utilidad. */
+export async function plantillaAvisoCorteActiva(): Promise<PlantillaAvisoCorte> {
+  return (await aprobadas())?.has("aviso_corte_v3") ? "aviso_corte_v3" : "aviso_corte_v2";
 }
