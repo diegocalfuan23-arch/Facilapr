@@ -165,9 +165,9 @@ export type PlantillaBoleta = "boleta_disponible" | "boleta_disponible_v2";
 export const plantillaBoletaApi = (): PlantillaBoleta =>
   process.env.WHATSAPP_PLANTILLA_BOLETA === "boleta_disponible_v2" ? "boleta_disponible_v2" : "boleta_disponible";
 
-/** Meta no acepta variables vacías ni con saltos de línea o espacios repetidos. */
+/** Meta no acepta variables vacías ni con saltos de línea o espacios repetidos: las líneas se unen con " · ". */
 function paraVariable(texto: string, respaldo: string) {
-  return texto.replace(/\s+/g, " ").trim().slice(0, 300) || respaldo;
+  return texto.trim().replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ").slice(0, 300) || respaldo;
 }
 
 /** Los valores de {{1}}, {{2}}… de la plantilla de la boleta, en ese orden. */
