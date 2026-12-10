@@ -1,9 +1,9 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { aprs, mensajesSocio, socios, whatsappConexiones } from "@/lib/db/schema";
+import { aprs, mensajesSocio, mensajesWhatsapp, socios, whatsappConexiones } from "@/lib/db/schema";
 import { enviarMensajeChat } from "@/lib/chat-socio";
 import { puede, type Plan } from "@/lib/planes";
-import { descargarArchivoDeMeta, telefonoParaWhatsapp } from "@/lib/whatsapp-api";
+import { credencialesFacilapr, descargarArchivoDeMeta, telefonoParaWhatsapp } from "@/lib/whatsapp-api";
 import { credencialesDelComite } from "@/lib/whatsapp-conexion";
 import { reenviarLoQueNoLlego } from "@/lib/whatsapp-salida";
 import { almacenamientoListo, borrarArchivo, guardarEntrante, type ArchivoGuardado } from "@/lib/adjuntos";
@@ -25,11 +25,11 @@ type MensajeMeta = {
 type Archivo = { id?: string; caption?: string; filename?: string };
 
 /** El archivo de un mensaje entrante, ya guardado, con el texto que lo acompaña. Null si no trae uno o no se pudo guardar. */
-async function archivoDe(m: MensajeMeta, aprId: string): Promise<{ archivo: ArchivoGuardado; texto: string } | null> {
+async function archivoDe(m: MensajeMeta, aprId: string, deFacilapr: boolean): Promise<{ archivo: ArchivoGuardado; texto: string } | null> {
   const clase = m.type === "image" || m.type === "audio" || m.type === "video" || m.type === "document" ? m.type : null;
   const dato = clase ? m[clase] : undefined;
   if (!clase || !dato?.id || !almacenamientoListo()) return null;
-  const credenciales = await credencialesDelComite(aprId);
+  const credenciales = deFacilapr ? credencialesFacilapr() : await credencialesDelComite(aprId);
   if (!credenciales) return null;
   const bajado = await descargarArchivoDeMeta(dato.id, credenciales);
   if (!bajado) return null;
@@ -72,32 +72,69 @@ export async function registrarMensajesEntrantes(cuerpo: string): Promise<string
         const mensajes = valor?.messages ?? [];
         if (mensajes.length === 0 || !valor?.metadata?.phone_number_id) continue;
 
-        const conexion = await db.query.whatsappConexiones.findFirst({
-          where: eq(whatsappConexiones.phoneNumberId, valor.metadata.phone_number_id),
-          columns: { aprId: true },
-        });
-        if (!conexion) continue;
-        // Sin el chat en el plan no hay dónde mostrarlos.
-        const apr = await db.query.aprs.findFirst({ where: eq(aprs.id, conexion.aprId), columns: { plan: true } });
-        if (!apr || !puede(apr.plan as Plan, "chat")) continue;
+        const idNumero = valor.metadata.phone_number_id;
+        const deFacilapr = idNumero === credencialesFacilapr()?.phoneNumberId;
+        const conexion = deFacilapr
+          ? null
+          : await db.query.whatsappConexiones.findFirst({ where: eq(whatsappConexiones.phoneNumberId, idNumero), columns: { aprId: true } });
+        if (!deFacilapr && !conexion) continue;
 
-        const candidatos = await db
-          .select({ id: socios.id, telefono: socios.telefono })
-          .from(socios)
-          .where(and(eq(socios.aprId, conexion.aprId), isNotNull(socios.telefono)))
-          .orderBy(asc(socios.createdAt));
+        // Caché por comité: el plan y la lista de socios.
+        const porComite = new Map<string, { socios: { id: string; telefono: string | null }[] } | null>();
+        const cargarComite = async (aprId: string) => {
+          if (porComite.has(aprId)) return porComite.get(aprId)!;
+          const apr = await db.query.aprs.findFirst({ where: eq(aprs.id, aprId), columns: { plan: true } });
+          // Sin el chat en el plan no hay dónde mostrarlos.
+          if (!apr || !puede(apr.plan as Plan, "chat")) {
+            porComite.set(aprId, null);
+            return null;
+          }
+          const lista = await db
+            .select({ id: socios.id, telefono: socios.telefono })
+            .from(socios)
+            .where(and(eq(socios.aprId, aprId), isNotNull(socios.telefono)))
+            .orderBy(asc(socios.createdAt));
+          const r = { socios: lista };
+          porComite.set(aprId, r);
+          return r;
+        };
+
+        // Al número de Facilapr escriben socios de cualquier comité: se les asigna el comité que les mandó el último aviso.
+        let envios: { aprId: string; socioId: string | null; telefono: string | null }[] = [];
+        if (deFacilapr) {
+          envios = await db
+            .select({ aprId: mensajesWhatsapp.aprId, socioId: mensajesWhatsapp.socioId, telefono: socios.telefono })
+            .from(mensajesWhatsapp)
+            .innerJoin(socios, eq(socios.id, mensajesWhatsapp.socioId))
+            .where(and(isNotNull(mensajesWhatsapp.socioId), isNotNull(socios.telefono), gt(mensajesWhatsapp.createdAt, new Date(Date.now() - 30 * 24 * 60 * 60_000))))
+            .orderBy(desc(mensajesWhatsapp.createdAt))
+            .limit(3000);
+        }
 
         for (const m of mensajes) {
           if (!m.id || !m.from) continue;
-          const socio = candidatos.find((s) => s.telefono && telefonoParaWhatsapp(s.telefono) === m.from);
-          if (!socio) {
-            console.info(`WhatsApp: mensaje de un número que no es de ningún socio (…${m.from.slice(-4)})`);
-            continue;
+          let aprId: string;
+          let socio: { id: string; telefono: string | null } | undefined;
+          if (deFacilapr) {
+            const envio = envios.find((e) => e.telefono && telefonoParaWhatsapp(e.telefono) === m.from);
+            if (!envio?.socioId) {
+              console.info(`WhatsApp: respuesta al número de Facilapr sin aviso reciente (…${m.from.slice(-4)})`);
+              continue;
+            }
+            aprId = envio.aprId;
+            const comite = await cargarComite(aprId);
+            socio = comite?.socios.find((s) => s.id === envio.socioId);
+          } else {
+            aprId = conexion!.aprId;
+            const comite = await cargarComite(aprId);
+            socio = comite?.socios.find((s) => s.telefono && telefonoParaWhatsapp(s.telefono) === m.from);
+            if (comite && !socio) console.info(`WhatsApp: mensaje de un número que no es de ningún socio (…${m.from.slice(-4)})`);
           }
+          if (!socio) continue;
           // Si Meta repite el aviso, no se vuelve a bajar ni a guardar.
           const yaEsta = await db.query.mensajesSocio.findFirst({ where: eq(mensajesSocio.metaId, m.id), columns: { id: true } });
           if (yaEsta) continue;
-          const conArchivo = await archivoDe(m, conexion.aprId);
+          const conArchivo = await archivoDe(m, aprId, deFacilapr);
           try {
             await enviarMensajeChat({ socioId: socio.id, remitente: "SOCIO", autorId: null, contenido: conArchivo?.texto ?? textoDe(m), canal: "WHATSAPP", metaId: m.id, archivo: conArchivo?.archivo });
             aResponder.add(socio.id);

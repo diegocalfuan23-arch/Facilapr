@@ -36,6 +36,13 @@ export function telefonoParaWhatsapp(telefono: string) {
 
 type Resultado = { ok: true; id: string } | { ok: false; error: string };
 
+/** El número compartido de Facilapr (el de los avisos automáticos), o null si no está configurado. */
+export function credencialesFacilapr(): { phoneNumberId: string; token: string } | null {
+  const phoneNumberId = variable("WHATSAPP_PHONE_NUMBER_ID");
+  const token = variable("WHATSAPP_TOKEN");
+  return phoneNumberId && token ? { phoneNumberId, token } : null;
+}
+
 /**
  * Envía un texto libre. Meta solo lo permite dentro de las 24 horas siguientes al último mensaje de esa persona
  * (la «ventana de atención»); pasado ese plazo hay que usar una plantilla.
