@@ -14,13 +14,6 @@ export const PLANTILLAS_FACILAPR: Definicion[] = [
       "Hola {{1}}, te escribimos de parte de {{2}} para avisarte de una actividad del comité de agua.\n\nActividad: {{3}}\nFecha y hora: {{4}}\nLugar: {{5}}\n\nTu participación es importante para el comité y para toda la comunidad. Te esperamos.",
     ejemplos: ["Juan", "APR Los Aromos", "Asamblea general", "sábado 13 de diciembre a las 15:00", "Sede social"],
   },
-  // Mismo texto que textoAvisoCorteApi (lib/whatsapp.ts) con la v3: si se cambia uno, cambiar el otro.
-  {
-    nombre: "aviso_corte_v3",
-    texto:
-      "Hola {{1}}, te escribe {{2}}. Tu cuenta de agua tiene {{3}} vencidos hace {{4}} días. Para evitar el corte del servicio, regulariza tu deuda dentro de los próximos {{5}} días.\n\nCómo pagar: {{6}}\n\nSi ya pagaste, ignora este mensaje.",
-    ejemplos: ["Luis", "APR Los Aromos", "$22.200", "45", "3", "Transferencia a CuentaRUT 12.345.678-9"],
-  },
   // Mismo texto que textoBoletaVencidaApi (lib/whatsapp.ts).
   {
     nombre: "estado_boleta_vencida",

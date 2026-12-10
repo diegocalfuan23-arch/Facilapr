@@ -286,7 +286,8 @@ export function textoAvisoCorteApi(
     "",
     `Cómo pagar: ${p[5]}`,
     "",
-    plantilla === "aviso_corte_v3" ? "Si ya pagaste, ignora este mensaje." : "Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
+    // La v2 ya se editó en Meta con esta línea; la v3 lleva la misma.
+    "Si ya pagaste, ignora este mensaje.",
   ].join("\n");
 }
 
