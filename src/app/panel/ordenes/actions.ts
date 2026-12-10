@@ -336,6 +336,21 @@ export async function pedirOtraEvidencia(ordenId: string): Promise<ResultadoOrde
   return { ok: true };
 }
 
+/** Cambia la nota para el operador de una orden abierta. El socio y el tipo no se cambian: para eso se cancela y se crea otra. */
+export async function editarNotaOrden(ordenId: string, detalle: string): Promise<ResultadoOrden> {
+  const { user, apr } = await requireApr();
+  if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede editar una orden." };
+
+  const r = await db
+    .update(ordenes)
+    .set({ detalle: detalle.trim().slice(0, 300) || null, updatedAt: new Date() })
+    .where(and(eq(ordenes.id, ordenId), eq(ordenes.aprId, apr.id), inArray(ordenes.estado, ABIERTAS)))
+    .returning({ id: ordenes.id });
+  if (r.length === 0) return { ok: false, error: "Esa orden ya está cerrada." };
+  refrescar();
+  return { ok: true };
+}
+
 export async function cancelarOrden(ordenId: string): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede cancelar una orden." };

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Pencil, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   cancelarOrden,
   darDeAlta,
+  editarNotaOrden,
   deudaDeArranque,
   pedirOtraEvidencia,
   enviarAvisoCorteWhatsApp,
@@ -178,6 +179,7 @@ export function CortesPanel({
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
   const [viendo, setViendo] = useState<OrdenFila | null>(null);
   const [laborDe, setLaborDe] = useState<OrdenFila | null>(null);
+  const [notaDe, setNotaDe] = useState<OrdenFila | null>(null);
   const [resolviendo, setResolviendo] = useState<{ orden: OrdenFila; aprobar: boolean } | null>(null);
   const [pendiente, iniciar] = useTransition();
 
@@ -356,6 +358,14 @@ export function CortesPanel({
             <Camera className="size-4" />
             Subir evidencia
           </Button>,
+          ...(grande
+            ? [
+                <Button key="nota" variant="outline" disabled={pendiente} onClick={() => setNotaDe(o)} className={contorno}>
+                  <Pencil className="size-4" />
+                  Editar nota
+                </Button>,
+              ]
+            : []),
           <Button key="cancelar" variant="outline" disabled={pendiente} onClick={() => ejecutar(() => cancelarOrden(o.id), "Orden cancelada")} className={contorno}>
             Cancelar
           </Button>,
@@ -802,6 +812,18 @@ export function CortesPanel({
         />
       )}
 
+      {notaDe && (
+        <NotaOrdenDialog
+          orden={notaDe}
+          onCerrar={() => setNotaDe(null)}
+          onGuardar={(detalle) => {
+            const id = notaDe.id;
+            setNotaDe(null);
+            ejecutar(() => editarNotaOrden(id, detalle), "Nota guardada");
+          }}
+        />
+      )}
+
       {laborDe && (
         <LaborDialog
           labor={null}
@@ -1034,6 +1056,26 @@ function ResolverDialog({
             {pendiente && <Loader2 className="animate-spin" />}
             {!aprobar ? "Rechazar" : reclamo ? "Enviar respuesta" : baja ? "Dar de baja" : reanudacion ? "Reanudar" : "Aprobar"}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Cambiar la nota para el operador de una orden abierta. */
+function NotaOrdenDialog({ orden, onCerrar, onGuardar }: { orden: OrdenFila; onCerrar: () => void; onGuardar: (detalle: string) => void }) {
+  const [detalle, setDetalle] = useState(orden.detalle ?? "");
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Nota para el operador</DialogTitle>
+          <DialogDescription>{orden.socioNombre}</DialogDescription>
+        </DialogHeader>
+        <Textarea value={detalle} onChange={(e) => setDetalle(e.target.value)} maxLength={300} rows={4} placeholder="Ej.: fuga en el empalme" autoFocus />
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancelar</DialogClose>
+          <Button onClick={() => onGuardar(detalle)}>Guardar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
