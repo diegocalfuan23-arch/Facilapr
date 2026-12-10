@@ -9,7 +9,7 @@ import { boletas, pagos, repactaciones, socios } from "@/lib/db/schema";
 import { urlComprobante } from "@/lib/comprobante-enlace";
 import { codigoRecibo, urlRecibo } from "@/lib/recibo-enlace";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { boletaVencidaActiva, parametrosBoletaApi, parametrosBoletaVencidaApi, PLANTILLA_BOLETA_VENCIDA, plantillaBoletaApi } from "@/lib/whatsapp";
+import { boletaEstaVencida, boletaVencidaActiva, parametrosBoletaApi, parametrosBoletaVencidaApi, PLANTILLA_BOLETA_VENCIDA, plantillaBoletaApi } from "@/lib/whatsapp";
 import { registrarMensaje } from "@/lib/whatsapp-mensajes";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 import type { Plan } from "@/lib/planes";
@@ -764,7 +764,7 @@ export async function enviarBoletaPorWhatsApp(boletaId: string): Promise<Resulta
 
   const comiteDatos = { nombre: apr.nombre, slug: apr.slug, infoPago: apr.infoPago };
   // Una boleta que ya venció y sigue con saldo no es una boleta nueva: se manda el recordatorio, no el "ya está disponible".
-  const vencida = boletaVencidaActiva() && b.fechaVencimiento.getTime() < Date.now() && b.montoPagado < b.montoTotal;
+  const vencida = boletaVencidaActiva() && boletaEstaVencida(b, Date.now());
   const plantilla = vencida ? PLANTILLA_BOLETA_VENCIDA : plantillaBoletaApi();
   const r = await enviarPlantilla(
     b.telefono,

@@ -238,6 +238,22 @@ export function parametrosBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: 
   ];
 }
 
+/** ¿La boleta ya pasó su vencimiento y todavía tiene saldo? Es la que recibe el recordatorio en vez de «ya está disponible». */
+export const boletaEstaVencida = (b: { fechaVencimiento: Date; montoTotal: number; montoPagado: number }, ahora: number) =>
+  b.fechaVencimiento.getTime() < ahora && b.montoPagado < b.montoTotal;
+
+/** El texto de `boleta_vencida` ya relleno: lo que recibe el socio y lo que muestra la vista previa. */
+export function textoBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
+  const p = parametrosBoletaVencidaApi(comite, boleta);
+  return [
+    `Hola ${p[0]}, te escribe ${p[1]}. Tu boleta de agua de ${p[2]}, por ${p[3]}, venció el ${p[4]}.`,
+    "",
+    `Cómo pagar: ${p[5]}`,
+    "",
+    "Si ya pagaste, responde este mensaje con tu comprobante y lo registramos.",
+  ].join("\n");
+}
+
 /** Plantilla aprobada del aviso de corte por la API: lleva la deuda, el plazo y cómo pagar. */
 export const PLANTILLA_AVISO_CORTE = "aviso_corte_v2";
 
