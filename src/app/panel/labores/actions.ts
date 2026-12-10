@@ -112,6 +112,8 @@ export async function guardarLabor(_prev: ResultadoLabores | null, formData: For
           .where(and(eq(ordenes.id, ordenElegida), eq(ordenes.aprId, apr.id), eq(ordenes.tipo, "REPARACION"), eq(ordenes.estado, "EN_TRAMITE")))
           .limit(1);
         if (!o) throw new ErrorLabor("Esa orden ya no está en trámite.");
+        const [otra] = await tx.select({ id: labores.id }).from(labores).where(eq(labores.ordenId, ordenElegida)).limit(1);
+        if (otra) throw new ErrorLabor("Esa orden ya tiene su labor.");
       }
       // Los materiales tienen que ser de este comité.
       const ids = [...porMaterial.keys()];

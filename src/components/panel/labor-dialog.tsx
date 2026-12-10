@@ -1,5 +1,6 @@
 "use client";
 
+import type { OrdenReparacionLibre } from "@/lib/labor-orden";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Clock3, Droplets, Gauge, Hammer, Loader2, MapPin, Package, Plus, Route, Trash2, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
@@ -138,6 +139,7 @@ export function LaborDialog({
   rutaInicial,
   insumoInicial,
   ordenInicial,
+  reparaciones = [],
   onCerrar,
 }: {
   labor: LaborFila | null;
@@ -149,6 +151,8 @@ export function LaborDialog({
   insumoInicial?: string;
   /** La orden de reparación de la que nace la labor: el formulario parte lleno y la labor queda enlazada a ella. */
   ordenInicial?: { id: string; titulo: string; lugar: string | null; descripcion: string | null };
+  /** Reparaciones de socios en trámite y sin labor: una labor nueva de reparación puede enlazarse a una. */
+  reparaciones?: OrdenReparacionLibre[];
   onCerrar: () => void;
 }) {
   const [resultado, enviar, pendiente] = useActionState<ResultadoLabores | null, FormData>(guardarLabor, null);
@@ -158,6 +162,9 @@ export function LaborDialog({
   const [titulo, setTitulo] = useState(labor?.titulo ?? ordenInicial?.titulo ?? "");
   const [estado, setEstado] = useState<EstadoLabor>(labor?.estado ?? "PROGRAMADA");
   const [tipo, setTipo] = useState(labor?.tipo ?? (ordenInicial ? "REPARACION" : rutaInicial ? "LECTURA" : "MANTENCION"));
+  // La orden del socio elegida para una labor nueva de reparación ("" = reparación de la red, sin socio).
+  const [ordenElegida, setOrdenElegida] = useState("");
+  const conSelectorOrden = !editando && !ordenInicial && tipo === "REPARACION" && reparaciones.length > 0;
   const [rutasSel, setRutasSel] = useState<string[]>(() => (labor ? labor.rutas.map((r) => r.id) : rutaInicial ? [rutaInicial] : []));
   const [responsable, setResponsable] = useState(labor?.responsable ?? "");
   const [lineas, setLineas] = useState<Linea[]>(
@@ -264,6 +271,7 @@ export function LaborDialog({
         <form action={enviar} className="flex min-h-0 flex-1 flex-col">
           {editando && <input type="hidden" name="id" value={labor.id} />}
           {ordenInicial && <input type="hidden" name="ordenId" value={ordenInicial.id} />}
+          {conSelectorOrden && ordenElegida && <input type="hidden" name="ordenId" value={ordenElegida} />}
           <input type="hidden" name="materiales" value={materiales} />
           <input type="hidden" name="rutas" value={JSON.stringify(rutasSel)} />
           <input type="hidden" name="estado" value={estado} />
@@ -314,6 +322,27 @@ export function LaborDialog({
                   ))}
                 </select>
               </Fila>
+              {conSelectorOrden && (
+                <Fila id="lab-orden" label="Orden del socio" opcional>
+                  <select
+                    id="lab-orden"
+                    value={ordenElegida}
+                    onChange={(e) => {
+                      setOrdenElegida(e.target.value);
+                      const o = reparaciones.find((r) => r.id === e.target.value);
+                      if (o && !titulo.trim()) setTitulo(`Reparación · ${o.socio}`.slice(0, 140));
+                    }}
+                    className={SELECT}
+                  >
+                    <option value="">Ninguna: es de la red</option>
+                    {reparaciones.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {[r.socio, r.direccion, r.detalle?.slice(0, 60)].filter(Boolean).join(" · ")}
+                      </option>
+                    ))}
+                  </select>
+                </Fila>
+              )}
               <Fila id="lab-desc" label="Detalle" opcional>
                 <textarea id="lab-desc" name="descripcion" defaultValue={labor?.descripcion ?? ordenInicial?.descripcion ?? ""} rows={2} maxLength={1000} placeholder="Instrucciones para quien la hace" className="w-full resize-none rounded-xl border border-[#E4E1F0] bg-white px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
               </Fila>

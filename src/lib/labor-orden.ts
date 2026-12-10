@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { insumos, laborInsumos, labores, ordenes, socios } from "@/lib/db/schema";
 import { hoyEnChile } from "@/lib/finanzas-comun";
@@ -97,4 +97,18 @@ export async function crearLaborDeReparacion(aprId: string, plan: Plan, ordenId:
   } catch (e) {
     console.error("Órdenes: no se pudo crear la labor de la reparación:", e instanceof Error ? e.message : "error");
   }
+}
+
+export type OrdenReparacionLibre = { id: string; socio: string; direccion: string | null; detalle: string | null };
+
+/** Las reparaciones de socios en trámite que todavía no tienen labor: entre ellas se elige al crear una labor de reparación. */
+export async function reparacionesSinLabor(aprId: string): Promise<OrdenReparacionLibre[]> {
+  return db
+    .select({ id: ordenes.id, socio: socios.nombre, direccion: socios.direccion, detalle: ordenes.detalle })
+    .from(ordenes)
+    .innerJoin(socios, eq(socios.id, ordenes.socioId))
+    .leftJoin(labores, eq(labores.ordenId, ordenes.id))
+    .where(and(eq(ordenes.aprId, aprId), eq(ordenes.tipo, "REPARACION"), eq(ordenes.estado, "EN_TRAMITE"), isNull(labores.id)))
+    .orderBy(asc(ordenes.createdAt))
+    .limit(100);
 }

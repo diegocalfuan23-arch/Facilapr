@@ -1,5 +1,6 @@
 "use client";
 
+import type { OrdenReparacionLibre } from "@/lib/labor-orden";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -346,6 +347,7 @@ export function LaboresVista({
   responsables = [],
   insumoInicial,
   soloEstado = false,
+  reparaciones = [],
 }: {
   labores: LaborFila[];
   insumos: Insumo[];
@@ -354,6 +356,8 @@ export function LaboresVista({
   insumoInicial?: string;
   /** El operador: ve solo sus labores y únicamente cambia su estado; no crea, edita ni borra. */
   soloEstado?: boolean;
+  /** Reparaciones de socios en trámite y sin labor, para enlazar una labor nueva de reparación. */
+  reparaciones?: OrdenReparacionLibre[];
 }) {
   const [filtro, setFiltro] = useState<"todas" | EstadoLabor>("todas");
   const [busqueda, setBusqueda] = useState("");
@@ -601,7 +605,7 @@ export function LaboresVista({
         </div>
       ) : null}
 
-      {!soloEstado && (creando || editando) && <LaborDialog key={editando?.id ?? "nueva"} labor={editando} insumos={insumos} rutas={rutas} responsables={responsables} insumoInicial={insumoInicial} onCerrar={cerrar} />}
+      {!soloEstado && (creando || editando) && <LaborDialog key={editando?.id ?? "nueva"} labor={editando} insumos={insumos} rutas={rutas} responsables={responsables} insumoInicial={insumoInicial} reparaciones={reparaciones} onCerrar={cerrar} />}
     </div>
   );
 }
