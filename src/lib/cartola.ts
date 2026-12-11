@@ -55,6 +55,11 @@ export function montoDe(texto: string | undefined): number | null {
   return negativo ? -n : n;
 }
 
+const MESES: Record<string, number> = {
+  ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8,
+  sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12,
+};
+
 /** dd/mm/aaaa, dd-mm-aa, aaaa-mm-dd o dd/mm (sin año) → AAAA-MM-DD. Null si no es una fecha. */
 export function fechaDe(texto: string | undefined, hoy: string): string | null {
   if (!texto) return null;
@@ -69,6 +74,16 @@ export function fechaDe(texto: string | undefined, hoy: string): string | null {
   if (m) return armar(+m[1], +m[2], +m[3]);
   m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/);
   if (m) return armar(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  // Mes en letras: «03/Sep», «03-sep-2026», «3 Sep».
+  m = sinTildes(t).match(/^(\d{1,2})[/.\s-]([a-z]{3,4})\.?(?:[/.\s-](\d{2,4}))?$/);
+  if (m) {
+    const mes = MESES[m[2].slice(0, 3)];
+    if (!mes) return null;
+    if (m[3]) return armar(m[3].length === 2 ? 2000 + +m[3] : +m[3], mes, +m[1]);
+    const anio = +hoy.slice(0, 4);
+    const f = armar(anio, mes, +m[1]);
+    return f && f > hoy ? armar(anio - 1, mes, +m[1]) : f;
+  }
   m = t.match(/^(\d{1,2})[/.-](\d{1,2})$/);
   if (m) {
     // Sin año: el de hoy, salvo que quede en el futuro (una cartola de diciembre leída en enero).

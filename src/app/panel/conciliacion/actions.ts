@@ -8,10 +8,11 @@ import { requireFinanzas } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { leerTabla } from "@/lib/tabla";
 import { leerCartola } from "@/lib/cartola";
+import { leerPdfCartola } from "@/lib/cartola-pdf";
 import { diaCerrado, diaVecino, hoyEnChile, mensajeDiaCerrado } from "@/lib/finanzas";
 import { libroBanco } from "@/lib/conciliacion";
 
-export type ResultadoConciliacion = { ok: true; mensaje?: string; mes?: string } | { ok: false; error: string };
+export type ResultadoConciliacion = { ok: true; mensaje?: string; mes?: string } | { ok: false; error: string; pideClave?: boolean };
 
 const refrescar = () => revalidatePath("/panel/conciliacion");
 
@@ -29,9 +30,21 @@ export async function importarCartola(formData: FormData): Promise<ResultadoConc
   if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige el archivo de la cartola." };
   if (archivo.size > 5 * 1024 * 1024) return { ok: false, error: "El archivo pesa más de 5 MB." };
 
-  const tabla = await leerTabla(archivo);
-  if (!tabla.ok) return tabla;
-  const leida = leerCartola(tabla.filas, hoyEnChile());
+  // El PDF del banco tiene su propio lector (y puede venir con clave, que se usa para abrirlo y no se guarda).
+  let filas: string[][];
+  let referencia = hoyEnChile();
+  if (archivo.name.toLowerCase().endsWith(".pdf")) {
+    const clave = String(formData.get("clave") ?? "").trim() || undefined;
+    const pdf = await leerPdfCartola(new Uint8Array(await archivo.arrayBuffer()), clave);
+    if (!pdf.ok) return pdf;
+    filas = pdf.filas;
+    if (pdf.referencia && pdf.referencia < referencia) referencia = pdf.referencia;
+  } else {
+    const tabla = await leerTabla(archivo);
+    if (!tabla.ok) return tabla;
+    filas = tabla.filas;
+  }
+  const leida = leerCartola(filas, referencia);
   if (!leida.ok) return leida;
   if (leida.lineas.length > 3000) return { ok: false, error: "La cartola trae demasiadas líneas. Bájala por mes." };
 

@@ -40,6 +40,8 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [enlazando, setEnlazando] = useState<LineaConciliacion | null>(null);
   const [anotando, setAnotando] = useState<LineaConciliacion | null>(null);
+  // Un PDF con clave: se guarda el archivo mientras se pide la clave.
+  const [conClave, setConClave] = useState<{ archivo: File; error: string } | null>(null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const { confirmar, dialogo } = useConfirmar();
 
@@ -60,10 +62,23 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
     });
   }
 
-  function subir(archivo: File) {
+  function subir(archivo: File, clave?: string) {
     const datosForm = new FormData();
     datosForm.set("archivo", archivo);
-    correr("__subir", () => importarCartola(datosForm));
+    if (clave) datosForm.set("clave", clave);
+    setOcupada("__subir");
+    iniciar(async () => {
+      const r = await importarCartola(datosForm).catch(() => ({ ok: false as const, error: "No pudimos subir la cartola. Revisa tu conexión." }));
+      setOcupada(null);
+      if (!r.ok) {
+        if ("pideClave" in r && r.pideClave) return setConClave({ archivo, error: r.error });
+        return void toast.error(r.error);
+      }
+      setConClave(null);
+      if (r.mensaje) toast.success(r.mensaje);
+      if (r.mes && r.mes !== mes) router.push(`/panel/conciliacion?mes=${r.mes}`);
+      else router.refresh();
+    });
   }
 
   const irA = (delta: number) => router.push(`/panel/conciliacion?mes=${mesVecino(mes, delta)}`);
@@ -205,6 +220,14 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
             setAnotando(null);
             correr(id, () => registrarEnCaja(id, concepto), "Anotado en Caja");
           }}
+        />
+      )}
+      {conClave && (
+        <ClaveDialog
+          error={conClave.error}
+          ocupado={ocupada === "__subir"}
+          onCerrar={() => setConClave(null)}
+          onAbrir={(clave) => subir(conClave.archivo, clave)}
         />
       )}
       {dialogo}
@@ -357,6 +380,39 @@ function AnotarDialog({ linea, onCerrar, onGuardar }: { linea: LineaConciliacion
             Anotar
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** La clave del PDF de la cartola (en BancoEstado suele ser el RUT sin dígito verificador). Solo se usa para abrirlo. */
+function ClaveDialog({ error, ocupado, onCerrar, onAbrir }: { error: string; ocupado: boolean; onCerrar: () => void; onAbrir: (clave: string) => void }) {
+  const [clave, setClave] = useState("");
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Clave del PDF</DialogTitle>
+          <DialogDescription>{error}</DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (clave.trim()) onAbrir(clave.trim());
+          }}
+          className="flex flex-col gap-4"
+        >
+          <Input type="password" value={clave} onChange={(e) => setClave(e.target.value)} placeholder="RUT sin dígito verificador" autoFocus autoComplete="off" />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onCerrar}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={!clave.trim() || ocupado}>
+              {ocupado && <Loader2 className="animate-spin" />}
+              Abrir
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
