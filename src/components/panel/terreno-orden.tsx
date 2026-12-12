@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { Camera, Check, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { registrarEjecucion } from "@/app/panel/ordenes/actions";
+import { marcarSocioDeLabor } from "@/app/panel/lecturas/rutas-actions";
 import { comprimir } from "@/components/panel/evidencia-dialog";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,25 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { TIPOS_ORDEN, type TipoOrden } from "@/lib/ordenes";
-import type { OrdenFila } from "@/lib/ordenes-datos";
+import type { TipoOrden } from "@/lib/ordenes";
 import { formatearRut } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
-export type TipoParada = Extract<TipoOrden, "CORTE" | "REPOSICION" | "REPARACION">;
+export type TipoParada = Extract<TipoOrden, "CORTE" | "REPOSICION" | "REPARACION"> | "LABOR";
+
+/** Lo que el operador tiene que hacer en un socio: una orden de corte, reposición o reparación, o una labor del comité en su ruta. */
+export type Tarea = {
+  id: string;
+  tipo: TipoParada;
+  socioId: string;
+  socioNombre: string;
+  socioRut: string | null;
+  socioDireccion: string | null;
+  detalle: string | null;
+  /** Texto del tipo: «Corte», «Limpieza», … */
+  texto: string;
+  labor?: { laborId: string; paradaId: string; titulo: string; lugar: string | null; cuando: string };
+};
 
 /** Colores, textos y pasos de cada tipo de parada, como los de la maqueta. */
 export const PARADA: Record<TipoParada, { color: string; fondo: string; boton: string; pregunta: string; hacer: string[]; motivos: string[] }> = {
@@ -45,11 +59,18 @@ export const PARADA: Record<TipoParada, { color: string; fondo: string; boton: s
     hacer: ["Revisar el medidor y la conexión", "Hacer la reparación", "Registrar el trabajo realizado"],
     motivos: ["Falta material", "Nadie en la casa", "Necesita otra visita", "Otro motivo"],
   },
+  LABOR: {
+    color: "#0e6a8a",
+    fondo: "#e1f3fa",
+    boton: "Marcar hecha",
+    pregunta: "¿Quedó hecha?",
+    hacer: [],
+    motivos: ["Falta material", "Nadie en la casa", "No dejaron entrar", "Necesita otra visita", "Otro motivo"],
+  },
 };
 
 const TRABAJOS = ["Cambio de empaquetadura", "Ajuste de conexión", "Cambio de llave", "Reparación de fuga", "Otro trabajo"];
 
-export const esParada = (t: string): t is TipoParada => t === "CORTE" || t === "REPOSICION" || t === "REPARACION";
 
 /** Un botón de opción que se enciende al elegirlo (Sí, No se pudo, un motivo, un trabajo). */
 function Opcion({ activa, onClick, children }: { activa: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -64,8 +85,9 @@ function Opcion({ activa, onClick, children }: { activa: boolean; onClick: () =>
  * Una orden de corte, reposición o reparación como parada de la ruta. «Registrar» pide la foto de evidencia (la que
  * la directiva revisa para dar de alta); «No se pudo» deja la parada para reintentar.
  */
-export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { orden: OrdenFila; posicion: number; total: number; onHecha: () => void; onNoSePudo: (motivo: string) => void }) {
-  const tipo = orden.tipo as TipoParada;
+export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { orden: Tarea; posicion: number; total: number; onHecha: () => void; onNoSePudo: (motivo: string) => void }) {
+  const tipo = orden.tipo;
+  const esLabor = tipo === "LABOR";
   const P = PARADA[tipo];
   const [abierta, setAbierta] = useState(false);
   const [resultado, setResultado] = useState<"si" | "no" | null>(null);
@@ -103,6 +125,18 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
       setAbierta(false);
       return;
     }
+    if (esLabor && orden.labor) {
+      const l = orden.labor;
+      iniciar(async () => {
+        const r = await marcarSocioDeLabor(l.laborId, l.paradaId, true);
+        if (r.ok) {
+          toast.success("Labor marcada como hecha.");
+          setAbierta(false);
+          onHecha();
+        } else setError(r.error);
+      });
+      return;
+    }
     if (!foto) return setError("Falta la foto de evidencia.");
     const partes = [
       lectura.trim() && `Lectura ${lectura.trim()}`,
@@ -127,7 +161,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
       <Card size="sm" style={{ boxShadow: `inset 4px 0 0 ${P.color}` }}>
         <CardContent className="flex flex-col gap-3">
           <span className="w-fit rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: P.color, background: P.fondo }}>
-            {TIPOS_ORDEN[tipo].texto} · Labor {posicion} de {total}
+            {orden.texto} · Labor {posicion} de {total}
           </span>
           <div className="flex items-center gap-3">
             <AvatarSocio id={orden.socioId} nombre={orden.socioNombre} className="size-11 text-sm" />
@@ -153,11 +187,19 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
       <Card size="sm">
         <CardContent>
           <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Qué hacer aquí</p>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {P.hacer.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
+          {esLabor && orden.labor ? (
+            <p className="text-sm">
+              <b>{orden.labor.titulo}</b>
+              {orden.labor.lugar ? ` · ${orden.labor.lugar}` : ""}
+              <span className="block text-muted-foreground">{orden.labor.cuando}</span>
+            </p>
+          ) : (
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {P.hacer.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
@@ -208,7 +250,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
 
             {resultado === "si" && (
               <>
-                {tipo !== "REPARACION" && (
+                {!esLabor && tipo !== "REPARACION" && (
                   <div className={cn("grid gap-3", tipo === "CORTE" ? "grid-cols-2" : "grid-cols-1")}>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="ord-lectura">{tipo === "CORTE" ? "Lectura al cortar" : "Lectura al reponer"}</Label>
@@ -235,6 +277,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
                   </div>
                 )}
 
+                {!esLabor && (
                 <div className="flex flex-col gap-1.5">
                   <Label>Foto de evidencia</Label>
                   <input ref={entrada} type="file" accept="image/*" capture="environment" className="hidden" onChange={alElegir} />
@@ -254,6 +297,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
                     </Button>
                   )}
                 </div>
+                )}
               </>
             )}
 

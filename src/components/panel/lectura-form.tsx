@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
-import { ParadaOrden, PARADA, esParada } from "@/components/panel/terreno-orden";
-import { TIPOS_ORDEN } from "@/lib/ordenes";
+import { ParadaOrden, PARADA, type Tarea } from "@/components/panel/terreno-orden";
 import type { OrdenFila } from "@/lib/ordenes-datos";
+import { textoTipoLabor, type LaborFila } from "@/lib/labores-comun";
+import { TIPOS_ORDEN } from "@/lib/ordenes";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
@@ -379,6 +380,7 @@ export function LecturaForm({
   rutas = [],
   esAdmin = false,
   ordenes = [],
+  labores = [],
 }: {
   socios: Socio[];
   /** Las rutas que puede usar quien mira: las aprobadas y las propias por aprobar (el administrador ve todas). */
@@ -386,6 +388,8 @@ export function LecturaForm({
   esAdmin?: boolean;
   /** Las órdenes de corte, reposición y reparación que esperan la foto: van como paradas de la ruta. */
   ordenes?: OrdenFila[];
+  /** Las labores del comité en las rutas: cada socio pendiente es una labor más del recorrido. */
+  labores?: LaborFila[];
   recientes: LecturaReciente[];
   /** Las lecturas de los últimos meses de todo el comité: de ahí sale cuánto lleva leído de la ruta. */
   leidas?: LecturaDelMes[];
@@ -469,10 +473,30 @@ export function LecturaForm({
   const yaLeido = actual ? (estadoPorClave.get(clave(actual.id, periodo)) ?? null) : null;
 
   // Las órdenes son paradas de la ruta: cada una va justo después de su socio, y las de socios fuera de la ruta, al final.
-  const ordenesRuta = useMemo(() => ordenes.filter((o) => esParada(o.tipo) && !ordenesHechas.includes(o.id)), [ordenes, ordenesHechas]);
+  const ordenesRuta = useMemo<Tarea[]>(() => {
+    const deOrdenes: Tarea[] = ordenes
+      .filter((o) => o.tipo === "CORTE" || o.tipo === "REPOSICION" || o.tipo === "REPARACION")
+      .map((o) => ({ id: o.id, tipo: o.tipo as "CORTE" | "REPOSICION" | "REPARACION", socioId: o.socioId, socioNombre: o.socioNombre, socioRut: o.socioRut, socioDireccion: o.socioDireccion, detalle: o.detalle, texto: TIPOS_ORDEN[o.tipo].texto }));
+    const deLabores: Tarea[] = labores.flatMap((l) =>
+      l.socios
+        .filter((x) => !x.hecha)
+        .map((x) => ({
+          id: `labor:${l.id}:${x.paradaId}`,
+          tipo: "LABOR" as const,
+          socioId: x.socioId,
+          socioNombre: x.nombre,
+          socioRut: null,
+          socioDireccion: l.lugar,
+          detalle: l.titulo,
+          texto: textoTipoLabor(l.tipo),
+          labor: { laborId: l.id, paradaId: x.paradaId, titulo: l.titulo, lugar: l.lugar, cuando: `${l.fecha.split("-").reverse().join("-")}${l.hora ? ` · ${l.hora}` : ""}` },
+        }))
+    );
+    return [...deOrdenes, ...deLabores].filter((t) => !ordenesHechas.includes(t.id));
+  }, [ordenes, labores, ordenesHechas]);
   // La parada que toca es la primera que falta en el orden del recorrido, sea lectura u orden (como en la maqueta).
   const primerPaso = [
-    ...socios.flatMap((x) => [{ id: x.id, o: null as OrdenFila | null, falta: !estadoPorClave.has(clave(x.id, periodo)) && !saltados.includes(x.id) }, ...ordenesRuta.filter((o) => o.socioId === x.id).map((o) => ({ id: x.id, o, falta: !ordenesSaltadas[o.id] }))]),
+    ...socios.flatMap((x) => [{ id: x.id, o: null as Tarea | null, falta: !estadoPorClave.has(clave(x.id, periodo)) && !saltados.includes(x.id) }, ...ordenesRuta.filter((o) => o.socioId === x.id).map((o) => ({ id: x.id, o, falta: !ordenesSaltadas[o.id] }))]),
     ...ordenesRuta.filter((o) => !socios.some((x) => x.id === o.socioId)).map((o) => ({ id: o.socioId, o, falta: !ordenesSaltadas[o.id] })),
   ].find((x) => x.falta);
   const ordenActual = ordenElegida
@@ -640,7 +664,7 @@ export function LecturaForm({
   const nombreRuta = rutaActiva ? rutaActiva.nombre : "Todos los socios";
   const titulo = pestana === "parada" ? "Labor actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
   const subtitulo =
-    pestana === "parada" && ordenActual ? `${TIPOS_ORDEN[ordenActual.tipo].texto} · ${ordenActual.socioNombre}` : pestana === "parada" && actual ? `Labor ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length + ordenesRuta.length + nOrdenesListas} labores` : formatearPeriodo(periodo);
+    pestana === "parada" && ordenActual ? `${ordenActual.texto} · ${ordenActual.socioNombre}` : pestana === "parada" && actual ? `Labor ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length + ordenesRuta.length + nOrdenesListas} labores` : formatearPeriodo(periodo);
   const red = (
     <span data-tour="ter-estado" className={cn("net", enLinea ? "on" : "off")}>
       {enLinea ? "En línea" : "Sin señal"}
@@ -819,10 +843,10 @@ export function LecturaForm({
             </div>
             <div className="lst">
               {[
-                ...socios.flatMap((s, i) => [{ s, i, o: null as OrdenFila | null }, ...ordenesRuta.filter((o) => o.socioId === s.id).map((o) => ({ s, i, o }))]),
+                ...socios.flatMap((s, i) => [{ s, i, o: null as Tarea | null }, ...ordenesRuta.filter((o) => o.socioId === s.id).map((o) => ({ s, i, o }))]),
                 ...ordenesRuta.filter((o) => !socios.some((s) => s.id === o.socioId)).map((o) => ({ s: null, i: -1, o })),
               ].map(({ s, i, o }) => {
-                if (o && esParada(o.tipo)) {
+                if (o) {
                   const P = PARADA[o.tipo];
                   const salto = ordenesSaltadas[o.id];
                   const ahora = ordenActual?.id === o.id;
@@ -832,7 +856,7 @@ export function LecturaForm({
                       <span className="n">
                         <b>{o.socioNombre}</b>
                         <span>
-                          <i className="tbadge" style={{ color: P.color, background: P.fondo, fontStyle: "normal", borderRadius: 6, padding: "1px 6px", marginRight: 6 }}>{TIPOS_ORDEN[o.tipo].texto}</i>
+                          <i className="tbadge" style={{ color: P.color, background: P.fondo, fontStyle: "normal", borderRadius: 6, padding: "1px 6px", marginRight: 6 }}>{o.texto}</i>
                           {salto ?? o.socioDireccion ?? "Sin dirección"}
                         </span>
                       </span>
