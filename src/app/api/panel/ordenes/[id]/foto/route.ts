@@ -8,9 +8,11 @@ import { requireApr } from "@/lib/apr-session";
  * de la orden: el filtro por aprId es lo que impide abrir la de otro comité
  * cambiando el id.
  */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { apr } = await requireApr();
   const { id } = await params;
+  // `?n=1` es la foto anterior a la última: la de antes del corte o la del medidor retirado.
+  const n = new URL(req.url).searchParams.get("n") === "1" ? 1 : 0;
 
   const [foto] = await db
     .select({ mime: evidenciasOrden.mime, datos: evidenciasOrden.datos })
@@ -18,7 +20,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .innerJoin(ordenes, eq(evidenciasOrden.ordenId, ordenes.id))
     .where(and(eq(ordenes.id, id), eq(ordenes.aprId, apr.id)))
     .orderBy(desc(evidenciasOrden.createdAt))
-    .limit(1);
+    .limit(1)
+    .offset(n);
 
   if (!foto) return new Response("No encontrada.", { status: 404 });
 

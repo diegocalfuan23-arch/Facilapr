@@ -541,6 +541,10 @@ export const ordenes = pgTable(
     ejecutadaPorId: text("ejecutadaPorId"),
     ejecutadaAt: timestamp("ejecutadaAt", { precision: 3 }),
     notaEjecucion: text("notaEjecucion"),
+    urgente: boolean("urgente").notNull().default(false),
+    /** Cambio de medidor: lo que marcaba el retirado y el número del que quedó puesto. */
+    lecturaFinal: integer("lecturaFinal"),
+    medidorNuevo: text("medidorNuevo"),
     confirmadaPorId: text("confirmadaPorId"),
     confirmadaAt: timestamp("confirmadaAt", { precision: 3 }),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
@@ -994,6 +998,8 @@ export const lecturas = pgTable(
     periodo: text("periodo").notNull(),
     foto: text("foto"),
     observacion: text("observacion"),
+    /** Cómo estaba el medidor al leerlo, si no estaba normal. */
+    estadoMedidor: text("estadoMedidor"),
     estado: estadoLecturaEnum("estado").notNull().default("PENDIENTE"),
     /** Quién la registró en terreno (el operador) y quién la aprobó/rechazó. */
     registradaPorId: text("registradaPorId").notNull(),
@@ -2306,4 +2312,20 @@ export const lineasCartolaPagos = pgTable(
       .references(() => pagos.id, { onDelete: "cascade" }),
   },
   (table) => [index("LineaCartolaPago_lineaId_idx").on(table.lineaId), uniqueIndex("LineaCartolaPago_pagoId_key").on(table.pagoId)]
+);
+
+/** La foto del medidor de una lectura. Aparte, para no cargar las imágenes en cada listado. */
+export const evidenciasLectura = pgTable(
+  "EvidenciaLectura",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    lecturaId: text("lecturaId")
+      .notNull()
+      .references(() => lecturas.id, { onDelete: "cascade" }),
+    mime: text("mime").notNull(),
+    /** La imagen en base64, sin el prefijo data:. */
+    datos: text("datos").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("EvidenciaLectura_lecturaId_idx").on(table.lecturaId)]
 );

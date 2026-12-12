@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, Check, Droplet, Loader2, Lock, Plug, Power, Search, Wrench, type LucideIcon } from "lucide-react";
+import { Camera, Check, ClipboardList, Droplet, Hammer, Loader2, Lock, Plug, Power, Search, Wrench, type LucideIcon } from "lucide-react";
 import { comprimir } from "@/components/panel/evidencia-dialog";
 import type { OpcionSocio } from "@/components/panel/socio-buscador";
 import type { UbicacionSocio } from "@/components/panel/ubicacion-socio";
+import type { TipoCampo } from "@/lib/ordenes";
 import { cn } from "@/lib/utils";
 
 /** `anterior`: la última lectura aprobada del socio (o, si no tiene, la de su última boleta): la base del consumo. */
@@ -17,9 +18,11 @@ export type SocioTerreno = OpcionSocio & {
   direccion?: string | null;
   /** Dónde queda su casa, si alguien la marcó con el GPS. */
   ubicacion?: UbicacionSocio | null;
+  /** Un cambio de medidor hecho en terreno que esta lectura tiene que recoger. */
+  cambioPendiente?: { lecturaFinal: number; medidorNuevo: string } | null;
 };
 
-export type Tipo = "LECTURA" | "CORTE" | "REPOSICION" | "REPARACION" | "LABOR";
+export type Tipo = "LECTURA" | TipoCampo | "LABOR";
 export type Estado = "pendiente" | "hecha" | "no-realizada" | "saltada";
 
 /** Una labor del día: tomar una lectura, ejecutar una orden o hacer una labor del comité en un arranque. */
@@ -45,11 +48,13 @@ export const TIPOS: Record<Tipo, { label: string; icon: LucideIcon; color: strin
   LECTURA: { label: "Lectura", icon: Droplet, color: "#3607f3", bg: "#efebff" },
   CORTE: { label: "Corte", icon: Power, color: "#b3122e", bg: "#fde8eb" },
   REPOSICION: { label: "Reposición", icon: Plug, color: "#0b7a46", bg: "#e7f8ef" },
-  REPARACION: { label: "Reparación", icon: Search, color: "#8a5a00", bg: "#fff1d6" },
-  LABOR: { label: "Labor", icon: Wrench, color: "#1d0f86", bg: "#e8e6f7" },
+  REPARACION: { label: "Reparación", icon: Hammer, color: "#b4441a", bg: "#fff0ea" },
+  REVISION: { label: "Revisión", icon: Search, color: "#8a5a00", bg: "#fff1d6" },
+  CAMBIO_MEDIDOR: { label: "Cambio de medidor", icon: Wrench, color: "#1d0f86", bg: "#e8e6f7" },
+  LABOR: { label: "Labor", icon: ClipboardList, color: "#0e6a8a", bg: "#e1f3fa" },
 };
 
-export const ORDEN_TIPOS: Tipo[] = ["LECTURA", "CORTE", "REPOSICION", "REPARACION", "LABOR"];
+export const ORDEN_TIPOS: Tipo[] = ["LECTURA", "CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR", "LABOR"];
 
 export const miles = (n: number) => n.toLocaleString("es-CL");
 export const porHacer = (t: Tarea) => t.estado === "pendiente" || t.estado === "saltada";

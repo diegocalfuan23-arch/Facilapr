@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { lecturas, lecturasOmitidas, ordenes, socios } from "@/lib/db/schema";
 import { ordenesDelComite } from "@/lib/ordenes-datos";
@@ -74,6 +74,22 @@ export async function datosTerreno(userId: string, aprId: string, rol: string = 
 
   const rutas = await rutasDelComite(aprId, userId, rol);
 
+  // Un cambio de medidor hecho en terreno que la siguiente lectura todavía no recogió: llega ya anotado.
+  const cambios = await db
+    .select({ socioId: ordenes.socioId, lecturaFinal: ordenes.lecturaFinal, medidorNuevo: ordenes.medidorNuevo, ejecutada: ordenes.ejecutadaAt })
+    .from(ordenes)
+    .where(and(eq(ordenes.aprId, aprId), eq(ordenes.tipo, "CAMBIO_MEDIDOR"), inArray(ordenes.estado, ["POR_CONFIRMAR", "COMPLETADA"])))
+    .orderBy(desc(ordenes.ejecutadaAt));
+  const cambioPendiente = new Map<string, { lecturaFinal: number; medidorNuevo: string }>();
+  for (const c of cambios) {
+    if (cambioPendiente.has(c.socioId) || c.lecturaFinal === null || !c.medidorNuevo || !c.ejecutada) continue;
+    const despues = await db.query.lecturas.findFirst({
+      where: and(eq(lecturas.socioId, c.socioId), ne(lecturas.estado, "RECHAZADA"), gte(lecturas.createdAt, c.ejecutada)),
+      columns: { id: true },
+    });
+    if (!despues) cambioPendiente.set(c.socioId, { lecturaFinal: c.lecturaFinal, medidorNuevo: c.medidorNuevo });
+  }
+
   // Los arranques que el operador no pudo leer en estos meses, con el motivo (la tabla puede faltar si aún no se creó).
   const omitidas = await db
     .select({ socioId: lecturasOmitidas.socioId, periodo: lecturasOmitidas.periodo, motivo: lecturasOmitidas.motivo, registradaPorId: lecturasOmitidas.registradaPorId, creada: lecturasOmitidas.createdAt })
@@ -96,6 +112,7 @@ export async function datosTerreno(userId: string, aprId: string, rol: string = 
         tipo: s.tipo,
         medidor: s.medidor,
         direccion: s.direccion,
+        cambioPendiente: cambioPendiente.get(s.id) ?? null,
         ubicacion: s.lat !== null && s.lng !== null ? { lat: s.lat, lng: s.lng, precision: s.ubicacionPrecision } : null,
         anterior: a ? { valor: a.valor, periodo: a.periodo, origen: a.origen } : null,
         promedio: promedioDe(s.id, aprobadasMap),
@@ -139,7 +156,7 @@ export async function datosModoTerreno(usuario: { id: string; name: string; rol?
 
   return {
     ...datos,
-    ordenes: enTramite.filter((o) => o.tipo === "CORTE" || o.tipo === "REPOSICION" || o.tipo === "REPARACION"),
+    ordenes: enTramite.filter((o) => ["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"].includes(o.tipo)),
     labores: labores.filter((l) => l.estado !== "HECHA" && l.rutas.length > 0).sort((a, b) => a.fecha.localeCompare(b.fecha)),
     ejecutadas: ejecutadas.map((o) => ({ id: o.id, tipo: o.tipo, nota: o.nota, nombre: o.nombre, cuando: o.ejecutada!.getTime() })),
     usuario: { nombre: usuario.name, rol, comite: apr.nombre },

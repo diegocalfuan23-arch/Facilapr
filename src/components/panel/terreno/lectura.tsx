@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Delete, Lock, MapPin, SkipForward } from "lucide-react";
+import { AlertTriangle, Camera, Check, Delete, Loader2, Lock, MapPin, SkipForward } from "lucide-react";
 import { miles, Tecla, type SocioTerreno } from "@/components/panel/terreno/comun";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { comprimir } from "@/components/panel/evidencia-dialog";
 import { formatearPeriodo } from "@/lib/boletas";
+import { ESTADOS_MEDIDOR } from "@/lib/ordenes";
 import { cn } from "@/lib/utils";
 
 // ---- el borrador: si la app se cierra a mitad de una lectura, se recupera lo anotado
@@ -38,7 +40,6 @@ export function borrarBorrador() {
   }
 }
 
-const ESTADOS_MEDIDOR = ["Normal", "Empañado", "Roto o dañado", "Detenido", "Sin acceso", "Perro suelto"];
 /** Con estos no hay número que anotar: se registra sin lectura. */
 const SIN_ACCESO = ["Sin acceso", "Perro suelto"];
 const FRASES = ["Medidor tapado", "Vidrio empañado", "Fuga cerca del medidor", "Socio ausente", "Perro suelto", "Tapa rota"];
@@ -92,9 +93,14 @@ export function LecturaLabor({
   const [obs, setObs] = useState(borrador?.obs ?? "");
   const [estadoMed, setEstadoMed] = useState("Normal");
   const [confirmar, setConfirmar] = useState(false);
-  const [cambio, setCambio] = useState(false);
-  const [finalViejo, setFinalViejo] = useState("");
-  const [numNuevo, setNumNuevo] = useState("");
+  // Si en terreno se cambió el medidor, la lectura llega con ese cambio ya anotado.
+  const hecho = socio.anterior ? socio.cambioPendiente : null;
+  const [cambio, setCambio] = useState(Boolean(hecho));
+  const [finalViejo, setFinalViejo] = useState(hecho ? String(hecho.lecturaFinal) : "");
+  const [numNuevo, setNumNuevo] = useState(hecho?.medidorNuevo ?? "");
+  const [foto, setFoto] = useState<{ mime: string; base64: string } | null>(null);
+  const [preparando, setPreparando] = useState(false);
+  const camara = useRef<HTMLInputElement>(null);
   const [inicialNuevo, setInicialNuevo] = useState("0");
   const [motivoCambio, setMotivoCambio] = useState<string | null>(null);
   const [hoja, setHoja] = useState<"obs" | "medidor" | null>(null);
@@ -112,8 +118,7 @@ export function LecturaLabor({
   const finalParaServidor = fin === null ? null : fin - ini;
   const finalMalo = fin === null || numNuevo.trim() === "" || (!!anterior && (fin < anterior.valor || fin - ini < anterior.valor));
   const textoCambio = cambio ? `Cambio de medidor: N.º ${numNuevo.trim()}${motivoCambio ? ` (${motivoCambio.toLowerCase()})` : ""}, el antiguo cerró en ${fin ?? "—"}, el nuevo parte en ${ini}` : "";
-  const textoEstado = estadoMed === "Normal" ? "" : `Medidor: ${estadoMed.toLowerCase()}`;
-  const obsEnviada = [textoEstado, obs, textoCambio].filter(Boolean).join(" · ").slice(0, 300);
+  const obsEnviada = [obs, textoCambio].filter(Boolean).join(" · ").slice(0, 300);
   const menor = !cambio && consumo !== null && consumo < 0;
   const alto = !menor && consumo !== null && socio.promedio != null && socio.promedio > 0 && consumo > socio.promedio * 2;
   const tono = menor ? "bad" : alto ? "warn" : consumo !== null ? "ok" : null;
@@ -130,6 +135,21 @@ export function LecturaLabor({
   const tecla = (n: string) => valor.length < 7 && cambiar((valor + n).replace(/^0+(?=\d)/, ""), obs);
 
   const lejos = () => onToast(`Estás a ${miles(metros ?? 0)} m. Acércate al medidor para registrar`);
+
+  async function alElegirFoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const archivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!archivo) return;
+    setPreparando(true);
+    try {
+      setFoto(await comprimir(archivo));
+      onToast("Foto del medidor lista. Se envía al registrar");
+    } catch {
+      onToast("No pudimos leer esa foto. Intenta con otra.");
+    } finally {
+      setPreparando(false);
+    }
+  }
 
   function alEnviar(e: React.FormEvent<HTMLFormElement>) {
     const frenar = (hacer?: () => void) => {
@@ -168,6 +188,10 @@ export function LecturaLabor({
       <input type="hidden" name="periodo" value={periodo} />
       <input type="hidden" name="valor" value={valor} />
       <input type="hidden" name="observacion" value={obsEnviada} />
+      {estadoMed !== "Normal" && <input type="hidden" name="estadoMedidor" value={estadoMed} />}
+      {foto && <input type="hidden" name="fotoMime" value={foto.mime} />}
+      {foto && <input type="hidden" name="fotoBase64" value={foto.base64} />}
+      <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={alElegirFoto} />
       {cambio && <input type="hidden" name="medidorCambiado" value="1" />}
       {cambio && <input type="hidden" name="lecturaFinalAnterior" value={String(finalParaServidor ?? "")} />}
       {/* Sin lectura anterior: puede ser el punto de partida del medidor. La directiva la aprueba sin cobrar nada. */}
@@ -178,7 +202,10 @@ export function LecturaLabor({
         <section data-tour="ter-medidor" className="rounded-2xl bg-white p-3.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-muted-foreground">Lectura, m³</p>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap justify-end gap-1.5">
+              <Button type="button" variant="outline" size="sm" disabled={!cerca || preparando} className={cn("h-7 rounded-full text-xs", foto && "border-[#1faa63] text-[#0b7a46]")} onClick={() => camara.current?.click()}>
+                {preparando ? <Loader2 className="animate-spin" /> : !cerca ? <Lock /> : foto ? <Check /> : <Camera />} Foto
+              </Button>
               {anterior && (
                 <Button type="button" variant="outline" size="sm" className={cn("h-7 rounded-full text-xs", cambio && "border-[#1faa63] text-[#0b7a46]")} onClick={() => setHoja("medidor")}>
                   {cambio && <Check />}
@@ -233,7 +260,7 @@ export function LecturaLabor({
           </div>
           {bloqueado && <p className="mt-1.5 text-center text-xs font-medium text-[#b3122e]">Ya tiene una lectura por revisar en {formatearPeriodo(periodo)}.</p>}
           {tono === "bad" && <p className="mt-1.5 text-center text-xs font-medium text-[#b3122e]">Es menor que la lectura anterior. Revisa el número.</p>}
-          {tono === "warn" && <p className="mt-1.5 text-center text-xs font-medium text-[#8a5a00]">Consumo alto: más del doble de su promedio.</p>}
+          {tono === "warn" && <p className="mt-1.5 text-center text-xs font-medium text-[#8a5a00]">Consumo alto: más del doble de su promedio.{foto ? "" : " Toma una foto."}</p>}
           {!anterior && !repetir && <p className="mt-1.5 text-center text-xs font-medium text-muted-foreground">Primera lectura de este socio.</p>}
 
           <div className="mt-2.5 border-t border-border pt-2.5">

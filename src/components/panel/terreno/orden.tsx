@@ -14,14 +14,18 @@ const MOTIVOS_NO: Record<Exclude<Tipo, "LECTURA">, string[]> = {
   CORTE: ["Pagó la deuda", "Sin acceso al medidor", "Socio se opuso", "Nadie en la casa", "Otro motivo"],
   REPOSICION: ["Nadie en la casa", "Sin acceso", "Medidor dañado", "Falta material", "Otro motivo"],
   REPARACION: ["Nadie en la casa", "Sin acceso", "Falta material", "Necesita otra visita", "Otro motivo"],
+  REVISION: ["Nadie en la casa", "Sin acceso", "Otro motivo"],
+  CAMBIO_MEDIDOR: ["No llevaba medidor", "Sin acceso", "Socio no autorizó", "Otro motivo"],
   LABOR: ["Falta material", "Nadie en la casa", "No dejaron entrar", "Necesita otra visita", "Otro motivo"],
 };
 
 const TRABAJOS = ["Cambio de empaquetadura", "Ajuste de conexión", "Cambio de llave", "Reparación de fuga", "Otro trabajo"];
+const HALLAZGOS = ["Fuga en arranque", "Fuga en medidor", "Medidor detenido", "Baja presión en la red", "Sin problema"];
+const RESULTADOS = ["Resuelto", "Requiere otra visita", "Derivar a la oficina"];
 const SIN_SENAL = "No hay señal. Guarda la pantalla abierta e inténtalo cuando vuelva.";
 
 /**
- * Una orden de corte, reposición o reparación (o una labor del comité) como labor actual: los pasos, la foto de
+ * Una orden de terreno (o una labor del comité) como labor actual: los pasos, las fotos de
  * evidencia que la directiva revisa para dar de alta, y «No se pudo» con su motivo.
  */
 export function OrdenLabor({
@@ -43,6 +47,10 @@ export function OrdenLabor({
 }) {
   const tipo = tarea.tipo as Exclude<Tipo, "LECTURA">;
   const [foto, setFoto] = useState<Foto | null>(null);
+  const [previa, setPrevia] = useState<Foto | null>(null);
+  const [hallazgos, setHallazgos] = useState<string[]>([]);
+  const [conclusion, setConclusion] = useState<string[]>([]);
+  const [nuevo, setNuevo] = useState("");
   const [sello, setSello] = useState("");
   const [lectura, setLectura] = useState("");
   const [trabajos, setTrabajos] = useState<string[]>([]);
@@ -55,12 +63,16 @@ export function OrdenLabor({
 
   const faltan = (
     tipo === "CORTE"
-      ? [!sello && "N.º de sello", !foto && "foto con sello"]
+      ? [!previa && "foto antes", !sello && "N.º de sello", !foto && "foto con sello"]
       : tipo === "REPOSICION"
         ? [!lectura && "lectura", !foto && "foto"]
         : tipo === "REPARACION"
           ? [!trabajos.length && "trabajo realizado", !foto && "foto"]
-          : []
+          : tipo === "REVISION"
+            ? [!hallazgos.length && "diagnóstico", !conclusion.length && "resultado", !foto && "foto"]
+            : tipo === "CAMBIO_MEDIDOR"
+              ? [!lectura && "lectura final", !previa && "foto del retirado", !nuevo && "N.º medidor nuevo", !foto && "foto del nuevo"]
+              : []
   ).filter(Boolean) as string[];
 
   function registrar() {
@@ -72,14 +84,20 @@ export function OrdenLabor({
           return onHecha("Hecha");
         }
         if (!foto || !tarea.orden) return;
-        const base =
-          tipo === "CORTE"
-            ? `Cortado · sello N.º ${sello}${lectura ? ` · lectura ${lectura} m³` : ""}`
-            : tipo === "REPOSICION"
-              ? `Repuesto · lectura ${lectura} m³`
-              : trabajos.join(", ");
+        const base = {
+          CORTE: `Cortado · sello N.º ${sello}${lectura ? ` · lectura ${lectura} m³` : ""}`,
+          REPOSICION: `Repuesto · lectura ${lectura} m³`,
+          REPARACION: trabajos.join(", "),
+          REVISION: `${hallazgos.join(", ")} · ${conclusion[0]?.toLowerCase()}`,
+          CAMBIO_MEDIDOR: `Medidor ${tarea.medidor ?? "sin número"} → ${nuevo} · lectura final ${lectura}`,
+          LABOR: "",
+        }[tipo];
         const texto = [base, nota.trim()].filter(Boolean).join(" · ");
-        const r = await registrarEjecucion(tarea.orden.id, { mime: foto.mime, base64: foto.base64 }, texto);
+        const solo = (f: Foto) => ({ mime: f.mime, base64: f.base64 });
+        const r = await registrarEjecucion(tarea.orden.id, solo(foto), texto, {
+          fotoPrevia: previa ? solo(previa) : undefined,
+          ...(tipo === "CAMBIO_MEDIDOR" ? { lecturaFinal: Number(lectura), medidorNuevo: nuevo } : {}),
+        });
         if (!r.ok) return onToast(r.error);
         onHecha(texto);
       } catch {
@@ -104,6 +122,7 @@ export function OrdenLabor({
   }
 
   const slot = (etiqueta: string) => <PhotoSlot label={etiqueta} cerca={cerca} foto={foto} onFoto={setFoto} onError={onToast} />;
+  const slotPrevio = (etiqueta: string) => <PhotoSlot label={etiqueta} cerca={cerca} foto={previa} onFoto={setPrevia} onError={onToast} />;
   const campoLectura = (
     <Input inputMode="numeric" aria-label="Lectura" value={lectura} onChange={(e) => setLectura(soloNumeros(e.target.value))} placeholder="Lo que marca el medidor" className="h-11" />
   );
@@ -115,14 +134,17 @@ export function OrdenLabor({
         <section data-tour="ter-medidor" className="grid gap-3.5 rounded-2xl bg-white p-3.5">
           {tipo === "CORTE" && (
             <>
-              <Paso n={1} t="Cierra la llave y pon el sello">
-                <Input inputMode="numeric" aria-label="N.º de sello" value={sello} onChange={(e) => setSello(soloNumeros(e.target.value))} placeholder="N.º de sello, ej. 00872" className="h-11" />
+              <Paso n={1} t="Foto del medidor antes de cortar">
+                {slotPrevio("Antes")}
               </Paso>
-              <Paso n={2} t="Lectura al cortar, m³ (opcional)">
-                {campoLectura}
+              <Paso n={2} t="Cierra la llave y pon el sello">
+                <Input inputMode="numeric" aria-label="N.º de sello" value={sello} onChange={(e) => setSello(soloNumeros(e.target.value))} placeholder="N.º de sello, ej. 00872" className="h-11" />
               </Paso>
               <Paso n={3} t="Foto con el sello puesto">
                 {slot("Con sello")}
+              </Paso>
+              <Paso n={4} t="Lectura al cortar, m³ (opcional)">
+                {campoLectura}
               </Paso>
             </>
           )}
@@ -144,6 +166,35 @@ export function OrdenLabor({
               </Paso>
               <Paso n={2} t="Foto">
                 {slot("Reparación")}
+              </Paso>
+            </>
+          )}
+          {tipo === "REVISION" && (
+            <>
+              <Paso n={1} t="¿Qué encontraste?">
+                <Chips multi options={HALLAZGOS} value={hallazgos} onChange={setHallazgos} />
+              </Paso>
+              <Paso n={2} t="Resultado">
+                <Chips options={RESULTADOS} value={conclusion} onChange={setConclusion} />
+              </Paso>
+              <Paso n={3} t="Foto">
+                {slot("Revisión")}
+              </Paso>
+            </>
+          )}
+          {tipo === "CAMBIO_MEDIDOR" && (
+            <>
+              <Paso n={1} t={`Lectura final del retirado${tarea.medidor ? ` N.º ${tarea.medidor}` : ""}`}>
+                {campoLectura}
+              </Paso>
+              <Paso n={2} t="Foto del medidor retirado">
+                {slotPrevio("Retirado")}
+              </Paso>
+              <Paso n={3} t="N.º del medidor nuevo (parte en 0)">
+                <Input inputMode="numeric" aria-label="N.º del medidor nuevo" value={nuevo} onChange={(e) => setNuevo(soloNumeros(e.target.value))} placeholder="Ej. 21008" className="h-11" />
+              </Paso>
+              <Paso n={4} t="Foto del medidor nuevo instalado">
+                {slot("Nuevo")}
               </Paso>
             </>
           )}
@@ -177,7 +228,7 @@ export function OrdenLabor({
           </Button>
           <Button type="button" className="h-12 flex-1 rounded-xl text-[15px] font-bold" disabled={faltan.length > 0 || !cerca || enviando} onClick={registrar}>
             {enviando && !abierta ? <Loader2 className="animate-spin" /> : !cerca && <Lock />}
-            {!cerca ? "Acércate" : tipo === "LABOR" ? "Marcar hecha" : `Registrar ${TIPOS[tipo].label.toLowerCase()}`}
+            {!cerca ? "Acércate" : tipo === "LABOR" ? "Marcar hecha" : `Registrar ${TIPOS[tipo].label.toLowerCase().split(" ")[0]}`}
           </Button>
         </div>
       </div>

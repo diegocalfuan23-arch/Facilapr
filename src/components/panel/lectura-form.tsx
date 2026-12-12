@@ -13,7 +13,7 @@ import { Terminado, VistaHistorial, VistaRuta, VistaTareas, type Registro } from
 import { MenuTerreno, type UsuarioTerreno } from "@/components/panel/terreno/menu";
 import type { OrdenFila } from "@/lib/ordenes-datos";
 import { textoTipoLabor, type LaborFila } from "@/lib/labores-comun";
-import { TIPOS_ORDEN, type TipoOrden } from "@/lib/ordenes";
+import { TIPOS_ORDEN, type TipoCampo, type TipoOrden } from "@/lib/ordenes";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
 import { UbicacionSocioCampo } from "@/components/panel/ubicacion-socio";
@@ -54,7 +54,7 @@ type Omitida = { socioId: string; periodo: string; motivo: string; propia: boole
 
 type Ejecutada = { id: string; tipo: string; nota: string | null; nombre: string; cuando: number };
 
-type EstadoForm = { ok: true; enCola?: boolean } | { ok: false; error: string };
+type EstadoForm = { ok: true; enCola?: boolean; sinFoto?: boolean } | { ok: false; error: string };
 
 /** Lecturas que el servidor rechazó al sincronizar (p. ej. período inválido). */
 type Rechazada = { lectura: LecturaEnCola; error: string };
@@ -239,10 +239,11 @@ export function LecturaForm({
       const s = socioPorId.get(o.socioId);
       return {
         ...base(o.id, s, o.socioId, o.socioNombre),
-        tipo: o.tipo as "CORTE" | "REPOSICION" | "REPARACION",
+        tipo: o.tipo as TipoCampo,
         direccion: o.socioDireccion ?? "Sin dirección registrada",
         contexto: contextoDeOrden(o.detalle, o.tipo === "CORTE" ? o.deudaAlOrdenar : null),
-        urgente: o.tipo === "CORTE" || o.tipo === "REPOSICION",
+        // Reponer el agua a quien pagó siempre corre prisa; lo demás, si la oficina lo marcó.
+        urgente: o.urgente || o.tipo === "REPOSICION",
         orden: { id: o.id },
         ...estadoDe(o.id, o.nota?.startsWith("No se pudo: ") ? o.nota.slice(12) : null),
       };
@@ -324,33 +325,34 @@ export function LecturaForm({
     setToast(`Anotado: no se pudo leer a ${t.nombre.split(" ")[0]}`);
   }
 
-  function alGuardar(socioId: string, valor: number, guardadaEnTelefono: boolean) {
+  function alGuardar(socioId: string, valor: number, guardadaEnTelefono: boolean, sinFoto = false) {
     const nombre = (socioPorId.get(socioId)?.nombre ?? "Socio").split(" ")[0];
     const key = claveLectura(socioId);
     setHechas((h) => ({ ...h, [key]: { resultado: `Lectura ${miles(valor)} m³`, cuando: Date.now() } }));
     borrarBorrador();
     avanzar(key);
-    setToast(guardadaEnTelefono ? `${nombre}: guardada en el teléfono, se envía cuando haya señal` : `Listo: lectura de ${nombre}`);
+    setToast(sinFoto ? `${nombre}: guardada sin la foto, no cabía en el teléfono` : guardadaEnTelefono ? `${nombre}: guardada en el teléfono, se envía cuando haya señal` : `Listo: lectura de ${nombre}`);
   }
 
   function guardarSinConexion(formData: FormData): EstadoForm {
-    const socioId = String(formData.get("socioId") ?? "");
-    const guardada = encolarLectura({
+    const campo = (n: string) => String(formData.get(n) ?? "");
+    const socioId = campo("socioId");
+    const lectura = {
       socioId,
       socioNombre: socios.find((s) => s.id === socioId)?.nombre ?? "Socio",
-      periodo: String(formData.get("periodo") ?? ""),
-      valor: String(formData.get("valor") ?? ""),
-      observacion: String(formData.get("observacion") ?? ""),
-      medidorCambiado: String(formData.get("medidorCambiado") ?? ""),
-      lecturaFinalAnterior: String(formData.get("lecturaFinalAnterior") ?? ""),
-      comoInicial: String(formData.get("comoInicial") ?? ""),
-    });
-    return guardada
-      ? { ok: true, enCola: true }
-      : {
-          ok: false,
-          error: "No hay señal y este teléfono no dejó guardar la lectura. Anótala y envíala cuando tengas conexión.",
-        };
+      periodo: campo("periodo"),
+      valor: campo("valor"),
+      observacion: campo("observacion"),
+      medidorCambiado: campo("medidorCambiado"),
+      lecturaFinalAnterior: campo("lecturaFinalAnterior"),
+      comoInicial: campo("comoInicial"),
+      estadoMedidor: campo("estadoMedidor"),
+    };
+    const foto = campo("fotoBase64");
+    if (encolarLectura(foto ? { ...lectura, fotoMime: campo("fotoMime"), fotoBase64: foto } : lectura)) return { ok: true, enCola: true };
+    // Las fotos pesan: si no caben en el teléfono, la lectura se guarda igual.
+    if (foto && encolarLectura(lectura)) return { ok: true, enCola: true, sinFoto: true };
+    return { ok: false, error: "No hay señal y este teléfono no dejó guardar la lectura. Anótala y envíala cuando tengas conexión." };
   }
 
   async function enviar(formData: FormData): Promise<EstadoForm> {
@@ -372,7 +374,7 @@ export function LecturaForm({
     if (r.ok) {
       const socioId = String(formData.get("socioId") ?? "");
       setMarcados((m) => [...m, clave(socioId, String(formData.get("periodo") ?? ""))]);
-      alGuardar(socioId, Number(formData.get("valor")), !!r.enCola);
+      alGuardar(socioId, Number(formData.get("valor")), !!r.enCola, !!r.sinFoto);
       // Con señal, la lista «Mis lecturas» se pone al día en segundo plano (sin esperar al guardar).
       if (!r.enCola) router.refresh();
       // Una vibración corta confirma el guardado sin mirar la pantalla.
@@ -404,6 +406,11 @@ export function LecturaForm({
         datos.set("valor", lectura.valor);
         if (lectura.observacion) datos.set("observacion", lectura.observacion);
         if (lectura.comoInicial) datos.set("comoInicial", lectura.comoInicial);
+        if (lectura.estadoMedidor) datos.set("estadoMedidor", lectura.estadoMedidor);
+        if (lectura.fotoBase64) {
+          datos.set("fotoMime", lectura.fotoMime ?? "image/jpeg");
+          datos.set("fotoBase64", lectura.fotoBase64);
+        }
         if (lectura.medidorCambiado === "1") {
           datos.set("medidorCambiado", "1");
           if (lectura.lecturaFinalAnterior) datos.set("lecturaFinalAnterior", lectura.lecturaFinalAnterior);
@@ -464,7 +471,7 @@ export function LecturaForm({
       .map((o) => ({ id: `om:${o.socioId}:${o.periodo}`, tipo: "LECTURA", nombre: nombreDe(o.socioId), resultado: `No se pudo leer: ${o.motivo}`, cuando: o.creada, estado: "no-realizada", envio: "enviada" }));
     const ordenesHechas: Registro[] = ejecutadas.map((e) => ({
       id: e.id,
-      tipo: e.tipo as "CORTE" | "REPOSICION" | "REPARACION",
+      tipo: e.tipo as TipoCampo,
       nombre: e.nombre,
       resultado: e.nota ?? TIPOS_ORDEN[e.tipo as TipoOrden].texto,
       cuando: e.cuando,

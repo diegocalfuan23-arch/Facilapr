@@ -1,12 +1,13 @@
 "use server";
 
+import { ESTADOS_MEDIDOR, MAX_FOTO_BASE64 } from "@/lib/ordenes";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { and, count, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { anteriorDelSocio } from "@/lib/lectura-anterior";
-import { lecturas, lecturasOmitidas, socios, boletas, invitaciones } from "@/lib/db/schema";
+import { lecturas, evidenciasLectura, lecturasOmitidas, socios, boletas, invitaciones } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
 import { requireApr, requireAdmin, esDirectiva } from "@/lib/apr-session";
@@ -86,6 +87,14 @@ export async function registrarLectura(
   const comoInicial = formData.get("comoInicial") === "on";
   const finalAnterior = medidorCambiado ? aEntero(formData.get("lecturaFinalAnterior")) : null;
 
+  const marcado = String(formData.get("estadoMedidor") ?? "");
+  const estadoMedidor = marcado !== "Normal" && ESTADOS_MEDIDOR.includes(marcado) ? marcado : null;
+  const mime = String(formData.get("fotoMime") ?? "");
+  const base64 = String(formData.get("fotoBase64") ?? "");
+  if (base64 && (!/^image\/(jpeg|png|webp)$/.test(mime) || base64.length > MAX_FOTO_BASE64 || !/^[A-Za-z0-9+/=]+$/.test(base64))) {
+    return { ok: false, error: "La foto no es válida o es muy pesada. Saca otra." };
+  }
+
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0].message };
   }
@@ -124,6 +133,12 @@ export async function registrarLectura(
     };
   }
 
+  /** La lectura y, si la trae, su foto. */
+  async function insertar(valores: typeof lecturas.$inferInsert) {
+    const [creada] = await db.insert(lecturas).values({ ...valores, estadoMedidor }).returning({ id: lecturas.id });
+    if (base64) await db.insert(evidenciasLectura).values({ lecturaId: creada.id, mime, datos: base64 });
+  }
+
   if (comoInicial) {
     if (medidorCambiado) return { ok: false, error: "Un cambio de medidor no es una lectura inicial: quita una de las dos marcas." };
     // Solo vale si el arranque de verdad no tiene una lectura anterior con la que comparar.
@@ -132,7 +147,7 @@ export async function registrarLectura(
     if (esDirectiva(user.rol)) {
       // La directiva la deja aprobada de inmediato, como punto de partida: no genera boleta.
       if (hayAnterior) return { ok: false, error: "Este arranque ya tiene una lectura anterior: no puede ser la inicial." };
-      await db.insert(lecturas).values({
+      await insertar({
         socioId: datos.socioId,
         periodo,
         valor: datos.valor,
@@ -147,7 +162,7 @@ export async function registrarLectura(
     // El operador no aprueba: la deja por revisar con la marca «Lectura inicial», y la directiva la aprueba con un clic
     // sin que le pregunte nada. Si entre tanto el arranque ya tiene una anterior (una lectura enviada sin señal), se registra normal.
     if (!hayAnterior) {
-      await db.insert(lecturas).values({
+      await insertar({
         socioId: datos.socioId,
         periodo,
         valor: datos.valor,
@@ -158,7 +173,7 @@ export async function registrarLectura(
     }
   }
 
-  await db.insert(lecturas).values({
+  await insertar({
     socioId: datos.socioId,
     periodo,
     valor: datos.valor,

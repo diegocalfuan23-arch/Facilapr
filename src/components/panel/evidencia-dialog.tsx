@@ -5,6 +5,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { registrarEjecucion } from "@/app/panel/ordenes/actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -52,6 +53,9 @@ export function EvidenciaDialog({
   const entrada = useRef<HTMLInputElement>(null);
   const [foto, setFoto] = useState<{ mime: string; base64: string; vista: string } | null>(null);
   const [nota, setNota] = useState("");
+  const [lecturaFinal, setLecturaFinal] = useState("");
+  const [medidorNuevo, setMedidorNuevo] = useState("");
+  const cambio = orden.tipo === "CAMBIO_MEDIDOR";
   const [error, setError] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
   const [enviando, iniciar] = useTransition();
@@ -120,6 +124,19 @@ export function EvidenciaDialog({
             </Button>
           )}
 
+          {cambio && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ev-final">Lectura del retirado</Label>
+                <Input id="ev-final" inputMode="numeric" value={lecturaFinal} onChange={(e) => setLecturaFinal(e.target.value.replace(/\D/g, "").slice(0, 7))} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ev-nuevo">N.º medidor nuevo</Label>
+                <Input id="ev-nuevo" value={medidorNuevo} onChange={(e) => setMedidorNuevo(e.target.value.slice(0, 20))} />
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="nota-evidencia">Nota (opcional)</Label>
             <Textarea
@@ -140,11 +157,11 @@ export function EvidenciaDialog({
             Cancelar
           </Button>
           <Button
-            disabled={!foto || enviando}
+            disabled={!foto || enviando || (cambio && (!lecturaFinal || !medidorNuevo.trim()))}
             onClick={() =>
               iniciar(async () => {
                 if (!foto) return;
-                const r = await registrarEjecucion(orden.id, { mime: foto.mime, base64: foto.base64 }, nota);
+                const r = await registrarEjecucion(orden.id, { mime: foto.mime, base64: foto.base64 }, nota, cambio ? { lecturaFinal: Number(lecturaFinal), medidorNuevo } : undefined);
                 if (r.ok) {
                   toast.success("Evidencia enviada. Queda por dar de alta.");
                   onCerrar();

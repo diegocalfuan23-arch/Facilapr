@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Pencil, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
+import { Gauge, AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Pencil, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   cancelarOrden,
@@ -99,6 +99,8 @@ const ICONO_TIPO: Record<string, { icono: LucideIcon; tono: string }> = {
   CORTE: { icono: Scissors, tono: "bg-[#FDEFEF] text-[#B42318]" },
   REPOSICION: { icono: Zap, tono: "bg-[#E6F6EF] text-[#0A7A52]" },
   REPARACION: { icono: Hammer, tono: "bg-[#FFF0EA] text-[#B4441A]" },
+  REVISION: { icono: Search, tono: "bg-[#FFF1D6] text-[#8A5A00]" },
+  CAMBIO_MEDIDOR: { icono: Gauge, tono: "bg-[#E8E6F7] text-[#1D0F86]" },
 };
 
 /** Cómo va el aviso de un moroso: sin avisar, con el plazo corriendo o con el plazo cumplido. */
@@ -529,7 +531,9 @@ export function CortesPanel({
 
   // ---- El detalle de un caso
   const detalle = (c: Caso, enHoja: boolean) => {
-    const fotos = c.orden?.tieneFoto ? `/api/panel/ordenes/${c.orden.id}/foto` : null;
+    const foto = c.orden?.tieneFoto ? `/api/panel/ordenes/${c.orden.id}/foto` : null;
+    // Un corte o un cambio de medidor traen dos: primero la de antes. La hora en la dirección evita ver la de un intento anterior.
+    const fotos = foto ? (c.orden!.fotos > 1 ? [`${foto}?n=1&v=${c.orden!.ejecutada}`, `${foto}?v=${c.orden!.ejecutada}`] : [`${foto}?v=${c.orden!.ejecutada}`]) : [];
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-start gap-3 px-5 pt-5 pb-4">
@@ -587,11 +591,15 @@ export function CortesPanel({
               {c.orden.nota}
             </p>
           ) : null}
-          {fotos ? (
-            <a href={fotos} target="_blank" rel="noopener" className="mb-4 block overflow-hidden rounded-xl ring-1 ring-[#F0EEF6]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fotos} alt="Evidencia" className="max-h-48 w-full object-cover" />
-            </a>
+          {fotos.length > 0 ? (
+            <div className={cn("mb-4 grid gap-2", fotos.length > 1 && "grid-cols-2")}>
+              {fotos.map((url) => (
+                <a key={url} href={url} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl ring-1 ring-[#F0EEF6]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="Evidencia" className="max-h-48 w-full object-cover" />
+                </a>
+              ))}
+            </div>
           ) : null}
           <p className="text-[13px] font-semibold">Seguimiento</p>
           <ol className="mt-3">
@@ -636,7 +644,7 @@ export function CortesPanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[28px]">Órdenes</h1>
-          <p className={cn("mt-0.5 text-[15px]", GRIS)}>Cortes, reposiciones y reparaciones, desde el aviso hasta la foto de respaldo.</p>
+          <p className={cn("mt-0.5 text-[15px]", GRIS)}>Cortes, reposiciones y trabajos en terreno, desde el aviso hasta la foto de respaldo.</p>
         </div>
         <Button data-tour="cor-nueva" onClick={() => setCreando(true)} className="h-10 rounded-lg px-4 font-semibold">
           <Plus className="size-4" />
@@ -777,7 +785,7 @@ export function CortesPanel({
       {creando && (
         <NuevaOrdenDialog
           socios={socios}
-          tipos={["CORTE", "REPOSICION", "REPARACION"] satisfies TipoCampo[]}
+          tipos={["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"] satisfies TipoCampo[]}
           titulo="Nueva orden"
           descripcion="El operador la recibe en su app."
           laborDe={conLabores ? { insumos, responsables } : undefined}

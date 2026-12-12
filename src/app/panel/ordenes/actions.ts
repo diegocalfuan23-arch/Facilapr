@@ -5,7 +5,8 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { avisosCorte, boletas, evidenciasOrden, ordenes, pagos, socios } from "@/lib/db/schema";
 import { requireAdmin, requireApr } from "@/lib/apr-session";
-import { MAX_FOTO_BASE64 } from "@/lib/ordenes";
+import { MAX_FOTO_BASE64, type TipoCampo } from "@/lib/ordenes";
+import { anteriorDelSocio } from "@/lib/lectura-anterior";
 import { crearLaborDeReparacion, limpiarDatosLabor } from "@/lib/labor-orden";
 import type { Plan } from "@/lib/planes";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
@@ -17,6 +18,8 @@ import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 export type ResultadoOrden = { ok: true } | { ok: false; error: string };
 
 const ABIERTAS = ["SOLICITADA", "EN_TRAMITE", "POR_CONFIRMAR"];
+/** Lo que se puede pedir además de un corte; la directiva lo aprueba y va a terreno. */
+const PEDIBLES: Exclude<TipoCampo, "CORTE">[] = ["REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"];
 
 function refrescar() {
   revalidatePath("/panel/cortes");
@@ -118,7 +121,7 @@ export async function enviarAvisoCorteWhatsApp(socioId: string): Promise<Resulta
 }
 
 /** Solo la directiva decide a quién se le corta el servicio. */
-export async function ordenarCorte(socioId: string, detalle?: string): Promise<ResultadoOrden> {
+export async function ordenarCorte(socioId: string, detalle?: string, urgente = false): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede ordenar un corte." };
   if (!(await socioDelComite(apr.id, socioId))) {
@@ -142,6 +145,7 @@ export async function ordenarCorte(socioId: string, detalle?: string): Promise<R
     estado: "EN_TRAMITE",
     origen: "COMITE",
     detalle: detalle?.trim().slice(0, 300) || "Morosidad",
+    urgente: urgente === true,
     deudaAlOrdenar: await deudaDe(socioId),
     solicitadaPorId: user.id,
   });
@@ -150,18 +154,19 @@ export async function ordenarCorte(socioId: string, detalle?: string): Promise<R
 }
 
 /**
- * Pedir una reposición o una reparación. Si la pide la directiva queda de una
+ * Pedir una reposición, una reparación, una revisión o un cambio de medidor. Si la pide la directiva queda de una
  * vez en trámite; si la pide un operador, espera que la directiva la apruebe.
  */
 export async function solicitarOrden(
   socioId: string,
-  tipo: "REPOSICION" | "REPARACION",
+  tipo: Exclude<TipoCampo, "CORTE">,
   detalle?: string,
   /** Solo en una reparación que pide la directiva: responsable, fecha y materiales de su labor. */
-  laborDatos?: unknown
+  laborDatos?: unknown,
+  urgente = false
 ): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
-  if (tipo !== "REPOSICION" && tipo !== "REPARACION") {
+  if (!PEDIBLES.includes(tipo)) {
     return { ok: false, error: "Tipo de orden no válido." };
   }
   if (!(await socioDelComite(apr.id, socioId))) {
@@ -182,6 +187,7 @@ export async function solicitarOrden(
     estado: esDirectiva ? "EN_TRAMITE" : "SOLICITADA",
     origen: esDirectiva ? "COMITE" : "TECNICO",
     detalle: detalle?.trim().slice(0, 300) || null,
+    urgente: urgente === true,
     solicitadaPorId: user.id,
   }).returning({ id: ordenes.id });
   // Una reparación que la directiva pide va directo a terreno: se crea su labor.
@@ -233,7 +239,7 @@ export async function resolverSolicitud(
     return { ok: false, error: "Este arranque tiene deuda. Confirma que quieres darlo de baja igual." };
   }
 
-  const aTerreno = aprobar && (orden.tipo === "REPOSICION" || orden.tipo === "REPARACION");
+  const aTerreno = aprobar && (PEDIBLES as string[]).includes(orden.tipo);
   const estado = !aprobar ? "RECHAZADA" : aTerreno ? "EN_TRAMITE" : "COMPLETADA";
 
   await db
@@ -263,6 +269,13 @@ export async function resolverSolicitud(
   return { ok: true };
 }
 
+function errorDeFoto(foto: { mime: string; base64: string }) {
+  if (!/^image\/(jpeg|png|webp)$/.test(foto.mime)) return "La evidencia debe ser una foto (JPG, PNG o WebP).";
+  if (!foto.base64 || foto.base64.length > MAX_FOTO_BASE64) return "La foto es muy pesada. Saca otra o acércate un poco menos.";
+  if (!/^[A-Za-z0-9+/=]+$/.test(foto.base64)) return "La foto no es válida.";
+  return null;
+}
+
 /**
  * Quien fue a terreno (el operador, o el presidente si lo hace él) sube la foto
  * como evidencia. La orden queda por dar de alta.
@@ -270,36 +283,51 @@ export async function resolverSolicitud(
 export async function registrarEjecucion(
   ordenId: string,
   foto: { mime: string; base64: string },
-  nota?: string
+  nota?: string,
+  extra?: {
+    /** La foto de antes (el medidor antes de cortar, o el que se retiró). */
+    fotoPrevia?: { mime: string; base64: string };
+    /** Cambio de medidor: lo que marcaba el retirado y el número del nuevo. */
+    lecturaFinal?: number;
+    medidorNuevo?: string;
+  }
 ): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
 
-  if (!/^image\/(jpeg|png|webp)$/.test(foto.mime)) {
-    return { ok: false, error: "La evidencia debe ser una foto (JPG, PNG o WebP)." };
-  }
-  if (!foto.base64 || foto.base64.length > MAX_FOTO_BASE64) {
-    return { ok: false, error: "La foto es muy pesada. Saca otra o acércate un poco menos." };
-  }
-  if (!/^[A-Za-z0-9+/=]+$/.test(foto.base64)) {
-    return { ok: false, error: "La foto no es válida." };
-  }
+  const malaFoto = errorDeFoto(foto) ?? (extra?.fotoPrevia ? errorDeFoto(extra.fotoPrevia) : null);
+  if (malaFoto) return { ok: false, error: malaFoto };
 
   const orden = await db.query.ordenes.findFirst({
     where: and(eq(ordenes.id, ordenId), eq(ordenes.aprId, apr.id)),
-    columns: { id: true, estado: true },
+    columns: { id: true, estado: true, tipo: true, socioId: true },
   });
   if (!orden) return { ok: false, error: "No encontramos esa orden." };
   if (orden.estado !== "EN_TRAMITE") return { ok: false, error: "Esa orden no está en trámite." };
 
-  await db.insert(evidenciasOrden).values({ ordenId, mime: foto.mime, datos: foto.base64 });
+  const cambio = orden.tipo === "CAMBIO_MEDIDOR";
+  const lecturaFinal = cambio ? extra?.lecturaFinal : undefined;
+  const medidorNuevo = cambio ? extra?.medidorNuevo?.trim().slice(0, 20) : undefined;
+  if (cambio) {
+    if (lecturaFinal === undefined || !Number.isInteger(lecturaFinal) || lecturaFinal < 0) return { ok: false, error: "Anota lo que marcaba el medidor retirado." };
+    if (!medidorNuevo) return { ok: false, error: "Anota el número del medidor nuevo." };
+    const anterior = await anteriorDelSocio(orden.socioId);
+    if (anterior && lecturaFinal < anterior.valor) return { ok: false, error: `El medidor retirado no puede marcar menos que la lectura anterior (${anterior.valor}).` };
+  }
+
+  // Las fotos de una misma entrega comparten la hora: así se distinguen de las de un intento anterior.
+  const ahora = new Date();
+  if (extra?.fotoPrevia) await db.insert(evidenciasOrden).values({ ordenId, mime: extra.fotoPrevia.mime, datos: extra.fotoPrevia.base64, createdAt: new Date(ahora.getTime() - 1000) });
+  await db.insert(evidenciasOrden).values({ ordenId, mime: foto.mime, datos: foto.base64, createdAt: ahora });
   await db
     .update(ordenes)
     .set({
       estado: "POR_CONFIRMAR",
       ejecutadaPorId: user.id,
-      ejecutadaAt: new Date(),
+      ejecutadaAt: ahora,
       notaEjecucion: nota?.trim().slice(0, 300) || null,
-      updatedAt: new Date(),
+      lecturaFinal: lecturaFinal ?? null,
+      medidorNuevo: medidorNuevo ?? null,
+      updatedAt: ahora,
     })
     .where(eq(ordenes.id, ordenId));
   refrescar();
@@ -330,8 +358,13 @@ export async function darDeAlta(ordenId: string): Promise<ResultadoOrden> {
     .update(ordenes)
     .set({ estado: "COMPLETADA", confirmadaPorId: user.id, confirmadaAt: new Date(), updatedAt: new Date() })
     .where(and(eq(ordenes.id, ordenId), eq(ordenes.aprId, apr.id), eq(ordenes.estado, "POR_CONFIRMAR")))
-    .returning({ id: ordenes.id });
+    .returning({ id: ordenes.id, socioId: ordenes.socioId, medidorNuevo: ordenes.medidorNuevo });
   if (r.length === 0) return { ok: false, error: "Esa orden no está esperando el alta." };
+  // Un cambio de medidor dado de alta deja el número nuevo en la ficha del arranque.
+  if (r[0].medidorNuevo) {
+    await db.update(socios).set({ medidor: r[0].medidorNuevo, updatedAt: new Date() }).where(and(eq(socios.id, r[0].socioId), eq(socios.aprId, apr.id)));
+    revalidatePath("/panel/socios");
+  }
   refrescar();
   return { ok: true };
 }
@@ -523,6 +556,8 @@ export async function situacionSocio(ordenId: string): Promise<SituacionSocio | 
       if (deuda > 0) aviso(`Quedó debiendo ${clp(deuda)} de antes de la baja.`);
       break;
     case "REPARACION":
+    case "REVISION":
+    case "CAMBIO_MEDIDOR":
       if (servicio === "BAJA") aviso("Este arranque está dado de baja.");
       else ok("El arranque está activo: corresponde revisarlo en terreno.");
       break;

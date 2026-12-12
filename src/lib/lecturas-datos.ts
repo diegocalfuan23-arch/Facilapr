@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { arranqueSocios, arranques, boletas, lecturas, rutas, socios } from "@/lib/db/schema";
+import { arranqueSocios, arranques, boletas, evidenciasLectura, lecturas, rutas, socios } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { formatearRut } from "@/lib/formato";
 import { sociosConAnterior } from "@/lib/terreno";
@@ -31,6 +31,7 @@ export async function datosLecturas(aprId: string): Promise<DatosLecturas> {
       periodo: lecturas.periodo,
       valor: lecturas.valor,
       observacion: lecturas.observacion,
+      estadoMedidor: lecturas.estadoMedidor,
       estado: lecturas.estado,
       motivoRechazo: lecturas.motivoRechazo,
       medidorCambiado: lecturas.medidorCambiado,
@@ -50,6 +51,18 @@ export async function datosLecturas(aprId: string): Promise<DatosLecturas> {
     .where(eq(socios.aprId, aprId))
     .orderBy(desc(lecturas.createdAt))
     .limit(1500);
+
+  // Cuáles traen foto del medidor (solo los ids: las imágenes se piden de a una).
+  const conFoto = new Set(
+    (
+      await db
+        .select({ id: evidenciasLectura.lecturaId })
+        .from(evidenciasLectura)
+        .innerJoin(lecturas, eq(evidenciasLectura.lecturaId, lecturas.id))
+        .innerJoin(socios, eq(lecturas.socioId, socios.id))
+        .where(eq(socios.aprId, aprId))
+    ).map((f) => f.id)
+  );
 
   // El arranque (nodo de la red) de cada socio ordena la ruta. Si la tabla todavía no existe, la ruta se ordena solo por número.
   const arranquePorSocio: Record<string, string> = {};
@@ -89,6 +102,8 @@ export async function datosLecturas(aprId: string): Promise<DatosLecturas> {
       periodo: l.periodo,
       valor: l.valor,
       observacion: l.observacion,
+      estadoMedidor: l.estadoMedidor,
+      foto: conFoto.has(l.id),
       estado: l.estado,
       motivoRechazo: l.motivoRechazo,
       registradaPor: l.registradaPor,

@@ -20,6 +20,10 @@ export type OrdenFila = {
   creada: string;
   ejecutada: string | null;
   nota: string | null;
+  /** La marcó quien la pidió. */
+  urgente: boolean;
+  /** Cuántas fotos trae la última entrega (2 en un corte o un cambio de medidor). */
+  fotos: number;
   tieneFoto: boolean;
   /** La labor creada para esta orden (reparaciones), si la hay. */
   laborId: string | null;
@@ -90,6 +94,8 @@ export async function ordenesDelComite(aprId: string, estados?: EstadoOrden[]): 
       creada: ordenes.createdAt,
       ejecutada: ordenes.ejecutadaAt,
       nota: ordenes.notaEjecucion,
+      urgente: ordenes.urgente,
+      fotos: sql<number>`(select count(*)::int from "EvidenciaOrden" e where e."ordenId" = "Orden"."id" and e."createdAt" >= coalesce("Orden"."ejecutadaAt", e."createdAt") - interval '1 minute')`,
       tieneFoto: sql<boolean>`exists (select 1 from "EvidenciaOrden" e where e."ordenId" = ${ordenes.id})`,
       laborId: sql<string | null>`(select l."id" from "Labor" l where l."ordenId" = ${ordenes.id} limit 1)`,
       laborNumero: sql<number | null>`(select l."numero" from "Labor" l where l."ordenId" = ${ordenes.id} limit 1)`,
@@ -223,6 +229,8 @@ export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & 
       creada: ordenes.createdAt,
       ejecutada: ordenes.ejecutadaAt,
       nota: ordenes.notaEjecucion,
+      urgente: ordenes.urgente,
+      fotos: sql<number>`(select count(*)::int from "EvidenciaOrden" e where e."ordenId" = "Orden"."id" and e."createdAt" >= coalesce("Orden"."ejecutadaAt", e."createdAt") - interval '1 minute')`,
     })
     .from(ordenes)
     .innerJoin(socios, eq(ordenes.socioId, socios.id))

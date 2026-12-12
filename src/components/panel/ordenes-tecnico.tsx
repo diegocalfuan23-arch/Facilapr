@@ -57,7 +57,7 @@ export function OrdenesTecnico({
           </span>
           <h2 className="mt-4 text-[1rem] font-semibold">No tienes órdenes pendientes</h2>
           <p className="mt-2 max-w-[44ch] text-[0.9rem] leading-relaxed text-muted-foreground">
-            Cuando la directiva ordene un corte, una reposición o una reparación, aparecerá aquí.
+            Cuando la directiva ordene un trabajo en terreno, aparecerá aquí.
           </p>
         </div>
       ) : (
@@ -93,7 +93,7 @@ export function OrdenesTecnico({
       {pidiendo && (
         <NuevaOrdenDialog
           socios={socios}
-          tipos={["REPOSICION", "REPARACION"]}
+          tipos={["REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"]}
           titulo="Pedir a la directiva"
           descripcion="La directiva la revisa y, si la aprueba, vuelve aquí como orden."
           onCerrar={() => setPidiendo(false)}

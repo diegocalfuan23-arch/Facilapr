@@ -22,6 +22,10 @@ export type LecturaEnCola = {
   lecturaFinalAnterior?: string;
   /** «on» si el operador la marcó como lectura inicial (el primer medidor del arranque). */
   comoInicial?: string;
+  /** Cómo estaba el medidor y su foto, si se anotaron. */
+  estadoMedidor?: string;
+  fotoMime?: string;
+  fotoBase64?: string;
   guardadaEn: number;
 };
 

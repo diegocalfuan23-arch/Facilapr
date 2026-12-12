@@ -75,6 +75,10 @@ export type LecturaFila = {
   periodo: string;
   valor: number;
   observacion: string | null;
+  /** Cómo estaba el medidor, si no estaba normal. */
+  estadoMedidor: string | null;
+  /** Si quien leyó dejó foto del medidor. */
+  foto: boolean;
   estado: Estado;
   motivoRechazo: string | null;
   registradaPor: string | null;
@@ -189,6 +193,16 @@ function FilaLectura({ lectura: l, consumo, anteriorMedida, onRechazar, onAproba
           {l.observacion && l.observacion !== "Lectura inicial" && (
             <span title={l.observacion} className={cn("mt-0.5 block max-w-xs truncate text-xs", GRIS)}>
               &ldquo;{l.observacion}&rdquo;
+            </span>
+          )}
+          {(l.estadoMedidor || l.foto) && (
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              {l.estadoMedidor && <span className="rounded-md bg-[#FFF1D6] px-1.5 py-0.5 font-semibold text-[#8A5A00]">Medidor: {l.estadoMedidor.toLowerCase()}</span>}
+              {l.foto && (
+                <a href={`/api/panel/lecturas/${l.id}/foto`} target="_blank" rel="noopener" className="font-semibold text-primary hover:underline">
+                  Ver foto
+                </a>
+              )}
             </span>
           )}
           {l.estado === "RECHAZADA" && l.motivoRechazo && <span className="mt-1 block text-xs text-[#A32020]">Motivo: {l.motivoRechazo}</span>}

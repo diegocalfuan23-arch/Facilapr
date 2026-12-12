@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertTriangle, Camera, Check, Hammer, Loader2, Scissors, X, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Camera, Check, Gauge, Hammer, Loader2, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ordenarCorte, solicitarOrden } from "@/app/panel/ordenes/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { SocioBuscador, type OpcionSocio } from "@/components/panel/socio-buscador";
 import { CamposLaborReparacion, datosDeLaborReparacion, laborReparacionInicial } from "@/components/panel/labor-reparacion-campos";
 import type { Insumo } from "@/lib/inventario-comun";
@@ -21,11 +22,13 @@ const TIPO: Record<TipoCampo, { icono: LucideIcon; tono: string; desc: string; e
   CORTE: { icono: Scissors, tono: "bg-[#FDEFEF] text-[#B42318]", desc: "Suspender el servicio por deuda", ejemplo: "Ej.: tres boletas impagas" },
   REPOSICION: { icono: Zap, tono: "bg-[#E6F6EF] text-[#0A7A52]", desc: "Reponer el servicio a quien pagó", ejemplo: "Ej.: pagó la deuda el lunes" },
   REPARACION: { icono: Hammer, tono: "bg-[#FFF0EA] text-[#B4441A]", desc: "Fuga, arranque o medidor", ejemplo: "Ej.: fuga en el empalme" },
+  REVISION: { icono: Search, tono: "bg-[#FFF1D6] text-[#8A5A00]", desc: "Ver qué pasa antes de reparar", ejemplo: "Ej.: poca presión desde ayer" },
+  CAMBIO_MEDIDOR: { icono: Gauge, tono: "bg-[#E8E6F7] text-[#1D0F86]", desc: "Retirar uno y poner otro", ejemplo: "Ej.: detenido hace dos meses" },
 };
 
 /**
  * Crear una orden: elegir el arranque, el tipo y, si hace falta, una nota para quien va a terreno. La directiva puede
- * pedir los tres tipos; el operador solo reposiciones y reparaciones, y esas quedan pendientes de que la directiva las apruebe.
+ * pedir todos los tipos; el operador todos menos el corte, y esas quedan pendientes de que la directiva las apruebe.
  * Con `socioFijo` el socio ya viene elegido (por ejemplo, desde la lista de morosos).
  */
 export function NuevaOrdenDialog({
@@ -53,6 +56,7 @@ export function NuevaOrdenDialog({
   const [socioId, setSocioId] = useState<string | null>(socioFijo?.id ?? null);
   const [tipo, setTipo] = useState<TipoCampo>(tipos[0]);
   const [nota, setNota] = useState("");
+  const [urgente, setUrgente] = useState(false);
   const [labor, setLabor] = useState(laborReparacionInicial);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
@@ -121,6 +125,11 @@ export function NuevaOrdenDialog({
             <Input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={250} placeholder={T.ejemplo} className="h-11 rounded-xl border-[#E4E1F0] shadow-none" />
           </label>
 
+          <label className="flex items-center justify-between gap-3 text-[13px] font-semibold">
+            Urgente
+            <Switch checked={urgente} onCheckedChange={setUrgente} />
+          </label>
+
           {laborDe && tipo === "REPARACION" ? <CamposLaborReparacion valor={labor} onCambio={setLabor} insumos={laborDe.insumos} responsables={laborDe.responsables} /> : null}
 
           <p className={cn("flex items-center gap-2 text-xs", GRIS)}>
@@ -148,7 +157,7 @@ export function NuevaOrdenDialog({
                 if (!socioId) return;
                 setError(null);
                 const detalle = [detalleBase, nota.trim()].filter(Boolean).join(" ").slice(0, 300);
-                const r = tipo === "CORTE" ? await ordenarCorte(socioId, detalle) : await solicitarOrden(socioId, tipo, detalle, laborDe && tipo === "REPARACION" ? datosDeLaborReparacion(labor) : undefined);
+                const r = tipo === "CORTE" ? await ordenarCorte(socioId, detalle, urgente) : await solicitarOrden(socioId, tipo, detalle, laborDe && tipo === "REPARACION" ? datosDeLaborReparacion(labor) : undefined, urgente);
                 if (r.ok) {
                   toast.success("Orden creada");
                   onCerrar();
