@@ -5,6 +5,7 @@ import { MapPinOff } from "lucide-react";
 import type { Punto } from "@/lib/ubicacion";
 
 const GRIS = "text-[#5B5970]";
+const COLOR_ESTADO = { actual: "#3607f3", hecho: "#1faa63", pendiente: "#9a94b8", saltado: "#e0a100", fallido: "#c8102e" } as const;
 
 export type PuntoCroquis = {
   /** Su lugar en el recorrido. */
@@ -12,14 +13,15 @@ export type PuntoCroquis = {
   lat: number;
   lng: number;
   /** Solo en terreno: los hechos van en verde y el actual resaltado. */
-  estado?: "hecho" | "actual" | "pendiente";
+  estado?: "hecho" | "actual" | "pendiente" | "saltado" | "fallido";
+  urgente?: boolean;
 };
 
 /**
  * El recorrido dibujado con las ubicaciones marcadas: puntos numerados en el orden de visita, sin mapa de fondo.
  * Con `seguirme` muestra también dónde está quien mira, según el GPS del teléfono (solo mientras el dibujo está abierto).
  */
-export function CroquisRuta({ nombre, color, puntos, faltan, seguirme = false }: { nombre: string; color: string; puntos: PuntoCroquis[]; faltan: number; seguirme?: boolean }) {
+export function CroquisRuta({ nombre, color, puntos, faltan, seguirme = false, onElegir }: { nombre: string; color: string; puntos: PuntoCroquis[]; faltan: number; seguirme?: boolean; onElegir?: (n: number) => void }) {
   const idGrilla = useId();
   const [aqui, setAqui] = useState<Punto | null>(null);
 
@@ -73,15 +75,16 @@ export function CroquisRuta({ nombre, color, puntos, faltan, seguirme = false }:
         <rect width={W} height={H} fill={`url(#${idGrilla})`} />
         <path d={camino} fill="none" stroke={color} strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" strokeLinecap="round" opacity="0.85" />
         {pos.map((p) => {
-          const hecho = p.estado === "hecho";
           const actual = p.estado === "actual";
+          const relleno = p.estado ? COLOR_ESTADO[p.estado] : color;
           return (
-            <g key={p.n}>
-              {actual ? <circle cx={p.x} cy={p.y} r="12" fill={color} opacity="0.2" /> : null}
-              <circle cx={p.x} cy={p.y} r={actual ? 9 : 8} fill={hecho ? "#0A7A52" : color} stroke={actual ? "#fff" : "none"} strokeWidth="2" />
+            <g key={p.n} onClick={onElegir ? () => onElegir(p.n) : undefined} className={onElegir ? "cursor-pointer" : undefined}>
+              {actual ? <circle cx={p.x} cy={p.y} r="12" fill={relleno} opacity="0.2" /> : null}
+              <circle cx={p.x} cy={p.y} r={actual ? 9 : 8} fill={relleno} stroke={actual ? "#fff" : "none"} strokeWidth="2" />
               <text x={p.x} y={p.y + 3} textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff">
                 {p.n}
               </text>
+              {p.urgente ? <circle cx={p.x + 7} cy={p.y - 7} r="4" fill="#c8102e" stroke="#fff" strokeWidth="1.5" /> : null}
             </g>
           );
         })}
@@ -94,16 +97,22 @@ export function CroquisRuta({ nombre, color, puntos, faltan, seguirme = false }:
       </svg>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#ECEAF4] bg-white px-3 py-1.5 text-[11px] text-[#46435C]">
         {conEstado ? (
-          <>
-            <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-full bg-[#0A7A52]" />
-              Hecho
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-full" style={{ background: color }} />
-              Por visitar
-            </span>
-          </>
+          (
+            [
+              ["actual", "Actual"],
+              ["hecho", "Hecha"],
+              ["pendiente", "Pendiente"],
+              ["saltado", "Saltada"],
+              ["fallido", "No se pudo"],
+            ] as const
+          )
+            .filter(([e]) => puntos.some((p) => p.estado === e))
+            .map(([e, texto]) => (
+              <span key={e} className="flex items-center gap-1">
+                <span className="size-2.5 rounded-full" style={{ background: COLOR_ESTADO[e] }} />
+                {texto}
+              </span>
+            ))
         ) : (
           <span className="flex items-center gap-1">
             <span className="size-2.5 rounded-full" style={{ background: color }} />

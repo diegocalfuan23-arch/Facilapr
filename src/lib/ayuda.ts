@@ -447,9 +447,9 @@ export const ARTICULOS: Articulo[] = [
           "Entra a Modo terreno antes de salir. Así el teléfono guarda el padrón y funciona sin internet.",
       },
       {
-        titulo: "Busca la cuenta",
+        titulo: "Sigue la labor que toca",
         texto:
-          "Escribe el nombre, el número de cliente o el RUT. Aparece la última lectura para que compares.",
+          "La pantalla muestra al socio que sigue, con su lectura anterior. Para elegir otro, entra a Tareas o a Ruta.",
       },
       {
         titulo: "Ingresa la lectura del medidor",

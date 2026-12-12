@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { Check, Crosshair, Loader2, LocateFixed, MapPin } from "lucide-react";
+import { Check, Crosshair, Loader2, LocateFixed, MapPin, Navigation } from "lucide-react";
 import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -33,6 +33,7 @@ export function UbicacionSocioCampo({
   abierta,
   onAbierta,
   onEstado,
+  onDistancia,
 }: {
   socioId: string;
   nombre: string;
@@ -43,6 +44,8 @@ export function UbicacionSocioCampo({
   onAbierta?: (v: boolean) => void;
   /** Avisa si la ubicación quedó guardada, sin marcar o para después. */
   onEstado?: (e: "guardada" | "sin" | "despues") => void;
+  /** A cuántos metros está quien mira y con qué margen; sin dato mientras no haya GPS o ubicación. */
+  onDistancia?: (socioId: string, d: { metros: number; precision: number } | null) => void;
 }) {
   const [guardada, setGuardada] = useState<UbicacionSocio | null>(null);
   const [remarcando, setRemarcando] = useState(false);
@@ -112,29 +115,32 @@ export function UbicacionSocioCampo({
   const metros = aqui && actual ? distanciaM(aqui, actual) : null;
   const buena = gps !== null && gps.precision <= PRECISION_BUENA_M;
   const primero = nombre.split(" ")[0];
+  const margen = gps?.precision ?? null;
+  useEffect(() => {
+    onDistancia?.(socioId, metros !== null && margen !== null ? { metros, precision: margen } : null);
+    // onDistancia cambia en cada render de quien lo usa: aquí solo importa el dato.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socioId, metros, margen]);
 
   return (
     <>
-      {actual ? (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#e7f8ef] px-3 py-2.5 text-sm font-semibold text-[#0b7a46]">
-          <Check className="size-4 flex-none" strokeWidth={3} aria-hidden />
-          <span className="min-w-0 flex-1 truncate">
-            Ubicación guardada
-            {metros !== null && aqui ? (
-              <span className="font-medium"> · {metros < 15 ? "ya estás aquí" : `a ${textoDistancia(metros)} ${textoRumbo(rumboGrados(aqui, actual))}`}</span>
-            ) : null}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        {metros !== null && aqui && actual ? (
+          <span className={cn("flex items-center gap-1 font-semibold", metros <= 100 ? "text-[#0b7a46]" : "text-[#8a5a00]")}>
+            <Navigation className="size-3.5" aria-hidden />
+            {metros <= 100 ? "Estás en el lugar" : `A ${textoDistancia(metros)} ${textoRumbo(rumboGrados(aqui, actual))}`}
           </span>
-          <button type="button" onClick={() => setHoja(true)} className="text-xs font-semibold underline-offset-2 hover:underline">
-            Ver mapa
+        ) : null}
+        {actual ? (
+          <button type="button" onClick={() => setHoja(true)} className="flex items-center gap-1 text-muted-foreground">
+            <Check className="size-3.5 text-[#0b7a46]" strokeWidth={3} aria-hidden /> Ubicación guardada
           </button>
-        </div>
-      ) : (
-        <button type="button" onClick={() => setHoja(true)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-[#fff1d6] px-3 py-2.5 text-left text-sm font-semibold text-[#8a5a00] transition-colors hover:bg-[#ffe9bf]">
-          <MapPin className="size-4 flex-none" aria-hidden />
-          <span className="flex-1">{despues ? "Ubicación pendiente" : "Sin ubicación"}</span>
-          <span className="rounded-lg bg-white px-2.5 py-1 text-xs text-[#8a5a00] shadow-xs">Marcar</span>
-        </button>
-      )}
+        ) : (
+          <button type="button" onClick={() => setHoja(true)} className="flex items-center gap-1 font-semibold text-[#8a5a00]">
+            <MapPin className="size-3.5" aria-hidden /> {despues ? "Ubicación pendiente" : "Marcar ubicación"}
+          </button>
+        )}
+      </div>
 
       <Sheet open={hoja} onOpenChange={setHoja}>
         <SheetContent side="bottom" className="mx-auto max-w-[430px] gap-0 rounded-t-3xl p-0">
