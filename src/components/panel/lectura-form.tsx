@@ -46,6 +46,8 @@ type Socio = OpcionSocio & {
   anterior: { valor: number; periodo: string; origen: "LECTURA" | "BOLETA" } | null;
   /** Su consumo típico (m³ por mes), si tiene lecturas aprobadas con las que calcularlo. */
   promedio?: number | null;
+  /** El número que trae su medidor, si se anotó. */
+  medidor?: string | null;
   /** Dónde queda su casa, si alguien la marcó con el GPS. */
   ubicacion?: UbicacionSocio | null;
 };
@@ -126,6 +128,8 @@ function SinSocios({ puedeCargar }: { puedeCargar: boolean }) {
   );
 }
 
+const MOTIVOS_CAMBIO = ["Dañado", "Detenido", "Robado", "Recambio programado"];
+
 const ETIQUETAS = ["Fuga visible", "Medidor empañado", "Tapa rota", "Medidor enterrado", "Acceso difícil", "Consumo sospechoso"];
 
 /**
@@ -164,6 +168,9 @@ function FormularioLectura({
   const [confirmar, setConfirmar] = useState(false);
   const [cambio, setCambio] = useState(false);
   const [finalViejo, setFinalViejo] = useState("");
+  const [numNuevo, setNumNuevo] = useState("");
+  const [inicialNuevo, setInicialNuevo] = useState("0");
+  const [motivoCambio, setMotivoCambio] = useState<string | null>(null);
   const [hoja, setHoja] = useState<"obs" | "medidor" | null>(null);
 
   const anterior = socio.anterior;
@@ -171,9 +178,15 @@ function FormularioLectura({
   const fin = finalViejo === "" ? null : Number(finalViejo);
   // Sin lectura anterior no hay consumo que mostrar: sería el medidor completo.
   // Con medidor nuevo (parte en 0): lo que consumió el viejo hasta retirarlo + lo que lleva el nuevo.
+  const ini = Number(inicialNuevo || 0);
   const consumo =
-    v !== null && anterior ? (cambio ? (fin !== null ? fin - anterior.valor : 0) + v : v - anterior.valor) : null;
-  const finalMalo = fin === null || (!!anterior && fin < anterior.valor);
+    v !== null && anterior ? (cambio ? (fin !== null ? fin - anterior.valor : 0) + (v - ini) : v - anterior.valor) : null;
+  // El servidor suma «lo que marcó el viejo − la anterior + lo que lleva el nuevo»: con un nuevo que no parte en 0 se le
+  // manda la lectura final menos esa lectura inicial, y lo real queda anotado en la observación.
+  const finalParaServidor = fin === null ? null : fin - ini;
+  const finalMalo = fin === null || numNuevo.trim() === "" || (!!anterior && (fin < anterior.valor || fin - ini < anterior.valor));
+  const textoCambio = cambio ? `Cambio de medidor: N.º ${numNuevo.trim()}${motivoCambio ? ` (${motivoCambio.toLowerCase()})` : ""}, el antiguo cerró en ${fin ?? "—"}, el nuevo parte en ${ini}` : "";
+  const obsEnviada = [obs, textoCambio].filter(Boolean).join(" · ").slice(0, 300);
   const menor = !cambio && consumo !== null && consumo < 0;
   const alto = !menor && consumo !== null && socio.promedio != null && socio.promedio > 0 && consumo > socio.promedio * 2;
   const aviso = menor || alto;
@@ -219,9 +232,9 @@ function FormularioLectura({
       <input type="hidden" name="socioId" value={socio.id} />
       <input type="hidden" name="periodo" value={periodo} />
       <input type="hidden" name="valor" value={valor} />
-      <input type="hidden" name="observacion" value={obs} />
+      <input type="hidden" name="observacion" value={obsEnviada} />
       {cambio && <input type="hidden" name="medidorCambiado" value="1" />}
-      {cambio && <input type="hidden" name="lecturaFinalAnterior" value={finalViejo} />}
+      {cambio && <input type="hidden" name="lecturaFinalAnterior" value={String(finalParaServidor ?? "")} />}
       {/* Sin lectura anterior: puede ser el punto de partida del medidor. La directiva la aprueba sin cobrar nada. */}
       {!anterior && !cambio && <input type="hidden" name="comoInicial" value="on" />}
 
@@ -350,14 +363,43 @@ function FormularioLectura({
             <>
               <SheetHeader>
                 <SheetTitle>Cambio de medidor</SheetTitle>
-                <SheetDescription>El medidor nuevo parte en 0. El consumo suma ambos tramos.</SheetDescription>
+                <SheetDescription>Registra el cierre del medidor antiguo y los datos del nuevo.</SheetDescription>
               </SheetHeader>
-              <div className="flex flex-col gap-1.5 px-4">
-                <Label htmlFor="medidor-final">Lectura final del medidor antiguo</Label>
-                <Input id="medidor-final" inputMode="numeric" autoFocus value={finalViejo} placeholder={`${miles(anterior?.valor ?? 0)} o más`} className="h-11" onChange={(e) => { setCambio(true); setConfirmar(false); setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
+              <div className="flex flex-col gap-4 px-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="medidor-viejo">Medidor antiguo</Label>
+                    <Input id="medidor-viejo" readOnly value={socio.medidor ? `N.º ${socio.medidor}` : "Sin número"} className="h-11" />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="medidor-final">Lectura final</Label>
+                    <Input id="medidor-final" inputMode="numeric" autoFocus value={finalViejo} placeholder={`Ej.: ${miles((anterior?.valor ?? 0) + 12)}`} className="h-11" onChange={(e) => { setCambio(true); setConfirmar(false); setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="medidor-nuevo">N.º medidor nuevo</Label>
+                    <Input id="medidor-nuevo" inputMode="numeric" placeholder="Ej.: 30987" value={numNuevo} className="h-11" onChange={(e) => { setConfirmar(false); setNumNuevo(e.target.value.slice(0, 20)); }} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="medidor-inicial">Lectura inicial</Label>
+                    <Input id="medidor-inicial" inputMode="numeric" value={inicialNuevo} className="h-11" onChange={(e) => { setConfirmar(false); setInicialNuevo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Motivo</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {MOTIVOS_CAMBIO.map((m) => (
+                      <Button key={m} type="button" size="sm" variant={motivoCambio === m ? "default" : "outline"} aria-pressed={motivoCambio === m} className="h-10 rounded-lg" onClick={() => setMotivoCambio(motivoCambio === m ? null : m)}>
+                        {m}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">El consumo del mes suma lo que marcó el medidor antiguo hasta el cambio y lo que lleva el nuevo.</p>
               </div>
               <SheetFooter className="grid grid-cols-2 gap-2">
-                <Button type="button" variant="outline" className="h-11" onClick={() => { setCambio(false); setFinalViejo(""); setHoja(null); }}>
+                <Button type="button" variant="outline" className="h-11" onClick={() => { setCambio(false); setFinalViejo(""); setNumNuevo(""); setInicialNuevo("0"); setMotivoCambio(null); setHoja(null); }}>
                   Quitar
                 </Button>
                 <Button type="button" className="h-11" disabled={finalMalo} onClick={() => { setCambio(true); setHoja(null); }}>
