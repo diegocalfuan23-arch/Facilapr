@@ -2255,3 +2255,21 @@ export const lineasCartola = pgTable(
     uniqueIndex("LineaCartola_movimientoId_key").on(table.movimientoId).where(sql`${table.movimientoId} IS NOT NULL`),
   ]
 );
+
+/**
+ * Los pagos de socios que corresponden a una línea de la cartola. Una transferencia puede pagar varias boletas (y cada
+ * boleta tiene su propio pago), así que una línea se enlaza con uno o más pagos; cada pago, con una sola línea.
+ */
+export const lineasCartolaPagos = pgTable(
+  "LineaCartolaPago",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    lineaId: text("lineaId")
+      .notNull()
+      .references(() => lineasCartola.id, { onDelete: "cascade" }),
+    pagoId: text("pagoId")
+      .notNull()
+      .references(() => pagos.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("LineaCartolaPago_lineaId_idx").on(table.lineaId), uniqueIndex("LineaCartolaPago_pagoId_key").on(table.pagoId)]
+);

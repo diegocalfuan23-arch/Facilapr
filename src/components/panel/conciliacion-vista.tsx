@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, ChevronLeft, ChevronRight, EyeOff, Link2, Loader2, MoreHorizontal, NotebookPen, Trash2, Undo2, Upload } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, EyeOff, Link2, Loader2, MoreHorizontal, NotebookPen, Trash2, Undo2, Upload, UserCheck } from "lucide-react";
 import {
   borrarLineas,
   conciliar,
@@ -12,9 +12,10 @@ import {
   ignorar,
   importarCartola,
   registrarEnCaja,
+  registrarPagoDesdeLinea,
   type ResultadoConciliacion,
 } from "@/app/panel/conciliacion/actions";
-import type { DatosConciliacion, ItemLibro, LineaConciliacion } from "@/lib/conciliacion";
+import type { DatosConciliacion, ItemLibro, LineaConciliacion, SocioConciliacion } from "@/lib/conciliacion";
 import { nombreMes, mesVecino } from "@/lib/finanzas-comun";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,6 +41,7 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [enlazando, setEnlazando] = useState<LineaConciliacion | null>(null);
   const [anotando, setAnotando] = useState<LineaConciliacion | null>(null);
+  const [pagando, setPagando] = useState<LineaConciliacion | null>(null);
   // Un PDF con clave: se guarda el archivo mientras se pide la clave.
   const [conClave, setConClave] = useState<{ archivo: File; error: string } | null>(null);
   const archivoRef = useRef<HTMLInputElement>(null);
@@ -167,6 +169,7 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
                       onConciliar={() => correr(l.id, () => conciliar(l.id, l.sugerencia!.clave))}
                       onEnlazar={() => setEnlazando(l)}
                       onAnotar={() => setAnotando(l)}
+                      onPagar={() => setPagando(l)}
                       onIgnorar={() => correr(l.id, () => ignorar(l.id))}
                       onDeshacer={() => correr(l.id, () => desconciliar(l.id))}
                       onBorrar={async () => {
@@ -208,6 +211,18 @@ export function ConciliacionVista({ datos, soloLectura }: { datos: DatosConcilia
             const id = enlazando.id;
             setEnlazando(null);
             correr(id, () => conciliar(id, clave), "Línea conciliada");
+          }}
+        />
+      )}
+      {pagando && (
+        <PagoSocioDialog
+          linea={pagando}
+          socios={datos.socios}
+          onCerrar={() => setPagando(null)}
+          onRegistrar={(socioId) => {
+            const id = pagando.id;
+            setPagando(null);
+            correr(id, () => registrarPagoDesdeLinea(id, socioId));
           }}
         />
       )}
@@ -262,6 +277,13 @@ function Estado({ linea: l }: { linea: LineaConciliacion }) {
       </span>
     );
   }
+  if (l.socioSugerido) {
+    return (
+      <span className="min-w-0 truncate text-[13px]" title={l.socioSugerido.nombre}>
+        {l.socioSugerido.nombre} · sin pago registrado
+      </span>
+    );
+  }
   return <span className="text-[13px] font-medium text-[#B86400]">Sin registro</span>;
 }
 
@@ -272,6 +294,7 @@ function Acciones(p: {
   onConciliar: () => void;
   onEnlazar: () => void;
   onAnotar: () => void;
+  onPagar: () => void;
   onIgnorar: () => void;
   onDeshacer: () => void;
   onBorrar: () => void;
@@ -292,6 +315,11 @@ function Acciones(p: {
           Conciliar
         </Button>
       )}
+      {!l.sugerencia && l.socioSugerido && (
+        <Button variant="outline" size="sm" disabled={p.deshabilitado} onClick={p.onPagar}>
+          Registrar pago
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Más acciones" disabled={p.deshabilitado} />}>
           <MoreHorizontal />
@@ -301,6 +329,12 @@ function Acciones(p: {
             <Link2 />
             Enlazar con el libro
           </DropdownMenuItem>
+          {l.monto > 0 && (
+            <DropdownMenuItem onClick={p.onPagar}>
+              <UserCheck />
+              Registrar pago de un socio
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={p.onAnotar}>
             <NotebookPen />
             Anotar en Caja
@@ -413,6 +447,68 @@ function ClaveDialog({ error, ocupado, onCerrar, onAbrir }: { error: string; ocu
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Registrar como pago de un socio un abono de la cartola. Parte con el socio que nombra la glosa del banco, si lo hay;
+ * se puede elegir otro. El pago se reparte en sus boletas impagas, de la más antigua a la más nueva.
+ */
+function PagoSocioDialog({ linea, socios, onCerrar, onRegistrar }: { linea: LineaConciliacion; socios: SocioConciliacion[]; onCerrar: () => void; onRegistrar: (socioId: string) => void }) {
+  const [elegido, setElegido] = useState<string | null>(linea.socioSugerido?.id ?? null);
+  const [busca, setBusca] = useState("");
+  const opciones = useMemo(() => {
+    const t = busca
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    const conDeuda = socios.filter((s) => s.deuda > 0);
+    const lista = t ? conDeuda.filter((s) => `${s.nombre} ${s.numeroCliente ?? ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(t)) : conDeuda;
+    return lista.slice(0, 40);
+  }, [busca, socios]);
+  const socio = socios.find((s) => s.id === elegido) ?? null;
+  const alcanza = socio ? linea.monto <= socio.deuda : false;
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Pago de {clp(linea.monto)}</DialogTitle>
+          <DialogDescription>
+            {fechaCorta(linea.fecha)} · {linea.descripcion}
+          </DialogDescription>
+        </DialogHeader>
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar socio o N.º de cliente" autoFocus={!socio} />
+        <ul className="max-h-64 divide-y divide-[#F0EEF6] overflow-y-auto">
+          {(socio && !opciones.some((o) => o.id === socio.id) ? [socio, ...opciones] : opciones).map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => setElegido(s.id)}
+                className={cn("flex w-full items-center gap-4 px-2 py-2 text-left hover:bg-[#F4F3F9]", s.id === elegido && "bg-[#F4F3F9]")}
+              >
+                <span className="min-w-0 flex-1 truncate text-[14px]">
+                  {s.nombre}
+                  {s.numeroCliente && <span className={cn("ml-2 text-[12px]", GRIS)}>N.º {s.numeroCliente}</span>}
+                </span>
+                <span className={cn("text-[13px] tabular-nums", GRIS)}>debe {clp(s.deuda)}</span>
+                {s.id === elegido && <Check className="size-4 text-[#0A7A52]" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {socio && !alcanza && <p className="text-[13px] text-[#C0362C]">El abono es más de lo que debe {socio.nombre}.</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onCerrar}>
+            Cancelar
+          </Button>
+          <Button onClick={() => socio && onRegistrar(socio.id)} disabled={!socio || !alcanza}>
+            Registrar pago
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
