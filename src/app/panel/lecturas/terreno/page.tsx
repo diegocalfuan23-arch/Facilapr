@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { requireApr } from "@/lib/apr-session";
 import { datosTerreno } from "@/lib/terreno";
-import { puede, type Plan } from "@/lib/planes";
 import { ordenesDelComite } from "@/lib/ordenes-datos";
-import { listarLabores } from "@/lib/labores";
 import { LecturaForm } from "@/components/panel/lectura-form";
 
 export const metadata: Metadata = {
@@ -19,15 +17,10 @@ export const metadata: Metadata = {
 export default async function TerrenoPage() {
   const { user, apr } = await requireApr();
   const ordenes = (await ordenesDelComite(apr.id, ["EN_TRAMITE"])).filter((o) => o.tipo === "CORTE" || o.tipo === "REPOSICION" || o.tipo === "REPARACION");
-  // Las labores van con el mismo plan que el inventario.
-  const labores = puede(apr.plan as Plan, "inventario")
-    ? (await listarLabores(apr.id)).filter((l) => l.estado !== "HECHA" && l.rutas.length > 0).sort((a, b) => a.fecha.localeCompare(b.fecha))
-    : [];
   return (
     <LecturaForm
       {...await datosTerreno(user.id, apr.id, user.rol ?? "OPERADOR")}
       ordenes={ordenes}
-      labores={labores}
       puedeCargarSocios={user.rol === "ADMIN"}
     />
   );

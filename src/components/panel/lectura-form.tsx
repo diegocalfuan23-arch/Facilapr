@@ -3,12 +3,12 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ClipboardCheck, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
+import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
-import { TerrenoPendientes } from "@/components/panel/terreno-pendientes";
+import { ParadaOrden, PARADA, esParada } from "@/components/panel/terreno-orden";
+import { TIPOS_ORDEN } from "@/lib/ordenes";
 import type { OrdenFila } from "@/lib/ordenes-datos";
-import type { LaborFila } from "@/lib/labores-comun";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
@@ -27,7 +27,12 @@ import {
   suscribirConexion,
   type LecturaEnCola,
 } from "@/lib/lecturas-offline";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { formatearPeriodo } from "@/lib/boletas";
 import { formatearRut } from "@/lib/formato";
@@ -226,17 +231,17 @@ function FormularioLectura({
           </p>
         )}
         {children}
-        <div className="card" data-tour="ter-medidor">
+        <Card size="sm" className="card" data-tour="ter-medidor">
           <div className="top">
             <span>Lectura, m³</span>
             <div className="acts">
-              <button type="button" className={cn("chip", obs && "done")} onClick={() => setHoja("obs")}>
+              <Button type="button" variant={obs ? "secondary" : "outline"} size="sm" className="rounded-full" onClick={() => setHoja("obs")}>
                 {obs ? "Observación ✓" : "Observación"}
-              </button>
+              </Button>
               {anterior && (
-                <button type="button" className={cn("chip", cambio && "done")} onClick={() => setHoja("medidor")}>
+                <Button type="button" variant={cambio ? "secondary" : "outline"} size="sm" className="rounded-full" onClick={() => setHoja("medidor")}>
                   {cambio ? "Medidor nuevo ✓" : "Cambió medidor"}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -251,7 +256,7 @@ function FormularioLectura({
             })}
           </div>
           <div className="campo">
-            <input
+            <Input
               autoFocus
               inputMode="numeric"
               autoComplete="off"
@@ -275,7 +280,7 @@ function FormularioLectura({
               Promedio<b>{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</b>
             </div>
           </div>
-        </div>
+        </Card>
       </div>
 
       <div className="vw">
@@ -286,79 +291,82 @@ function FormularioLectura({
       </div>
       <div className="kp">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
-          <button key={n} type="button" onClick={() => tecla(n)}>
+          <Button key={n} type="button" variant="outline" onClick={() => tecla(n)}>
             {n}
-          </button>
+          </Button>
         ))}
-        <button type="button" onClick={() => cambiar("", obs)} style={{ fontSize: 14 }}>
+        <Button type="button" variant="outline" onClick={() => cambiar("", obs)} style={{ fontSize: 14 }}>
           Borrar todo
-        </button>
-        <button type="button" onClick={() => tecla("0")}>
+        </Button>
+        <Button type="button" variant="outline" onClick={() => tecla("0")}>
           0
-        </button>
-        <button type="button" aria-label="Borrar" onClick={() => cambiar(valor.slice(0, -1), obs)}>
+        </Button>
+        <Button type="button" variant="outline" aria-label="Borrar" onClick={() => cambiar(valor.slice(0, -1), obs)}>
           <Delete className="size-6" />
-        </button>
+        </Button>
       </div>
       <div className="act" data-tour="ter-botones">
-        <button type="button" className="btn sec" onClick={onSaltar}>
+        <Button type="button" variant="outline" className="h-12" onClick={onSaltar}>
           <SkipForward className="size-5" aria-hidden />
           Saltar
-        </button>
-        <button type="submit" className={cn("btn pri", confirmar && "aviso")} disabled={!puede || pendiente}>
+        </Button>
+        <Button type="submit" className={cn("h-12", confirmar && "bg-[#b45309] hover:bg-[#b45309]/90")} disabled={!puede || pendiente}>
           {confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
-        </button>
+        </Button>
       </div>
 
-      {hoja && (
-        // Enter dentro de la hoja no debe registrar la lectura.
-        <div className="sheet" onClick={(e) => e.target === e.currentTarget && setHoja(null)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && e.preventDefault()}>
-          <div className="in" role="dialog" aria-modal="true" aria-label={hoja === "obs" ? "Observación del medidor" : "Cambio de medidor"}>
-            {hoja === "obs" ? (
-              <>
-                <h4>Observación del medidor</h4>
-                <p>El comité la verá junto a la lectura.</p>
-                <div className="tg">
+      <Sheet open={hoja !== null} onOpenChange={(v) => !v && setHoja(null)}>
+        <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto rounded-t-2xl" onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && e.preventDefault()}>
+          {hoja === "obs" ? (
+            <>
+              <SheetHeader>
+                <SheetTitle>Observación del medidor</SheetTitle>
+                <SheetDescription>El comité la verá junto a la lectura.</SheetDescription>
+              </SheetHeader>
+              <div className="flex flex-col gap-4 px-4">
+                <div className="flex flex-wrap gap-2">
                   {ETIQUETAS.map((t) => (
-                    <button key={t} type="button" className={obs.split(" · ").includes(t) ? "sel" : undefined} onClick={() => etiquetar(t)}>
+                    <Button key={t} type="button" size="sm" variant={obs.split(" · ").includes(t) ? "default" : "outline"} aria-pressed={obs.split(" · ").includes(t)} className="h-10 rounded-lg" onClick={() => etiquetar(t)}>
                       {t}
-                    </button>
+                    </Button>
                   ))}
                 </div>
-                <label className="fl">
-                  Detalle
-                  <textarea rows={3} maxLength={300} value={obs} onChange={(e) => cambiar(valor, e.target.value)} />
-                </label>
-                <div className="sbt">
-                  <button type="button" className="btn sec" onClick={() => { cambiar(valor, ""); setHoja(null); }}>
-                    Quitar
-                  </button>
-                  <button type="button" className="btn pri" onClick={() => setHoja(null)}>
-                    Guardar observación
-                  </button>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="obs-detalle">Detalle</Label>
+                  <Textarea id="obs-detalle" rows={3} maxLength={300} value={obs} onChange={(e) => cambiar(valor, e.target.value)} />
                 </div>
-              </>
-            ) : (
-              <>
-                <h4>Cambio de medidor</h4>
-                <p>El medidor nuevo parte en 0. El consumo suma ambos tramos.</p>
-                <label className="fl">
-                  Lectura final del medidor antiguo
-                  <input inputMode="numeric" autoFocus value={finalViejo} placeholder={`${miles(anterior?.valor ?? 0)} o más`} onChange={(e) => { setCambio(true); setConfirmar(false); setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
-                </label>
-                <div className="sbt">
-                  <button type="button" className="btn sec" onClick={() => { setCambio(false); setFinalViejo(""); setHoja(null); }}>
-                    Quitar
-                  </button>
-                  <button type="button" className="btn pri" disabled={finalMalo} onClick={() => { setCambio(true); setHoja(null); }}>
-                    Guardar cambio
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+              </div>
+              <SheetFooter className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-11" onClick={() => { cambiar(valor, ""); setHoja(null); }}>
+                  Quitar
+                </Button>
+                <Button type="button" className="h-11" onClick={() => setHoja(null)}>
+                  Guardar observación
+                </Button>
+              </SheetFooter>
+            </>
+          ) : (
+            <>
+              <SheetHeader>
+                <SheetTitle>Cambio de medidor</SheetTitle>
+                <SheetDescription>El medidor nuevo parte en 0. El consumo suma ambos tramos.</SheetDescription>
+              </SheetHeader>
+              <div className="flex flex-col gap-1.5 px-4">
+                <Label htmlFor="medidor-final">Lectura final del medidor antiguo</Label>
+                <Input id="medidor-final" inputMode="numeric" autoFocus value={finalViejo} placeholder={`${miles(anterior?.valor ?? 0)} o más`} className="h-11" onChange={(e) => { setCambio(true); setConfirmar(false); setFinalViejo(e.target.value.replace(/\D/g, "").slice(0, 7)); }} />
+              </div>
+              <SheetFooter className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-11" onClick={() => { setCambio(false); setFinalViejo(""); setHoja(null); }}>
+                  Quitar
+                </Button>
+                <Button type="button" className="h-11" disabled={finalMalo} onClick={() => { setCambio(true); setHoja(null); }}>
+                  Guardar cambio
+                </Button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </form>
   );
 }
@@ -371,15 +379,13 @@ export function LecturaForm({
   rutas = [],
   esAdmin = false,
   ordenes = [],
-  labores = [],
 }: {
   socios: Socio[];
   /** Las rutas que puede usar quien mira: las aprobadas y las propias por aprobar (el administrador ve todas). */
   rutas?: RutaVista[];
   esAdmin?: boolean;
-  /** Las órdenes de corte, reposición y reparación que esperan la foto, y las labores en rutas. */
+  /** Las órdenes de corte, reposición y reparación que esperan la foto: van como paradas de la ruta. */
   ordenes?: OrdenFila[];
-  labores?: LaborFila[];
   recientes: LecturaReciente[];
   /** Las lecturas de los últimos meses de todo el comité: de ahí sale cuánto lleva leído de la ruta. */
   leidas?: LecturaDelMes[];
@@ -389,7 +395,10 @@ export function LecturaForm({
   const router = useRouter();
   const enviandoCola = useRef(false);
   const [enviando, setEnviando] = useState(false);
-  const [pestana, setPestana] = useState<"parada" | "ruta" | "mias" | "pend">("parada");
+  const [pestana, setPestana] = useState<"parada" | "ruta" | "mias">("parada");
+  const [ordenElegida, setOrdenElegida] = useState<string | null>(null);
+  const [ordenesHechas, setOrdenesHechas] = useState<string[]>([]);
+  const [ordenesSaltadas, setOrdenesSaltadas] = useState<Record<string, string>>({});
   const [periodo, setPeriodo] = useState(periodoActual);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [saltados, setSaltados] = useState<string[]>([]);
@@ -458,6 +467,11 @@ export function LecturaForm({
   const actual = elegido ?? ruta[0] ?? pendientes[0] ?? null;
   const pct = socios.length ? Math.round((leidosN / socios.length) * 100) : 0;
   const yaLeido = actual ? (estadoPorClave.get(clave(actual.id, periodo)) ?? null) : null;
+
+  // Las órdenes son paradas de la ruta: cada una va justo después de su socio, y las de socios fuera de la ruta, al final.
+  const ordenesRuta = useMemo(() => ordenes.filter((o) => esParada(o.tipo) && !ordenesHechas.includes(o.id)), [ordenes, ordenesHechas]);
+  const ordenActual = ordenElegida ? (ordenesRuta.find((o) => o.id === ordenElegida) ?? null) : !actual ? (ordenesRuta.find((o) => !ordenesSaltadas[o.id]) ?? ordenesRuta[0] ?? null) : null;
+  const nOrdenesListas = ordenesHechas.length;
 
   function limpiar() {
     setElegidoId(null);
@@ -615,10 +629,9 @@ export function LecturaForm({
   const posicion = actual ? socios.findIndex((s) => s.id === actual.id) + 1 : 0;
   const despues = ruta.find((s) => s.id !== actual?.id) ?? null;
   const nombreRuta = rutaActiva ? rutaActiva.nombre : "Todos los socios";
-  const nPend = ordenes.length + labores.length;
-  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : pestana === "pend" ? "Pendientes" : "Mis lecturas";
+  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
   const subtitulo =
-    pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length} paradas` : pestana === "pend" ? `${nPend} por hacer` : formatearPeriodo(periodo);
+    pestana === "parada" && ordenActual ? `${TIPOS_ORDEN[ordenActual.tipo].texto} · ${ordenActual.socioNombre}` : pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length + ordenesRuta.length + nOrdenesListas} paradas` : formatearPeriodo(periodo);
   const red = (
     <span data-tour="ter-estado" className={cn("net", enLinea ? "on" : "off")}>
       {enLinea ? "En línea" : "Sin señal"}
@@ -626,7 +639,7 @@ export function LecturaForm({
   );
 
   const ficha = actual && (
-    <div className="card">
+    <Card size="sm" className="card">
       <div className="so">
         <AvatarSocio id={actual.id} nombre={actual.nombre} className="size-11 text-sm" />
         <div>
@@ -646,15 +659,15 @@ export function LecturaForm({
           Después: <b>{despues.nombre}</b>
         </p>
       )}
-    </div>
+    </Card>
   );
 
   return (
     <div className="terreno">
       <header className="hd">
-        <button type="button" className="ib" aria-label="Menú" onClick={toggleSidebar}>
+        <Button type="button" variant="ghost" size="icon" className="ib" aria-label="Menú" onClick={toggleSidebar}>
           <Menu className="size-5" />
-        </button>
+        </Button>
         <div className="t">
           <b>{titulo}</b>
           <span>{subtitulo}</span>
@@ -671,22 +684,19 @@ export function LecturaForm({
           <p>
             Carga aunque no haya señal · <span className="capitalize">{nombreMes(periodo)}</span>
           </p>
-          <div className="card" style={{ background: "var(--bg)" }}>
+          <Card size="sm" className="card" style={{ background: "var(--bg)" }}>
             <b style={{ fontSize: 18 }}>{leidosN}</b> de {socios.length} lecturas
             <div className="bar">
               <i style={{ width: `${pct}%`, background: "var(--brand)" }} />
             </div>
-          </div>
+          </Card>
           {red}
-          <button type="button" className={cn("btn sec", pestana !== "mias" && "sel")} onClick={() => setPestana("ruta")}>
+          <Button type="button" variant={pestana !== "mias" ? "secondary" : "outline"} className="h-11 justify-start" onClick={() => setPestana("ruta")}>
             Ruta
-          </button>
-          <button type="button" className={cn("btn sec", pestana === "mias" && "sel")} onClick={() => setPestana("mias")}>
+          </Button>
+          <Button type="button" variant={pestana === "mias" ? "secondary" : "outline"} className="h-11 justify-start" onClick={() => setPestana("mias")}>
             Mis lecturas{nBadge > 0 ? ` · ${nBadge}` : ""}
-          </button>
-          <button type="button" className={cn("btn sec", pestana === "pend" && "sel")} onClick={() => setPestana("pend")}>
-            Pendientes{nPend > 0 ? ` · ${nPend}` : ""}
-          </button>
+          </Button>
         </aside>
 
         {/* ─── Parada ─── */}
@@ -702,12 +712,27 @@ export function LecturaForm({
               {estado.error}
             </p>
           )}
-          {!actual ? (
+          {ordenActual ? (
+            <ParadaOrden
+              key={ordenActual.id}
+              orden={ordenActual}
+              posicion={socios.length + nOrdenesListas + ordenesRuta.indexOf(ordenActual) + 1}
+              total={socios.length + ordenesRuta.length + nOrdenesListas}
+              onHecha={() => {
+                setOrdenesHechas((h) => [...h, ordenActual.id]);
+                setOrdenElegida(null);
+              }}
+              onNoSePudo={(motivo) => {
+                setOrdenesSaltadas((m) => ({ ...m, [ordenActual.id]: motivo }));
+                setOrdenElegida(null);
+              }}
+            />
+          ) : !actual ? (
             <div className="body">
-              <div className="card" style={{ textAlign: "center", padding: 32 }}>
+              <Card size="sm" className="card text-center" style={{ padding: 32 }}>
                 <b>Ruta completa</b>
                 <p>{cola.length > 0 ? "Quedan lecturas por enviar." : `Todos tienen lectura en ${formatearPeriodo(periodo)}.`}</p>
-              </div>
+              </Card>
             </div>
           ) : enNavegador ? (
             <FormularioLectura
@@ -733,10 +758,10 @@ export function LecturaForm({
         <section aria-label="Ruta" data-tour="ter-ruta" className={cn("col medio ruta", pestana !== "ruta" && "oculta", pestana === "parada" && "defecto")}>
           <div className="body">
             <div className="filtros">
-              <button type="button" className="chip" onClick={() => setVerRutas(true)}>
+              <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setVerRutas(true)}>
                 {nombreRuta} · Cambiar ruta
-              </button>
-              <label className="chip">
+              </Button>
+              <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "relative rounded-full")}>
                 <span className="capitalize">{nombreMes(periodo)}</span> · Cambiar mes
                 <input
                   type="month"
@@ -771,39 +796,54 @@ export function LecturaForm({
             />
             <div className="rsum">
               <div>
-                <b>{leidosN}</b>Listas
+                <b>{leidosN + nOrdenesListas}</b>Listas
               </div>
               <div>
-                <b>{pendientes.filter((s) => saltados.includes(s.id)).length}</b>Saltadas
+                <b>{pendientes.filter((s) => saltados.includes(s.id)).length + Object.keys(ordenesSaltadas).filter((id) => ordenesRuta.some((o) => o.id === id)).length}</b>Saltadas
               </div>
               <div>
-                <b>{pendientes.filter((s) => !saltados.includes(s.id)).length}</b>Faltan
+                <b>{pendientes.filter((s) => !saltados.includes(s.id)).length + ordenesRuta.filter((o) => !ordenesSaltadas[o.id]).length}</b>Faltan
               </div>
             </div>
             <div className="lst">
-              {socios.map((s, i) => {
+              {[
+                ...socios.flatMap((s, i) => [{ s, i, o: null as OrdenFila | null }, ...ordenesRuta.filter((o) => o.socioId === s.id).map((o) => ({ s, i, o }))]),
+                ...ordenesRuta.filter((o) => !socios.some((s) => s.id === o.socioId)).map((o) => ({ s: null, i: -1, o })),
+              ].map(({ s, i, o }) => {
+                if (o && esParada(o.tipo)) {
+                  const P = PARADA[o.tipo];
+                  const salto = ordenesSaltadas[o.id];
+                  const ahora = ordenActual?.id === o.id;
+                  return (
+                    <Button key={o.id} type="button" variant="ghost" className={cn("stop h-auto", ahora ? "cu" : salto ? "sk" : "")} style={{ ["--c" as string]: P.color }} onClick={() => { setOrdenElegida(o.id); setPestana("parada"); }}>
+                      <span className="nb">{salto ? "–" : "•"}</span>
+                      <span className="n">
+                        <b>{o.socioNombre}</b>
+                        <span>
+                          <i className="tbadge" style={{ color: P.color, background: P.fondo, fontStyle: "normal", borderRadius: 6, padding: "1px 6px", marginRight: 6 }}>{TIPOS_ORDEN[o.tipo].texto}</i>
+                          {salto ?? o.socioDireccion ?? "Sin dirección"}
+                        </span>
+                      </span>
+                      {ahora && <em>Ahora</em>}
+                    </Button>
+                  );
+                }
+                if (!s) return null;
                 const hecho = estadoPorClave.has(clave(s.id, periodo));
-                const t = hecho ? "ok" : s.id === actual?.id ? "cu" : saltados.includes(s.id) ? "sk" : "";
+                const t = hecho ? "ok" : s.id === actual?.id && !ordenActual ? "cu" : saltados.includes(s.id) ? "sk" : "";
                 return (
-                  <button key={s.id} type="button" className={cn("stop", t)} disabled={hecho} onClick={() => irA(s.id)}>
+                  <Button key={s.id} type="button" variant="ghost" className={cn("stop h-auto", t)} disabled={hecho} onClick={() => { setOrdenElegida(null); irA(s.id); }}>
                     <span className="nb">{hecho ? <Check className="size-4" aria-label="Listo" /> : t === "sk" ? "–" : i + 1}</span>
                     <span className="n">
                       <b>{s.nombre}</b>
                       <span>{porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}</span>
                     </span>
                     {t === "cu" && <em>Ahora</em>}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
             <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
-          </div>
-        </section>
-
-        {/* ─── Pendientes: órdenes y labores ─── */}
-        <section aria-label="Pendientes" className={cn("col medio", pestana !== "pend" && "oculta")}>
-          <div className="body">
-            <TerrenoPendientes ordenes={ordenes} labores={labores} />
           </div>
         </section>
 
@@ -815,9 +855,9 @@ export function LecturaForm({
                 <CloudOff className="size-5 shrink-0" aria-hidden />
                 <span role="status">{enviando ? "Enviando lecturas…" : `${cola.length} ${cola.length === 1 ? "lectura espera señal" : "lecturas esperan señal"}.`}</span>
                 {enLinea && !enviando && (
-                  <button type="button" className="chip" onClick={() => void enviarCola()}>
+                  <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => void enviarCola()}>
                     Enviar ahora
-                  </button>
+                  </Button>
                 )}
               </div>
             ) : (
@@ -837,12 +877,12 @@ export function LecturaForm({
                     </span>
                   ))}
                 </span>
-                <button type="button" className="chip" onClick={() => setRechazadas([])}>
+                <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setRechazadas([])}>
                   Entendido
-                </button>
+                </Button>
               </div>
             )}
-            <div className="card prog">
+            <Card size="sm" className="card prog">
               <div className="r">
                 <span>Lecturas de {nombreMes(periodo)}</span>
                 <span>
@@ -854,24 +894,24 @@ export function LecturaForm({
                   <i key={k} style={{ width: `${(cuantas(k) / socios.length) * 100}%`, background: color }} />
                 ))}
               </div>
-            </div>
+            </Card>
             <div className="sum">
               {ESTADOS.map(([k, nombre, , color]) => (
-                <button key={k} type="button" aria-pressed={filtro === k} className={filtro === k ? "sel" : undefined} style={{ "--c": color } as React.CSSProperties} onClick={() => setFiltro(filtro === k ? null : k)}>
+                <Button key={k} type="button" variant="outline" aria-pressed={filtro === k} className={cn("h-auto", filtro === k && "sel")} style={{ "--c": color } as React.CSSProperties} onClick={() => setFiltro(filtro === k ? null : k)}>
                   <b>{cuantas(k)}</b>
                   {nombre}
-                </button>
+                </Button>
               ))}
             </div>
-            <label className="srch">
-              <Search className="size-4 shrink-0" aria-hidden />
-              <input aria-label="Buscar socio" placeholder="Buscar socio" value={busquedaLecturas} onChange={(e) => setBusquedaLecturas(e.target.value)} />
-            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input aria-label="Buscar socio" placeholder="Buscar socio" value={busquedaLecturas} onChange={(e) => setBusquedaLecturas(e.target.value)} className="h-11 pl-9" />
+            </div>
             {porRepetir.length > 0 && !filtro && !buscandoLecturas && (
               <>
                 <p className="hdr2">Por corregir</p>
                 {porRepetir.map((p) => (
-                  <div key={p.id} className="card rej">
+                  <Card key={p.id} size="sm" className="card rej">
                     <div className="li">
                       <AvatarSocio id={p.id} nombre={p.nombre} className="size-9" />
                       <span className="n">
@@ -883,10 +923,10 @@ export function LecturaForm({
                       </span>
                     </div>
                     <p className="why">{porRepetirMap.get(p.id)?.motivo ?? "La directiva rechazó la lectura"}</p>
-                    <button type="button" className="btn pri" onClick={() => irA(p.id)}>
+                    <Button type="button" className="h-11 w-full" onClick={() => irA(p.id)}>
                       Volver a leer
-                    </button>
-                  </div>
+                    </Button>
+                  </Card>
                 ))}
               </>
             )}
@@ -914,9 +954,9 @@ export function LecturaForm({
                 })}
               </div>
             ) : (
-              <div className="card" style={{ textAlign: "center", padding: 24, color: "var(--mut)" }}>
+              <Card size="sm" className="card text-center text-muted-foreground" style={{ padding: 24 }}>
                 {buscandoLecturas ? "Sin resultados" : filtro === "LOCAL" ? "Todo enviado" : "Sin lecturas"}
-              </div>
+              </Card>
             )}
           </div>
         </section>
@@ -928,14 +968,13 @@ export function LecturaForm({
             ["parada", "Parada", Droplets, 0],
             ["ruta", "Ruta", IconoMapa, 0],
             ["mias", "Mis lecturas", ClipboardList, nBadge],
-            ["pend", "Pendientes", ClipboardCheck, nPend],
           ] as const
         ).map(([id, texto, Icono, n]) => (
-          <button key={id} type="button" className={pestana === id ? "on" : undefined} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>
+          <Button key={id} type="button" variant="ghost" className={cn("h-auto", pestana === id && "on")} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>
             <Icono className="size-5" aria-hidden />
             {texto}
             {n > 0 && <span className="bd">{n}</span>}
-          </button>
+          </Button>
         ))}
       </nav>
 

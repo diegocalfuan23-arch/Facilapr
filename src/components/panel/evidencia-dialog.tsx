@@ -29,7 +29,7 @@ export type OrdenParaEjecutar = {
  * varios MB y en el campo la señal es mala. A 1280 px y calidad 0,72 queda
  * en unos 150 a 300 KB y se sigue viendo el número del medidor.
  */
-async function comprimir(archivo: File): Promise<{ mime: string; base64: string; vista: string }> {
+export async function comprimir(archivo: File): Promise<{ mime: string; base64: string; vista: string }> {
   const bitmap = await createImageBitmap(archivo);
   const escala = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
   const lienzo = document.createElement("canvas");
