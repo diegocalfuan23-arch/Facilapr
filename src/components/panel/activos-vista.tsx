@@ -1269,11 +1269,12 @@ function AddDialog({
               <Label>Categoría</Label>
               {a.tipo === "instalacion" ? (
                 <Select
+                    key="cat-instalacion"
                   value={a.catI}
                   onValueChange={(v) => set({ catI: v as NewAsset["catI"] })}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I].label : "")}</SelectValue>
+                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I]?.label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(CAT_I).map(([k, c]) => (
@@ -1285,11 +1286,12 @@ function AddDialog({
                 </Select>
               ) : (
                 <Select
+                    key="cat-equipo"
                   value={a.catE}
                   onValueChange={(v) => set({ catE: v as NewAsset["catE"] })}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E].label : "")}</SelectValue>
+                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E]?.label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(CAT_E).map(([k, c]) => (
@@ -1573,11 +1575,12 @@ function EditDialog({
               <Label>Categoría</Label>
               {t.kind === "i" ? (
                 <Select
+                    key="cat-instalacion"
                   value={t.item.cat}
                   onValueChange={(v) => setI({ cat: v as Instalacion["cat"] })}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I].label : "")}</SelectValue>
+                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I]?.label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(CAT_I).map(([k, c]) => (
@@ -1589,11 +1592,12 @@ function EditDialog({
                 </Select>
               ) : (
                 <Select
+                    key="cat-equipo"
                   value={t.item.cat}
                   onValueChange={(v) => setE({ cat: v as Equipo["cat"] })}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E].label : "")}</SelectValue>
+                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E]?.label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(CAT_E).map(([k, c]) => (
@@ -1612,7 +1616,7 @@ function EditDialog({
                 onValueChange={(v) => set({ estado: v as Estado })}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue>{(v: string | null) => (v ? ESTADO[v as Estado].label : "")}</SelectValue>
+                  <SelectValue>{(v: string | null) => (v ? ESTADO[v as Estado]?.label : "")}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {(Object.keys(ESTADO) as Estado[]).map((k) => (
