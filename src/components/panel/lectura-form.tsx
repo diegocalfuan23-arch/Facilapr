@@ -470,7 +470,16 @@ export function LecturaForm({
 
   // Las órdenes son paradas de la ruta: cada una va justo después de su socio, y las de socios fuera de la ruta, al final.
   const ordenesRuta = useMemo(() => ordenes.filter((o) => esParada(o.tipo) && !ordenesHechas.includes(o.id)), [ordenes, ordenesHechas]);
-  const ordenActual = ordenElegida ? (ordenesRuta.find((o) => o.id === ordenElegida) ?? null) : !actual ? (ordenesRuta.find((o) => !ordenesSaltadas[o.id]) ?? ordenesRuta[0] ?? null) : null;
+  // La parada que toca es la primera que falta en el orden del recorrido, sea lectura u orden (como en la maqueta).
+  const primerPaso = [
+    ...socios.flatMap((x) => [{ id: x.id, o: null as OrdenFila | null, falta: !estadoPorClave.has(clave(x.id, periodo)) && !saltados.includes(x.id) }, ...ordenesRuta.filter((o) => o.socioId === x.id).map((o) => ({ id: x.id, o, falta: !ordenesSaltadas[o.id] }))]),
+    ...ordenesRuta.filter((o) => !socios.some((x) => x.id === o.socioId)).map((o) => ({ id: o.socioId, o, falta: !ordenesSaltadas[o.id] })),
+  ].find((x) => x.falta);
+  const ordenActual = ordenElegida
+    ? (ordenesRuta.find((o) => o.id === ordenElegida) ?? null)
+    : elegido || porRepetir.length > 0
+      ? null
+      : (primerPaso?.o ?? (!actual ? (ordenesRuta.find((o) => !ordenesSaltadas[o.id]) ?? ordenesRuta[0] ?? null) : null));
   const nOrdenesListas = ordenesHechas.length;
 
   function limpiar() {
