@@ -144,8 +144,8 @@ export function TecnicosPanel({
         </Button>
       </div>
 
-      <div data-tour="tec-tabla" className="mt-6 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
-        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
+      <div data-tour="tec-tabla" className="mt-6 overflow-hidden rounded-2xl border border-border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
+        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center">
           <Tabs value={pestana} onValueChange={(v) => setPestana(v as typeof pestana)}>
             <TabsList className="h-10 w-full sm:w-auto">
               <TabsTrigger value="activos" className="flex-1 px-4">
@@ -284,7 +284,7 @@ export function TecnicosPanel({
           </Grupo>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
           <span>Desactivar a alguien le quita el acceso al instante. Su historial se mantiene.</span>
           <button type="button" onClick={() => setVerRoles(true)} className="flex items-center gap-1 font-semibold text-primary">
             <ShieldCheck className="size-3.5" aria-hidden /> Qué puede hacer cada rol
@@ -292,7 +292,7 @@ export function TecnicosPanel({
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/90 p-3 backdrop-blur sm:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white/90 p-3 backdrop-blur sm:hidden">
         <Button className="h-12 w-full rounded-xl text-[15px]" onClick={() => setInvitar(rolSugerido)}>
           <UserPlus /> Invitar persona
         </Button>
@@ -358,12 +358,12 @@ export function TecnicosPanel({
 function Grupo({ titulo, n, pista, children }: { titulo: string; n: number; pista?: string; children: React.ReactNode }) {
   return (
     <section>
-      <div className="flex items-baseline gap-2 border-b bg-muted/40 px-5 py-2">
+      <div className="flex items-baseline gap-2 border-b border-border bg-muted/40 px-5 py-2">
         <h2 className="text-[13px] font-bold">{titulo}</h2>
         <span className="text-xs text-muted-foreground tabular-nums">{n}</span>
         {pista ? <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">{pista}</span> : null}
       </div>
-      <ul className="divide-y">{children}</ul>
+      <ul className="divide-y divide-border">{children}</ul>
     </section>
   );
 }
@@ -437,7 +437,7 @@ function TarjetaRol({ rol, opcion }: { rol: RolEquipo; opcion?: boolean }) {
   return (
     <label
       htmlFor={opcion ? `rol-${rol}` : undefined}
-      className={cn("flex gap-3 rounded-xl border p-3.5 transition-colors", opcion && "cursor-pointer hover:bg-muted/40 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60")}
+      className={cn("flex gap-3 rounded-xl border border-border p-3.5 transition-colors", opcion && "cursor-pointer hover:bg-muted/40 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60")}
     >
       <span className={cn("grid size-9 flex-none place-items-center rounded-lg", R.tono)}>
         <R.icono className="size-4" aria-hidden />
