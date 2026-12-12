@@ -411,7 +411,7 @@ const compraSchema = z.object({
   crearEgreso: z.boolean(),
 });
 
-/** Los datos de compra de un bien. Si tiene un egreso vinculado, se ajusta su monto y fecha; si fue un aporte, se desvincula. */
+/** Los datos de compra de un bien. No toca el egreso ya vinculado (es un movimiento real de la Caja); si fue un aporte, se desvincula. */
 export async function guardarCompra(id: string, datos: z.input<typeof compraSchema>): Promise<ResultadoActivos> {
   const { user, apr, permitido } = await directiva();
   if (!permitido) return { ok: false, error: SIN_PLAN };
@@ -523,4 +523,39 @@ export async function crearLaborBien(id: string): Promise<{ ok: true; numero: nu
     console.error("Activos: no se pudo crear la labor:", e);
     return { ok: false, error: mensajeError(e, "No pudimos crear la labor. Inténtalo de nuevo en un momento.") };
   }
+}
+
+/** Quita el vínculo con el egreso. El egreso sigue en la Caja: la plata salió igual, solo no era de este bien. */
+export async function desvincularEgreso(id: string): Promise<ResultadoActivos> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  return intentar("no se pudo desvincular", async () => {
+    const r = await db.update(activosFijos).set({ movimientoId: null }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+    return r.length ? { ok: true } : { ok: false, error: "No encontramos ese bien." };
+  });
+}
+
+/** Registra en la Caja un egreso nuevo con el valor y la fecha de la compra, y deja ese como el vinculado. */
+export async function crearEgresoCompra(id: string): Promise<ResultadoActivos> {
+  const { user, apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  return intentar("no se pudo registrar el egreso", () =>
+    db.transaction(async (tx) => {
+      const [bien] = await tx
+        .select({ nombre: activosFijos.nombre, costo: activosFijos.costo, fecha: activosFijos.fechaAdquisicion, origen: activosFijos.origen })
+        .from(activosFijos)
+        .where(delComite(apr.id, id))
+        .limit(1);
+      if (!bien) return { ok: false as const, error: "No encontramos ese bien." };
+      if (bien.costo <= 0) return { ok: false as const, error: "Anota primero el valor y la fecha de compra." };
+      if (bien.origen === "APORTE") return { ok: false as const, error: "Fue un aporte: no salió plata de la caja." };
+      if (await diaCerrado(tx, apr.id, bien.fecha)) return { ok: false as const, error: mensajeDiaCerrado(bien.fecha) };
+      const [egreso] = await tx
+        .insert(movimientos)
+        .values({ aprId: apr.id, tipo: "EGRESO", fecha: bien.fecha, monto: bien.costo, categoria: "ACTIVOS", concepto: `${PREFIJO_CONCEPTO_ACTIVO}${bien.nombre}`.slice(0, 200), medio: "EFECTIVO", registradoPorId: user.id })
+        .returning({ id: movimientos.id });
+      await tx.update(activosFijos).set({ movimientoId: egreso.id }).where(delComite(apr.id, id));
+      return { ok: true as const };
+    })
+  );
 }

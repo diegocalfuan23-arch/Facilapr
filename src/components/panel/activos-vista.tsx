@@ -8,8 +8,10 @@ import {
   adjuntarDocumentoActivo,
   cambiarEstadoActivo,
   consultarActivos,
+  crearEgresoCompra,
   crearLaborBien,
   darDeBajaBien,
+  desvincularEgreso,
   eliminarActivo,
   guardarBien,
   guardarCompra,
@@ -408,6 +410,8 @@ export function ActivosVista({ inicial }: { inicial: DatosActivos }) {
   const accionesCompra = (id: string) => ({
     onSave: (c: Compra, crearEgreso: boolean) => guardarDatosCompra(id, c, crearEgreso),
     onVincular: (movimientoId: string) => correr(() => vincularEgreso(id, movimientoId), "Egreso vinculado"),
+    onDesvincular: () => correr(() => desvincularEgreso(id), "Egreso desvinculado. Sigue en la Caja."),
+    onCrearEgreso: () => correr(() => crearEgresoCompra(id), "Egreso nuevo registrado en Caja"),
     onAdjuntar: (archivo: File) => {
       const form = new FormData();
       form.set("archivo", archivo);
@@ -2018,6 +2022,8 @@ function CompraSection({
   activoId,
   onSave,
   onVincular,
+  onDesvincular,
+  onCrearEgreso,
   onAdjuntar,
   onQuitarDoc,
 }: {
@@ -2027,6 +2033,8 @@ function CompraSection({
   activoId: string;
   onSave: (c: Compra, crearEgreso: boolean) => void;
   onVincular: (movimientoId: string) => void;
+  onDesvincular: () => void;
+  onCrearEgreso: () => void;
   onAdjuntar: (archivo: File) => void;
   onQuitarDoc: (docId: string) => void;
 }) {
@@ -2166,25 +2174,36 @@ function CompraSection({
                 Fue un aporte, así que no salió dinero de la caja del comité.
               </p>
             ) : egreso ? (
-              <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
-                <Receipt className="text-primary size-4 flex-none" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium">
-                    {egreso.glosa}
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    {fechaCorta(egreso.fecha)} · {clp(egreso.monto)}
-                    {egreso.monto !== compra.valor && (
-                      <span className="font-semibold text-[#8a5a00]">
-                        {" "}
-                        · no coincide con el valor
-                      </span>
-                    )}
-                  </p>
+              <div className="grid gap-2">
+                <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                  <Receipt className="text-primary size-4 flex-none" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium">
+                      {egreso.glosa}
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                      {fechaCorta(egreso.fecha)} · {clp(egreso.monto)}
+                      {egreso.monto !== compra.valor && (
+                        <span className="font-semibold text-[#8a5a00]">
+                          {" "}
+                          · no coincide con el valor
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <Link href="/panel/caja" className="text-primary text-xs font-semibold">
+                    Ver en Caja
+                  </Link>
                 </div>
-                <Link href="/panel/caja" className="text-primary text-xs font-semibold">
-                  Ver en Caja
-                </Link>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => { setVincular(""); onDesvincular(); }}>
+                    Quitar y elegir otro
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" className="h-9" onClick={onCrearEgreso}>
+                    <Plus /> Crear uno nuevo
+                  </Button>
+                </div>
+                <p className="text-muted-foreground text-[11px]">El egreso anterior no se borra: sigue en la Caja.</p>
               </div>
             ) : (
               <div className="grid gap-2 rounded-xl border border-[#f3d58a] bg-[#fffaeb] p-3">
@@ -2214,13 +2233,9 @@ function CompraSection({
                     Vincular
                   </Button>
                 </div>
-                <button
-                  type="button"
-                  className="text-primary text-left text-xs font-semibold"
-                  onClick={() => onSave(compra, true)}
-                >
-                  O registrar el egreso ahora por {clp(compra.valor)}
-                </button>
+                <Button type="button" variant="outline" size="sm" className="h-9 bg-white" onClick={onCrearEgreso}>
+                  <Plus /> Crear un egreso nuevo por {clp(compra.valor)}
+                </Button>
               </div>
             )}
           </div>
