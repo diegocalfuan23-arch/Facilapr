@@ -442,7 +442,7 @@ export function ActivosVista({ inicial }: { inicial: DatosActivos }) {
 
   return (
     <PersonasCtx.Provider value={personas}>
-    <div className="w-full px-4 pt-6 pb-28 sm:px-8 sm:pt-8 sm:pb-12 xl:px-10">
+    <div className="-mx-4 -mt-4 -mb-28 flex-1 bg-[linear-gradient(180deg,#f6f4ff,#fff_260px)] px-4 pt-6 pb-28 sm:-m-6 sm:px-8 sm:pt-8 sm:pb-12 xl:px-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] sm:text-[32px]">
