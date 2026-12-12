@@ -4,7 +4,7 @@ import { BoletasTabla } from "@/components/panel/boletas-tabla";
 import { ConsultasProvider } from "@/components/panel/consultas-provider";
 import { datosBoletas } from "@/lib/boletas-datos";
 import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
-import { plantillaBoletaApi } from "@/lib/whatsapp";
+import { boletaVencidaActiva, plantillaBoletaActiva } from "@/lib/whatsapp-plantillas-activas";
 
 export const metadata: Metadata = {
   title: "Boletas",
@@ -37,7 +37,8 @@ export default async function BoletasPage() {
         }}
         envioAutomatico={datos.envioAutomatico}
         cupoWhatsapp={datos.cupoWhatsapp}
-        plantillaBoleta={plantillaBoletaApi()}
+        plantillaBoleta={await plantillaBoletaActiva()}
+        vencidaActiva={await boletaVencidaActiva()}
       />
     </ConsultasProvider>
   );

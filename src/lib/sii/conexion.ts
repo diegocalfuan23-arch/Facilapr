@@ -97,6 +97,29 @@ export async function enviarSobre(
   }
 }
 
+/** Lo que contesta el SII cuando ya tiene el documento (con los mismos datos, con otros, o con una nota encima). */
+const RECIBIDO = new Set(["DOK", "DNK", "TMD", "TMC", "MMD", "MMC", "AND", "ANC"]);
+
+/** Pregunta por una boleta suelta: sirve para no mandarla de nuevo si un envío anterior llegó y se perdió la respuesta. */
+export async function consultarBoleta(
+  ambiente: Ambiente,
+  token: string,
+  b: { rutEmisor: string; tipo: number; folio: number; rutReceptor: string; monto: number; fecha: string }
+): Promise<{ ok: true; codigo: string; recibida: boolean } | { ok: false; error: string }> {
+  const [rut, dv] = partes(b.rutReceptor.replace(/\./g, ""));
+  const consulta = new URLSearchParams({ rut_receptor: rut, dv_receptor: dv, monto: String(b.monto), fechaEmision: b.fecha.split("-").reverse().join("-") });
+  try {
+    const cuerpo = await consultar(`${SERVIDORES[ambiente]}/boleta.electronica/${b.rutEmisor}-${b.tipo}-${b.folio}/estado?${consulta}`, {
+      headers: { Accept: "application/json", Cookie: `TOKEN=${token}` },
+    });
+    const codigo = (JSON.parse(cuerpo) as { codigo?: unknown }).codigo;
+    return typeof codigo === "string" ? { ok: true, codigo, recibida: RECIBIDO.has(codigo) } : { ok: false, error: "El SII respondió algo que no se entiende." };
+  } catch (e) {
+    console.error("SII: falló la consulta de una boleta", ambiente, e instanceof Error ? e.message : "");
+    return { ok: false, error: "No se pudo confirmar con el SII si ya la tenía. Inténtalo más tarde." };
+  }
+}
+
 export type EstadoEnvio = {
   /** REC, EPR, RSC, RFR… */
   estado: string;

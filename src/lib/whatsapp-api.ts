@@ -12,8 +12,8 @@
  *    Se prende solo cuando las plantillas ya están aprobadas.
  *  - WHATSAPP_IDIOMA: código de idioma de las plantillas (por defecto "es_CL", el "Spanish (CHL)" de Meta).
  *    Tiene que coincidir exacto con el de la plantilla o Meta responde "plantilla no encontrada".
- *  - WHATSAPP_PLANTILLA_BOLETA: "boleta_disponible_v2" para usar la versión con consumo y cómo pagar;
- *    si falta, se usa "boleta_disponible".
+ *  Qué plantilla de la boleta se usa lo decide Meta: apenas aprueba `boleta_disponible_v2` o `boleta_vencida` se usan
+ *  solas (lib/whatsapp-plantillas-activas.ts); no hay variable que activar.
  */
 
 /** Las variables se leen sin espacios: un espacio al pegar el valor en Vercel hace que Meta responda que el objeto no existe. */
@@ -35,6 +35,13 @@ export function telefonoParaWhatsapp(telefono: string) {
 }
 
 type Resultado = { ok: true; id: string } | { ok: false; error: string };
+
+/** El número compartido de Facilapr (el de los avisos automáticos), o null si no está configurado. */
+export function credencialesFacilapr(): { phoneNumberId: string; token: string } | null {
+  const phoneNumberId = variable("WHATSAPP_PHONE_NUMBER_ID");
+  const token = variable("WHATSAPP_TOKEN");
+  return phoneNumberId && token ? { phoneNumberId, token } : null;
+}
 
 /**
  * Envía un texto libre. Meta solo lo permite dentro de las 24 horas siguientes al último mensaje de esa persona

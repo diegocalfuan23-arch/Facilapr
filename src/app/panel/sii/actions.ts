@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { siiConfigs, siiDocumentos, siiFolios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
@@ -198,6 +198,51 @@ export async function anularDocumentoSii(id: string, notaCredito: number | null)
     .returning({ id: siiDocumentos.id });
   revalidatePath("/panel/sii");
   return cambiadas.length ? { ok: true } : { ok: false, error: "Esa boleta cambió mientras tanto. Revísala." };
+}
+
+/**
+ * Descarta de una vez las boletas que nunca se mandaron al SII, para corregirlas y emitirlas de nuevo sin nota de
+ * crédito. Las que ya se intentó enviar no entran: podrían haber llegado y se revisan una por una.
+ *
+ * Los folios vuelven a quedar libres cuando son los últimos entregados de su tramo (el caso de una tanda emitida por
+ * error). Los que quedan en medio no se pueden devolver y esas boletas pasan a «Anulada».
+ */
+export async function descartarSinEnviarSii(): Promise<{ ok: true; descartadas: number } | { ok: false; error: string }> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { ambiente: true } });
+  const ambiente = ambienteDe(config?.ambiente);
+  const descartadas = await db.transaction(async (tx) => {
+    // Los tramos se bloquean primero, igual que al emitir: nadie toma un folio mientras se devuelven.
+    const tramos = await tx
+      .select({ id: siiFolios.id, tipo: siiFolios.tipo, desde: siiFolios.desde, siguiente: siiFolios.siguiente })
+      .from(siiFolios)
+      .where(and(eq(siiFolios.aprId, c.apr.id), eq(siiFolios.ambiente, ambiente)))
+      .for("update");
+    const docs = await tx
+      .select({ id: siiDocumentos.id, tipo: siiDocumentos.tipo, folio: siiDocumentos.folio })
+      .from(siiDocumentos)
+      .where(and(eq(siiDocumentos.aprId, c.apr.id), eq(siiDocumentos.ambiente, ambiente), eq(siiDocumentos.estado, "FIRMADA"), eq(siiDocumentos.intentos, 0)))
+      .for("update");
+    if (docs.length === 0) return 0;
+
+    const porFolio = new Map(docs.map((d) => [`${d.tipo}-${d.folio}`, d.id]));
+    const liberadas: string[] = [];
+    for (const t of tramos) {
+      let siguiente = t.siguiente;
+      while (siguiente > t.desde && porFolio.has(`${t.tipo}-${siguiente - 1}`)) {
+        siguiente--;
+        liberadas.push(porFolio.get(`${t.tipo}-${siguiente}`)!);
+      }
+      if (siguiente !== t.siguiente) await tx.update(siiFolios).set({ siguiente }).where(eq(siiFolios.id, t.id));
+    }
+    if (liberadas.length) await tx.delete(siiDocumentos).where(inArray(siiDocumentos.id, liberadas));
+    const resto = docs.filter((d) => !liberadas.includes(d.id)).map((d) => d.id);
+    if (resto.length) await tx.update(siiDocumentos).set({ estado: "ANULADA", updatedAt: new Date() }).where(inArray(siiDocumentos.id, resto));
+    return docs.length;
+  });
+  revalidatePath("/panel/sii");
+  return descartadas ? { ok: true, descartadas } : { ok: false, error: "No hay boletas sin enviar que descartar." };
 }
 
 /** Borra todas las boletas del ambiente de pruebas. Lo emitido de verdad no se toca y los folios usados no vuelven. */

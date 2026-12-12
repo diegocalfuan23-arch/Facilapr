@@ -92,11 +92,21 @@ export type SocioFila = SocioEditable & {
   conCuenta: boolean;
   /** El servicio de este arranque está cortado por morosidad. */
   cortado: boolean;
+  /** Lo que debe en boletas ya vencidas (0 si está al día), cuántas son y los días desde la más antigua. */
+  deudaVencida: number;
+  boletasVencidas: number;
+  diasAtraso: number;
   /** Enlace personal para invitarlo al portal; null si no se puede. */
   invitacionUrl: string | null;
 };
 
-type Pestana = "todos" | "activos" | "inactivos";
+type Pestana = "todos" | "activos" | "inactivos" | "morosos";
+
+const pesos = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+
+/** «$16.800 vencido · 62 días», para quien debe boletas vencidas. */
+const textoMora = (s: { deudaVencida: number; diasAtraso: number }) =>
+  `${pesos.format(s.deudaVencida)} vencido · ${s.diasAtraso} ${s.diasAtraso === 1 ? "día" : "días"}`;
 type Columna = "nombre" | "rut" | "telefono";
 
 const POR_PAGINA = 12;
@@ -248,6 +258,7 @@ export function SociosTabla({
   const listaConTelefono = socios.filter((s) => s.telefono);
   const activos = listaActivos.length;
   const inactivos = listaInactivos.length;
+  const morosos = socios.filter((s) => s.deudaVencida > 0).length;
   const conTelefono = listaConTelefono.length;
   /** La dirección es opcional y suele faltar: es la ficha incompleta. */
   const listaSinDireccion = socios.filter((s) => !s.direccion);
@@ -276,6 +287,7 @@ export function SociosTabla({
     const base = socios.filter((socio) => {
       if (pestana === "activos" && !socio.activo) return false;
       if (pestana === "inactivos" && socio.activo) return false;
+      if (pestana === "morosos" && socio.deudaVencida <= 0) return false;
 
       if (soloConTelefono && !socio.telefono) return false;
       if (soloSinDireccion && socio.direccion) return false;
@@ -297,6 +309,8 @@ export function SociosTabla({
     });
 
     return [...base].sort((a, b) => {
+      // En Morosos, primero quien lleva más días de atraso.
+      if (pestana === "morosos") return b.diasAtraso - a.diasAtraso || b.deudaVencida - a.deudaVencida;
       const cmp =
         (a[orden.columna] ?? "").localeCompare(b[orden.columna] ?? "", "es", { numeric: true }) ||
         // Los arranques de una misma persona quedan juntos y en orden.
@@ -485,6 +499,7 @@ export function SociosTabla({
     { id: "todos", label: "Todos" },
     { id: "activos", label: "Activos" },
     { id: "inactivos", label: "Inactivos" },
+    { id: "morosos", label: "Morosos" },
   ];
 
   return (
@@ -585,7 +600,7 @@ export function SociosTabla({
                 {p.label}
                 {p.id !== "todos" && (
                   <span className="ml-1.5 tabular-nums opacity-70">
-                    {p.id === "activos" ? activos : inactivos}
+                    {p.id === "activos" ? activos : p.id === "inactivos" ? inactivos : morosos}
                   </span>
                 )}
               </button>
@@ -960,6 +975,9 @@ export function SociosTabla({
                           )}
                           {socio.cortado ? "Cortado" : socio.activo ? "Activo" : "Inactivo"}
                         </span>
+                        {socio.deudaVencida > 0 && (
+                          <div className="mt-1 text-[0.74rem] tabular-nums text-destructive">{textoMora(socio)}</div>
+                        )}
                       </TableCell>
                       <TableCell className="px-4 py-3.5 tabular-nums text-muted-foreground">
                         {socio.telefono ? formatearTelefono(socio.telefono) : "—"}
@@ -1045,6 +1063,7 @@ export function SociosTabla({
                           )}
                           {socio.cortado ? "Cortado" : socio.activo ? "Activo" : "Inactivo"}
                         </span>
+                        {socio.deudaVencida > 0 && <span className="tabular-nums text-destructive">{textoMora(socio)}</span>}
                         {socio.telefono && (
                           <span className="tabular-nums">
                             {formatearTelefono(socio.telefono)}

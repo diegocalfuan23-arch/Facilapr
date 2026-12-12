@@ -14,6 +14,16 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "servicio-chat/**",
   ]),
+  {
+    // La portada anima con temporizadores que reinician su estado y usa <img> con capturas ya optimizadas.
+    files: ["src/components/landing/**"],
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/exhaustive-deps": "off",
+      "@next/next/no-img-element": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

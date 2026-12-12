@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { insumos, laborInsumos, labores, ordenes, socios } from "@/lib/db/schema";
 import { hoyEnChile } from "@/lib/finanzas-comun";
@@ -35,14 +35,15 @@ export async function reabrirOrdenDeLabor(tx: Tx, ctx: Ctx, laborId: string) {
  * materiales. Solo en los planes que incluyen Labores. Si no se puede crear, la orden sigue su curso y queda el botón
  * «Crear labor». Nunca lanza.
  */
-export type DatosLaborReparacion = { responsable: string | null; fecha: string; materiales: { insumoId: string; cantidad: number }[] };
+export type DatosLaborReparacion = { responsable: string | null; fecha: string; hora: string | null; materiales: { insumoId: string; cantidad: number }[] };
 
 /** Lo que manda la pantalla (responsable, fecha, materiales), limpio y con límites. Sin datos o datos malos, devuelve undefined. */
 export function limpiarDatosLabor(crudo: unknown): DatosLaborReparacion | undefined {
   if (!crudo || typeof crudo !== "object") return undefined;
-  const c = crudo as { responsable?: unknown; fecha?: unknown; materiales?: unknown };
+  const c = crudo as { responsable?: unknown; fecha?: unknown; hora?: unknown; materiales?: unknown };
   const responsable = typeof c.responsable === "string" && c.responsable.trim() ? c.responsable.trim().slice(0, 120) : null;
   const fecha = typeof c.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : hoyEnChile();
+  const hora = typeof c.hora === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(c.hora) ? c.hora : null;
   const porMaterial = new Map<string, number>();
   if (Array.isArray(c.materiales)) {
     for (const m of c.materiales.slice(0, 40)) {
@@ -50,7 +51,7 @@ export function limpiarDatosLabor(crudo: unknown): DatosLaborReparacion | undefi
       if (typeof insumoId === "string" && typeof cantidad === "number" && cantidad > 0 && cantidad <= 1_000_000) porMaterial.set(insumoId, (porMaterial.get(insumoId) ?? 0) + cantidad);
     }
   }
-  return { responsable, fecha, materiales: [...porMaterial].map(([insumoId, cantidad]) => ({ insumoId, cantidad })) };
+  return { responsable, fecha, hora, materiales: [...porMaterial].map(([insumoId, cantidad]) => ({ insumoId, cantidad })) };
 }
 
 export async function crearLaborDeReparacion(aprId: string, plan: Plan, ordenId: string, datos?: DatosLaborReparacion) {
@@ -78,6 +79,7 @@ export async function crearLaborDeReparacion(aprId: string, plan: Plan, ordenId:
           lugar: o.direccion,
           estado: "PROGRAMADA",
           fecha: datos?.fecha ?? hoyEnChile(),
+          hora: datos?.hora ?? null,
           responsable: datos?.responsable ?? null,
           ordenId,
         })
@@ -97,4 +99,18 @@ export async function crearLaborDeReparacion(aprId: string, plan: Plan, ordenId:
   } catch (e) {
     console.error("Órdenes: no se pudo crear la labor de la reparación:", e instanceof Error ? e.message : "error");
   }
+}
+
+export type OrdenReparacionLibre = { id: string; socio: string; direccion: string | null; detalle: string | null };
+
+/** Las reparaciones de socios en trámite que todavía no tienen labor: entre ellas se elige al crear una labor de reparación. */
+export async function reparacionesSinLabor(aprId: string): Promise<OrdenReparacionLibre[]> {
+  return db
+    .select({ id: ordenes.id, socio: socios.nombre, direccion: socios.direccion, detalle: ordenes.detalle })
+    .from(ordenes)
+    .innerJoin(socios, eq(socios.id, ordenes.socioId))
+    .leftJoin(labores, eq(labores.ordenId, ordenes.id))
+    .where(and(eq(ordenes.aprId, aprId), eq(ordenes.tipo, "REPARACION"), eq(ordenes.estado, "EN_TRAMITE"), isNull(labores.id)))
+    .orderBy(asc(ordenes.createdAt))
+    .limit(100);
 }

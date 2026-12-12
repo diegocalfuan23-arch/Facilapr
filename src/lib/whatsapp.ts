@@ -161,13 +161,9 @@ export function mensajeBoleta(
  */
 export type PlantillaBoleta = "boleta_disponible" | "boleta_disponible_v2";
 
-/** Cuál se usa lo decide WHATSAPP_PLANTILLA_BOLETA (solo en el servidor). */
-export const plantillaBoletaApi = (): PlantillaBoleta =>
-  process.env.WHATSAPP_PLANTILLA_BOLETA === "boleta_disponible_v2" ? "boleta_disponible_v2" : "boleta_disponible";
-
-/** Meta no acepta variables vacías ni con saltos de línea o espacios repetidos. */
+/** Meta no acepta variables vacías ni con saltos de línea o espacios repetidos: las líneas se unen con " · ". */
 function paraVariable(texto: string, respaldo: string) {
-  return texto.replace(/\s+/g, " ").trim().slice(0, 300) || respaldo;
+  return texto.trim().replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ").slice(0, 300) || respaldo;
 }
 
 /** Los valores de {{1}}, {{2}}… de la plantilla de la boleta, en ese orden. */
@@ -215,6 +211,83 @@ export function textoBoletaApi(
     `Cómo pagar: ${p[7]}`,
     "",
     "Gracias por tu pago.",
+  ].join("\n");
+}
+
+/**
+ * Plantilla `boleta_vencida`: el recordatorio de una boleta que ya pasó su vencimiento. Se usa apenas Meta la aprueba
+ * (ver lib/whatsapp-plantillas-activas.ts); mientras no, se manda la de siempre.
+ */
+export const PLANTILLA_BOLETA_VENCIDA = "estado_boleta_vencida";
+
+/** Los valores de {{1}}…{{6}} de `boleta_vencida`, en ese orden. */
+export function parametrosBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
+  const v = valoresDe(comite, boleta);
+  return [
+    v.nombre,
+    v.comite,
+    v.periodo,
+    clp.format(saldo(boleta.montoTotal, boleta.montoPagado)),
+    v.vence,
+    paraVariable(v.como_pagar, "Consulta en la oficina del comité"),
+  ];
+}
+
+/** ¿La boleta ya pasó su vencimiento y todavía tiene saldo? Es la que recibe el recordatorio en vez de «ya está disponible». */
+export const boletaEstaVencida = (b: { fechaVencimiento: Date; montoTotal: number; montoPagado: number }, ahora: number) =>
+  b.fechaVencimiento.getTime() < ahora && b.montoPagado < b.montoTotal;
+
+/** El texto de `boleta_vencida` ya relleno: lo que recibe el socio y lo que muestra la vista previa. */
+export function textoBoletaVencidaApi(comite: DatosComiteWhatsApp, boleta: DatosBoletaWhatsApp) {
+  const p = parametrosBoletaVencidaApi(comite, boleta);
+  return [
+    `Hola ${p[0]}, ${p[1]} te informa el estado de tu boleta de agua.`,
+    "",
+    `Período: ${p[2]}`,
+    `Saldo pendiente: ${p[3]}`,
+    `Fecha de vencimiento: ${p[4]}`,
+    `Formas de pago: ${p[5]}`,
+    "",
+    "Si ya realizaste el pago, no necesitas hacer nada más.",
+  ].join("\n");
+}
+
+/**
+ * Plantillas del aviso de corte por la API: llevan la deuda, el plazo y cómo pagar, con las mismas variables. La v3 solo
+ * cambia la última línea (no pide responder, porque no todos los comités reciben respuestas) y se usa apenas Meta la
+ * aprueba como utilidad (ver lib/whatsapp-plantillas-activas.ts).
+ */
+export type PlantillaAvisoCorte = "aviso_corte_v2" | "aviso_corte_v3";
+
+/** Los valores de {{1}}…{{6}} de `aviso_corte_v2`, en ese orden. */
+export function parametrosAvisoCorteApi(
+  comite: DatosComiteWhatsApp,
+  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number }
+) {
+  return [
+    primerNombre(d.socioNombre),
+    comite.nombre,
+    clp.format(d.deuda),
+    String(d.diasVencida),
+    String(d.diasAviso),
+    paraVariable(comite.infoPago ?? "", "Consulta en la oficina del comité"),
+  ];
+}
+
+/** El texto de `aviso_corte_v2` ya relleno: lo que recibe el socio y lo que muestra la vista previa. */
+export function textoAvisoCorteApi(
+  comite: DatosComiteWhatsApp,
+  d: { socioNombre: string; deuda: number; diasVencida: number; diasAviso: number },
+  plantilla: PlantillaAvisoCorte
+) {
+  const p = parametrosAvisoCorteApi(comite, d);
+  return [
+    `Hola ${p[0]}, te escribe ${p[1]}. Tu cuenta de agua tiene ${p[2]} vencidos hace ${p[3]} días. Para evitar el corte del servicio, regulariza tu deuda dentro de los próximos ${p[4]} días.`,
+    "",
+    `Cómo pagar: ${p[5]}`,
+    "",
+    // La v2 ya se editó en Meta con esta línea; la v3 lleva la misma.
+    "Si ya pagaste, ignora este mensaje.",
   ].join("\n");
 }
 

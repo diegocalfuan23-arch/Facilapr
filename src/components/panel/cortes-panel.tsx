@@ -1,17 +1,21 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Pencil, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   cancelarOrden,
   darDeAlta,
+  editarNotaOrden,
   deudaDeArranque,
   pedirOtraEvidencia,
+  enviarAvisoCorteWhatsApp,
   registrarAvisoCorte,
   resolverSolicitud,
   type ResultadoOrden,
 } from "@/app/panel/ordenes/actions";
+import { laborParaEditar } from "@/app/panel/labores/actions";
+import type { LaborFila } from "@/lib/labores-comun";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +36,8 @@ import type { MorosoFila, OrdenFila } from "@/lib/ordenes-datos";
 import {
   enlaceWhatsApp,
   mensajeAvisoCorte,
+  textoAvisoCorteApi,
+  type PlantillaAvisoCorte,
   mensajeCorteRealizado,
   mensajeReanudacion,
   mensajeReposicion,
@@ -133,10 +139,16 @@ export function CortesPanel({
   repactaciones,
   sociosConDeuda,
   socios,
+  envioAutomatico,
+  plantillaAviso = "aviso_corte_v2",
   diasGracia,
   boletasParaCorte,
   comite,
 }: {
+  /** El panel envía los avisos por la API de WhatsApp en vez de abrir WhatsApp. */
+  envioAutomatico: boolean;
+  /** La plantilla con que sale el aviso automático, para que la vista previa muestre el mismo texto. */
+  plantillaAviso?: PlantillaAvisoCorte;
   /** El plan incluye Labores: una reparación aprobada puede convertirse en labor. */
   conLabores: boolean;
   insumos: Insumo[];
@@ -169,6 +181,20 @@ export function CortesPanel({
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
   const [viendo, setViendo] = useState<OrdenFila | null>(null);
   const [laborDe, setLaborDe] = useState<OrdenFila | null>(null);
+  const [notaDe, setNotaDe] = useState<OrdenFila | null>(null);
+  const [laborEditar, setLaborEditar] = useState<LaborFila | null>(null);
+  const [abriendoLabor, iniciarAperturaLabor] = useTransition();
+
+  /** «Editar» una orden: si tiene labor, se abre la labor (fecha, hora, responsable, materiales); si no, su nota. */
+  function editarOrden(o: OrdenFila) {
+    if (!o.laborId || !conLabores) return setNotaDe(o);
+    const id = o.laborId;
+    iniciarAperturaLabor(async () => {
+      const l = await laborParaEditar(id).catch(() => null);
+      if (l) setLaborEditar(l);
+      else toast.error("No pudimos abrir la labor de esta orden.");
+    });
+  }
   const [resolviendo, setResolviendo] = useState<{ orden: OrdenFila; aprobar: boolean } | null>(null);
   const [pendiente, iniciar] = useTransition();
 
@@ -347,6 +373,14 @@ export function CortesPanel({
             <Camera className="size-4" />
             Subir evidencia
           </Button>,
+          ...(grande
+            ? [
+                <Button key="editar" variant="outline" disabled={pendiente || abriendoLabor} onClick={() => editarOrden(o)} className={contorno}>
+                  {abriendoLabor ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                  Editar
+                </Button>,
+              ]
+            : []),
           <Button key="cancelar" variant="outline" disabled={pendiente} onClick={() => ejecutar(() => cancelarOrden(o.id), "Orden cancelada")} className={contorno}>
             Cancelar
           </Button>,
@@ -774,13 +808,38 @@ export function CortesPanel({
           moroso={avisando}
           comite={comite}
           onCerrar={() => setAvisando(null)}
+          envioAutomatico={envioAutomatico}
+          plantillaAviso={plantillaAviso}
           onEnviar={(m) => {
-            abrirWhatsapp(m.telefono, mensajeAvisoCorte(comite, { socioNombre: m.nombre, deuda: m.deuda, diasVencida: m.diasVencida, diasAviso: comite.diasAviso }));
-            ejecutar(() => registrarAvisoCorte(m.socioId), "Aviso anotado");
+            const manual = () => {
+              abrirWhatsapp(m.telefono, mensajeAvisoCorte(comite, { socioNombre: m.nombre, deuda: m.deuda, diasVencida: m.diasVencida, diasAviso: comite.diasAviso }));
+              ejecutar(() => registrarAvisoCorte(m.socioId), "Aviso anotado");
+            };
             setAvisando(null);
+            if (!envioAutomatico) return manual();
+            iniciar(async () => {
+              const r = await enviarAvisoCorteWhatsApp(m.socioId);
+              if (r.ok) return void toast.success("Aviso enviado por WhatsApp");
+              toast.error(r.error);
+              if ("manual" in r) manual();
+            });
           }}
         />
       )}
+
+      {notaDe && (
+        <NotaOrdenDialog
+          orden={notaDe}
+          onCerrar={() => setNotaDe(null)}
+          onGuardar={(detalle) => {
+            const id = notaDe.id;
+            setNotaDe(null);
+            ejecutar(() => editarNotaOrden(id, detalle), "Nota guardada");
+          }}
+        />
+      )}
+
+      {laborEditar && <LaborDialog key={laborEditar.id} labor={laborEditar} insumos={insumos} responsables={responsables} onCerrar={() => setLaborEditar(null)} />}
 
       {laborDe && (
         <LaborDialog
@@ -817,16 +876,22 @@ export function CortesPanel({
 function AvisoCorteDialog({
   moroso,
   comite,
+  envioAutomatico,
+  plantillaAviso,
   onCerrar,
   onEnviar,
 }: {
   moroso: MorosoFila;
   comite: DatosComiteWhatsApp & { diasAviso: number };
+  /** Sale por la API de WhatsApp con la plantilla aprobada, en vez de abrir WhatsApp. */
+  envioAutomatico: boolean;
+  plantillaAviso: PlantillaAvisoCorte;
   onCerrar: () => void;
   onEnviar: (m: MorosoFila) => void;
 }) {
   const valido = telefonoValidoParaWhatsApp(moroso.telefono);
-  const texto = mensajeAvisoCorte(comite, { socioNombre: moroso.nombre, deuda: moroso.deuda, diasVencida: moroso.diasVencida, diasAviso: comite.diasAviso });
+  const datosAviso = { socioNombre: moroso.nombre, deuda: moroso.deuda, diasVencida: moroso.diasVencida, diasAviso: comite.diasAviso };
+  const texto = envioAutomatico ? textoAvisoCorteApi(comite, datosAviso, plantillaAviso) : mensajeAvisoCorte(comite, datosAviso);
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[90vh] sm:w-[520px] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">
@@ -862,7 +927,7 @@ function AvisoCorteDialog({
           </Button>
           <Button type="button" disabled={!valido} onClick={() => onEnviar(moroso)} className="h-11 rounded-xl px-5 font-semibold">
             <MessageCircle className="size-4" />
-            Abrir WhatsApp
+            {envioAutomatico ? "Enviar por WhatsApp" : "Abrir WhatsApp"}
           </Button>
         </div>
       </DialogContent>
@@ -1008,6 +1073,26 @@ function ResolverDialog({
             {pendiente && <Loader2 className="animate-spin" />}
             {!aprobar ? "Rechazar" : reclamo ? "Enviar respuesta" : baja ? "Dar de baja" : reanudacion ? "Reanudar" : "Aprobar"}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Cambiar la nota para el operador de una orden abierta. */
+function NotaOrdenDialog({ orden, onCerrar, onGuardar }: { orden: OrdenFila; onCerrar: () => void; onGuardar: (detalle: string) => void }) {
+  const [detalle, setDetalle] = useState(orden.detalle ?? "");
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Nota para el operador</DialogTitle>
+          <DialogDescription>{orden.socioNombre}</DialogDescription>
+        </DialogHeader>
+        <Textarea value={detalle} onChange={(e) => setDetalle(e.target.value)} maxLength={300} rows={4} placeholder="Ej.: fuga en el empalme" autoFocus />
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancelar</DialogClose>
+          <Button onClick={() => onGuardar(detalle)}>Guardar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

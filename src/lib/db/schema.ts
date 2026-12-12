@@ -2215,3 +2215,43 @@ export const elementosRed = pgTable(
   },
   (t) => [index("ElementoRed_aprId_idx").on(t.aprId)]
 );
+
+/**
+ * Conciliación bancaria: cada línea de la cartola que el comité sube desde su banco. Se cruza con lo que ya está en el
+ * libro (un pago de socio o un movimiento de Caja) para ver que lo anotado coincide con lo que de verdad pasó por la
+ * cuenta. Monto con signo: + abono (entró), − cargo (salió). `huella` evita cargar dos veces la misma línea.
+ */
+export const lineasCartola = pgTable(
+  "LineaCartola",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    /** AAAA-MM-DD. */
+    fecha: date("fecha", { mode: "string" }).notNull(),
+    descripcion: text("descripcion").notNull(),
+    monto: integer("monto").notNull(),
+    /** El saldo que trae la cartola después de esta línea, si lo trae. */
+    saldo: integer("saldo"),
+    /** N.º de operación o de documento del banco. */
+    documento: text("documento"),
+    huella: text("huella").notNull(),
+    /** El orden dentro del archivo: varias líneas del mismo día se muestran como en la cartola. */
+    posicion: integer("posicion").notNull().default(0),
+    /** PENDIENTE | CONCILIADA | IGNORADA */
+    estado: text("estado").notNull().default("PENDIENTE"),
+    pagoId: text("pagoId").references(() => pagos.id, { onDelete: "set null" }),
+    movimientoId: text("movimientoId").references(() => movimientos.id, { onDelete: "set null" }),
+    conciliadaPorId: text("conciliadaPorId"),
+    conciliadaAt: timestamp("conciliadaAt", { precision: 3 }),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("LineaCartola_aprId_fecha_idx").on(table.aprId, table.fecha),
+    uniqueIndex("LineaCartola_aprId_huella_key").on(table.aprId, table.huella),
+    // Un pago o un movimiento del libro se concilia con una sola línea.
+    uniqueIndex("LineaCartola_pagoId_key").on(table.pagoId).where(sql`${table.pagoId} IS NOT NULL`),
+    uniqueIndex("LineaCartola_movimientoId_key").on(table.movimientoId).where(sql`${table.movimientoId} IS NOT NULL`),
+  ]
+);

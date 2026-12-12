@@ -7,20 +7,20 @@ import { formatoCantidad, unidadCorta, type Insumo } from "@/lib/inventario-comu
 import { cn } from "@/lib/utils";
 
 const GRIS = "text-[#5B5970]";
-const SELECT = "h-11 w-full rounded-xl border border-[#E4E1F0] bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 type Linea = { clave: number; insumoId: string; cantidad: string };
 
 /** Lo que se pide al aprobar o crear una reparación para que su labor nazca completa. */
-export type FormLaborReparacion = { responsable: string; fecha: string; lineas: Linea[] };
+export type FormLaborReparacion = { responsable: string; fecha: string; hora: string; lineas: Linea[] };
 
-export const laborReparacionInicial = (): FormLaborReparacion => ({ responsable: "", fecha: hoyEnChile(), lineas: [] });
+export const laborReparacionInicial = (): FormLaborReparacion => ({ responsable: "", fecha: hoyEnChile(), hora: "", lineas: [] });
 
 /** Lo que se manda al servidor: solo los materiales completos. */
 export function datosDeLaborReparacion(f: FormLaborReparacion) {
   return {
     responsable: f.responsable,
     fecha: f.fecha,
+    hora: f.hora,
     materiales: f.lineas.flatMap((l) => {
       const cantidad = Number(l.cantidad.replace(",", "."));
       return l.insumoId && cantidad > 0 ? [{ insumoId: l.insumoId, cantidad }] : [];
@@ -45,18 +45,29 @@ export function CamposLaborReparacion({ valor, onCambio, insumos, responsables }
           <span className="mb-1.5 block text-[13px] font-semibold">
             Responsable <span className={cn("font-normal", GRIS)}>· opcional</span>
           </span>
-          <select value={valor.responsable} onChange={(e) => onCambio({ ...valor, responsable: e.target.value })} className={SELECT}>
-            <option value="">Sin asignar</option>
+          {/* Se escribe cualquier nombre (el presidente, un gasfíter externo); los operadores aparecen como sugerencia. */}
+          <Input
+            list="rep-responsables"
+            value={valor.responsable}
+            onChange={(e) => onCambio({ ...valor, responsable: e.target.value })}
+            placeholder="Nombre de quien la hace"
+            maxLength={120}
+            className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none"
+          />
+          <datalist id="rep-responsables">
             {responsables.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
+              <option key={r} value={r} />
             ))}
-          </select>
+          </datalist>
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold">Fecha</span>
-          <Input type="date" value={valor.fecha} onChange={(e) => onCambio({ ...valor, fecha: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+          <span className="mb-1.5 block text-[13px] font-semibold">
+            Fecha y hora <span className={cn("font-normal", GRIS)}>· hora opcional</span>
+          </span>
+          <div className="grid grid-cols-[minmax(0,1fr)_112px] gap-2">
+            <Input type="date" aria-label="Fecha" value={valor.fecha} onChange={(e) => onCambio({ ...valor, fecha: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+            <Input type="time" aria-label="Hora" value={valor.hora} onChange={(e) => onCambio({ ...valor, hora: e.target.value })} className="h-11 rounded-xl border-[#E4E1F0] bg-white shadow-none" />
+          </div>
         </label>
       </div>
 

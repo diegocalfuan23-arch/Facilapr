@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mensajesSocio, socios } from "@/lib/db/schema";
-import { enviarArchivo, enviarTexto } from "@/lib/whatsapp-api";
+import { credencialesFacilapr, enviarArchivo, enviarTexto } from "@/lib/whatsapp-api";
 import { adjuntoDeFila, direccionCompleta } from "@/lib/adjuntos";
 import { textoDeAdjunto, type Adjunto } from "@/lib/adjuntos-comun";
 import { credencialesDelComite } from "@/lib/whatsapp-conexion";
@@ -27,7 +27,8 @@ export async function entregarPorWhatsappSiCorresponde(socioId: string, texto: s
 
     const socio = await db.query.socios.findFirst({ where: eq(socios.id, socioId), columns: { aprId: true, telefono: true } });
     if (!socio?.telefono) return { entrega: "FALLIDA" };
-    const credenciales = await credencialesDelComite(socio.aprId);
+    // Sin número propio, la respuesta sale por el número de Facilapr, el mismo al que escribió el socio.
+    const credenciales = (await credencialesDelComite(socio.aprId)) ?? credencialesFacilapr();
     if (!credenciales) return { entrega: "FALLIDA" };
 
     const r = adjunto

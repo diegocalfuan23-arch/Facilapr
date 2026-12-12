@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { socios } from "@/lib/db/schema";
+import { boletas, socios } from "@/lib/db/schema";
 import { cortadosActuales, ordenesDelComite } from "@/lib/ordenes-datos";
 import { urlInvitacionSocio } from "@/lib/invitacion-socio";
 import type { SocioFila } from "@/components/panel/socios-tabla";
@@ -35,12 +35,30 @@ export async function datosSocios(apr: { id: string; slug: string | null }): Pro
     cortadosActuales(await ordenesDelComite(apr.id, ["COMPLETADA"]).catch(() => [])).map((o) => o.socioId)
   );
 
+  // Deuda vencida de cada arranque: boletas no anuladas, con saldo y ya pasadas de su vencimiento.
+  const vencidas = await db
+    .select({
+      socioId: boletas.socioId,
+      deuda: sql<number>`sum(${boletas.montoTotal} - ${boletas.montoPagado})::int`,
+      cantidad: sql<number>`count(*)::int`,
+      desde: sql<Date>`min(${boletas.fechaVencimiento})`,
+    })
+    .from(boletas)
+    .innerJoin(socios, eq(boletas.socioId, socios.id))
+    .where(and(eq(socios.aprId, apr.id), ne(boletas.estado, "ANULADA"), lt(boletas.montoPagado, boletas.montoTotal), lt(boletas.fechaVencimiento, new Date())))
+    .groupBy(boletas.socioId);
+  const ahora = Date.now();
+  const morosidad = new Map(
+    vencidas.map((v) => [v.socioId, { deudaVencida: v.deuda, boletasVencidas: v.cantidad, diasAtraso: Math.max(0, Math.floor((ahora - new Date(v.desde).getTime()) / 86_400_000)) }])
+  );
+
   return listado.map(({ userId, ...s }) => {
     const conCuenta = Boolean(userId) || (s.rut !== null && rutsConCuenta.has(s.rut));
     return {
       ...s,
       conCuenta,
       cortado: cortados.has(s.id),
+      ...(morosidad.get(s.id) ?? { deudaVencida: 0, boletasVencidas: 0, diasAtraso: 0 }),
       // Enlace personal de invitación: solo a quien aún no tiene cuenta, tiene
       // RUT (la cuenta se arma con él) y el comité ya definió su enlace.
       invitacionUrl: apr.slug && !conCuenta && s.rut && s.telefono ? urlInvitacionSocio(apr.slug, s.id) : null,
