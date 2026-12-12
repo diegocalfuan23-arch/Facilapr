@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
+import { AlertTriangle, Check, ClipboardList, Navigation, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { omitirLectura, registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
 import { ParadaOrden, PARADA, type Tarea } from "@/components/panel/terreno-orden";
@@ -128,6 +128,20 @@ function SinSocios({ puedeCargar }: { puedeCargar: boolean }) {
   );
 }
 
+/** Una tecla del teclado numérico, como la del teléfono. */
+function Tecla({ className, ...props }: React.ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "grid h-[clamp(40px,6.2dvh,54px)] touch-manipulation place-items-center rounded-xl bg-[#f4f3fa] text-[clamp(20px,3dvh,26px)] font-semibold tabular-nums transition-[transform,background-color] duration-100 select-none active:scale-[.96] active:bg-[#e4e0f6]",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 const MOTIVOS_CAMBIO = ["Dañado", "Detenido", "Robado", "Recambio programado"];
 
 const ETIQUETAS = ["Fuga visible", "Medidor empañado", "Tapa rota", "Medidor enterrado", "Acceso difícil", "Consumo sospechoso"];
@@ -238,36 +252,48 @@ function FormularioLectura({
       {/* Sin lectura anterior: puede ser el punto de partida del medidor. La directiva la aprueba sin cobrar nada. */}
       {!anterior && !cambio && <input type="hidden" name="comoInicial" value="on" />}
 
-      <div className="body">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 [@media(max-height:800px)]:gap-1.5 [@media(max-height:800px)]:p-2">
         {repetir && (
-          <p className="ban bad">
+          <p className="rounded-xl bg-[#ffe8ec] px-3 py-2.5 text-sm font-semibold text-[#c2132f]">
             Repetir: se rechazó {miles(repetir.valor)} m³{repetir.motivo ? ` («${repetir.motivo}»)` : ""}.
           </p>
         )}
         {children}
-        <Card size="sm" className="card" data-tour="ter-medidor">
-          <div className="top">
-            <span>Lectura, m³</span>
-            <div className="acts">
-              <Button type="button" variant={obs ? "secondary" : "outline"} size="sm" className="rounded-full" onClick={() => setHoja("obs")}>
+
+        <section data-tour="ter-medidor" className="rounded-2xl bg-white p-4 [@media(max-height:800px)]:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-muted-foreground">Lectura, m³</p>
+            <div className="flex gap-1.5">
+              <Button type="button" variant={obs ? "secondary" : "outline"} size="sm" className="h-7 rounded-full text-xs" onClick={() => setHoja("obs")}>
                 {obs ? "Observación ✓" : "Observación"}
               </Button>
               {anterior && (
-                <Button type="button" variant={cambio ? "secondary" : "outline"} size="sm" className="rounded-full" onClick={() => setHoja("medidor")}>
+                <Button type="button" variant={cambio ? "secondary" : "outline"} size="sm" className="h-7 rounded-full text-xs" onClick={() => setHoja("medidor")}>
                   {cambio ? "Medidor nuevo ✓" : "Cambió medidor"}
                 </Button>
               )}
             </div>
           </div>
-          <div className="dig" role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
-            {Array.from({ length: largo }, (_, k) => {
-              const c = valor.padStart(largo, " ")[k];
-              return (
-                <span key={k} aria-hidden className={c === " " ? "e" : undefined}>
-                  {c === " " ? "0" : c}
-                </span>
-              );
-            })}
+
+          <div className="mt-3 flex justify-center min-[900px]:hidden [@media(max-height:800px)]:mt-2" role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
+            <div className="flex gap-1.5 rounded-2xl bg-[#ECE8FD]/70 p-1.5 ring-1 ring-[#e2ddfb]">
+              {Array.from({ length: largo }, (_, k) => {
+                const c = valor.padStart(largo, " ")[k];
+                const ultimo = k === largo - 1 && valor.length > 0;
+                return (
+                  <span
+                    key={k}
+                    aria-hidden
+                    className={cn(
+                      "grid h-[clamp(40px,5.8dvh,48px)] w-10 place-items-center rounded-xl text-2xl font-extrabold tabular-nums transition-colors",
+                      c === " " ? "bg-white/70 text-[#cfc9f3]" : ultimo ? "bg-primary text-white" : "bg-white text-foreground"
+                    )}
+                  >
+                    {c === " " ? "0" : c}
+                  </span>
+                );
+              })}
+            </div>
           </div>
           <div className="campo">
             <Input
@@ -282,51 +308,61 @@ function FormularioLectura({
             />
             <span>m³</span>
           </div>
-          <div className="stats">
+
+          <div className="mt-3 grid grid-cols-3 border-t pt-3 text-center text-xs [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:pt-2">
             <div>
-              {cambio ? "Inicial nuevo" : "Anterior"}
-              <b>{cambio ? 0 : anterior ? miles(anterior.valor) : "—"}</b>
+              <p className="text-muted-foreground">{cambio ? "Inicial nuevo" : "Anterior"}</p>
+              <p className="text-base font-bold">{cambio ? ini : anterior ? miles(anterior.valor) : "—"}</p>
             </div>
             <div>
-              Consumo<b>{consumo === null || consumo < 0 ? "—" : `${miles(consumo)} m³`}</b>
+              <p className="text-muted-foreground">Consumo</p>
+              <p className={cn("flex items-center justify-center gap-1 text-base font-bold", clase === "ok" && "text-[#0b7a46]", clase === "warn" && "text-[#a86a00]", clase === "bad" && "text-[#b3122e]")}>
+                {consumo === null || consumo < 0 ? "—" : `${miles(consumo)} m³`}
+                {clase === "ok" && consumo !== null && <Check className="size-4" strokeWidth={3} aria-hidden />}
+                {(clase === "warn" || clase === "bad") && <AlertTriangle className="size-4" aria-hidden />}
+              </p>
             </div>
             <div>
-              Promedio<b>{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</b>
+              <p className="text-muted-foreground">Promedio</p>
+              <p className="text-base font-bold">{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</p>
             </div>
           </div>
-        </Card>
+          {(clase === "warn" || clase === "bad") && (
+            <p role="status" className={cn("mt-2 text-center text-xs font-medium", clase === "bad" ? "text-[#b3122e]" : "text-[#8a5a00]")}>
+              {mensaje}
+            </p>
+          )}
+        </section>
       </div>
 
-      <div className="vw">
-        <p role="status" className={cn("val", clase)}>
-          {clase === "ok" ? <Check className="size-4 shrink-0" aria-hidden /> : clase ? <AlertTriangle className="size-4 shrink-0" aria-hidden /> : null}
-          {mensaje}
-        </p>
-      </div>
-      <div className="kp">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
-          <Button key={n} type="button" variant="outline" onClick={() => tecla(n)}>
-            {n}
+      <div className="rounded-t-[28px] bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)] min-[900px]:rounded-none min-[900px]:shadow-none">
+        <div className="grid grid-cols-3 gap-1.5 min-[900px]:hidden [@media(max-height:800px)]:gap-1">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
+            <Tecla key={n} onClick={() => tecla(n)}>
+              {n}
+            </Tecla>
+          ))}
+          <Tecla onClick={() => cambiar("", obs)} aria-label="Borrar todo" className="bg-transparent text-base font-semibold text-muted-foreground active:bg-[#f4f3fa]">
+            Borrar
+          </Tecla>
+          <Tecla onClick={() => tecla("0")}>0</Tecla>
+          <Tecla onClick={() => cambiar(valor.slice(0, -1), obs)} aria-label="Borrar último dígito" className="bg-transparent text-muted-foreground active:bg-[#f4f3fa]">
+            <Delete className="size-6" strokeWidth={1.8} />
+          </Tecla>
+        </div>
+        <div className="mt-2 flex gap-2 min-[900px]:mt-0" data-tour="ter-botones">
+          <Button type="button" variant="ghost" className="h-[clamp(42px,6dvh,48px)] rounded-xl px-4 text-[15px] text-muted-foreground" onClick={onSaltar}>
+            <SkipForward />
+            Saltar
           </Button>
-        ))}
-        <Button type="button" variant="outline" onClick={() => cambiar("", obs)} style={{ fontSize: 14 }}>
-          Borrar todo
-        </Button>
-        <Button type="button" variant="outline" onClick={() => tecla("0")}>
-          0
-        </Button>
-        <Button type="button" variant="outline" aria-label="Borrar" onClick={() => cambiar(valor.slice(0, -1), obs)}>
-          <Delete className="size-6" />
-        </Button>
-      </div>
-      <div className="act" data-tour="ter-botones">
-        <Button type="button" variant="outline" className="h-12" onClick={onSaltar}>
-          <SkipForward className="size-5" aria-hidden />
-          Saltar
-        </Button>
-        <Button type="submit" className={cn("h-12", confirmar && "bg-[#b45309] hover:bg-[#b45309]/90")} disabled={!puede || pendiente}>
-          {confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
-        </Button>
+          <Button
+            type="submit"
+            className={cn("h-[clamp(42px,6dvh,48px)] flex-1 rounded-xl text-[15px] font-bold shadow-[0_10px_24px_-14px_rgb(54_7_243/.9)] disabled:shadow-none", confirmar && "bg-[#b45309] shadow-none hover:bg-[#b45309]/90")}
+            disabled={!puede || pendiente}
+          >
+            {confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
+          </Button>
+        </div>
       </div>
 
       <Sheet open={hoja !== null} onOpenChange={(v) => !v && setHoja(null)}>
@@ -726,47 +762,50 @@ export function LecturaForm({
   );
 
   const ficha = actual && (
-    <Card size="sm" className="card">
-      <span className="mb-2 w-fit rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: "#3607f3", background: "#efebff" }}>
+    <section className="rounded-2xl bg-white p-4 [@media(max-height:800px)]:p-3">
+      <span className="mb-2 block w-fit rounded-full bg-[#efebff] px-2.5 py-1 text-xs font-semibold text-[#3607f3]">
         Lectura · Labor {posicion} de {socios.length}
       </span>
-      <div className="so">
+      <div className="flex items-center gap-3">
         <AvatarSocio id={actual.id} nombre={actual.nombre} className="size-11 text-sm" />
-        <div>
-          <span className="m">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">
             {actual.numeroCliente ? `N.º ${actual.numeroCliente}` : "Sin número"}
+            {actual.medidor ? ` · Medidor ${actual.medidor}` : ""}
             {actual.rut ? ` · ${formatearRut(actual.rut)}` : ""}
             {actual.tipo === "USUARIO" ? " · Usuario" : ""}
-          </span>
-          <b>{actual.nombre}</b>
+          </p>
+          <p className="truncate text-[17px] leading-tight font-bold">{actual.nombre}</p>
         </div>
       </div>
       <div className="loc">
         <UbicacionSocioCampo key={actual.id} socioId={actual.id} nombre={actual.nombre} ubicacion={actual.ubicacion ?? null} />
       </div>
       {despues && (
-        <p className="nx">
-          Después: <b>{despues.nombre}</b>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground [@media(max-height:800px)]:hidden">
+          <Navigation className="size-3.5" aria-hidden /> Después: <b className="text-foreground">{despues.nombre}</b>
         </p>
       )}
-    </Card>
+    </section>
   );
 
   return (
     <div className="terreno">
-      <header className="hd">
-        <Button type="button" variant="ghost" size="icon" className="ib" aria-label="Menú" onClick={toggleSidebar}>
-          <Menu className="size-5" />
-        </Button>
-        <div className="t">
-          <b>{titulo}</b>
-          <span>{subtitulo}</span>
+      <header className="bg-white min-[900px]:hidden">
+        <div className="flex items-center gap-3 px-4 pt-[calc(8px+env(safe-area-inset-top))] pb-3">
+          <Button type="button" variant="secondary" size="icon" className="size-11 rounded-xl" aria-label="Menú" onClick={toggleSidebar}>
+            <Menu />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="text-lg leading-tight font-extrabold tracking-tight">{titulo}</p>
+            <p className="truncate text-xs text-muted-foreground">{subtitulo}</p>
+          </div>
+          {red}
         </div>
-        {red}
+        <div className="h-1 bg-muted" role="progressbar" aria-label="Avance de tu ruta" aria-valuenow={leidosN} aria-valuemin={0} aria-valuemax={socios.length}>
+          <div className="h-full rounded-r-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
+        </div>
       </header>
-      <div className="pb" role="progressbar" aria-label="Avance de tu ruta" aria-valuenow={leidosN} aria-valuemin={0} aria-valuemax={socios.length}>
-        <i style={{ width: `${pct}%` }} />
-      </div>
 
       <div className="zona">
         <aside className="lado">
@@ -1060,7 +1099,7 @@ export function LecturaForm({
         </section>
       </div>
 
-      <nav aria-label="Secciones" data-tour="ter-nav" className="tabs">
+      <nav aria-label="Secciones" data-tour="ter-nav" className="grid grid-cols-3 border-t bg-white pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-xs font-semibold min-[900px]:hidden [@media(max-height:800px)]:pt-1.5 [@media(max-height:800px)]:pb-2">
         {(
           [
             ["parada", "Labor", Droplets, 0],
@@ -1068,11 +1107,11 @@ export function LecturaForm({
             ["mias", "Mis lecturas", ClipboardList, nBadge],
           ] as const
         ).map(([id, texto, Icono, n]) => (
-          <Button key={id} type="button" variant="ghost" className={cn("h-auto", pestana === id && "on")} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>
+          <button key={id} type="button" className={cn("relative flex flex-col items-center gap-1 py-1", pestana === id ? "text-primary" : "text-muted-foreground")} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>
             <Icono className="size-5" aria-hidden />
             {texto}
-            {n > 0 && <span className="bd">{n}</span>}
-          </Button>
+            {n > 0 && <span className="absolute top-0 left-[calc(50%+6px)] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-destructive px-1 text-[11px] font-bold text-white">{n}</span>}
+          </button>
         ))}
       </nav>
 
