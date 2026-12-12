@@ -1,16 +1,22 @@
 "use client";
 
 import { toast } from "sonner";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Clock, Copy, Crown, Link2, Loader2, MessageCircle, Plus, Power, Search, ShieldCheck, Trash2, UserPlus, Users, Wallet, Wrench, X, Eye, NotebookPen, type LucideIcon } from "lucide-react";
+import { Check, Clock, Copy, Crown, Eye, Link2, Loader2, MessageCircle, MoreHorizontal, NotebookPen, RotateCcw, Search, ShieldCheck, UserPlus, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { generarInvitacionOperador } from "@/app/panel/lecturas/actions";
 import { cambiarRolEquipo, cancelarInvitacion, desactivarOperador, reactivarOperador, renovarInvitacion } from "@/app/panel/tecnicos/actions";
 import { iniciales, normalizarTelefono } from "@/lib/formato";
 import { enlaceWhatsApp, mensajeInvitacionTecnico, telefonoValidoParaWhatsApp } from "@/lib/whatsapp";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 type RolEquipo = "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
@@ -18,18 +24,14 @@ type RolEquipo = "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
 /** Los roles que se pueden dar según el plan: el tesorero y el revisor solo con Finanzas. */
 const rolesDisponibles = (conFinanzas: boolean): RolEquipo[] => (conFinanzas ? ["OPERADOR", "SECRETARIO", "TESORERO", "REVISOR"] : ["OPERADOR", "SECRETARIO"]);
 
-const GRIS = "text-[#5B5970]";
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
-
-const ROL: Record<RolEquipo, { nombre: string; icono: LucideIcon; tono: string; chip: string; donde: string; puede: string[] }> = {
-  TESORERO: { nombre: "Tesorero", icono: Wallet, tono: "bg-[#E6F6EF] text-[#0A7A52]", chip: "bg-[#E6F6EF] text-[#075A3C]", donde: "Panel web", puede: ["Pagos, caja y giros", "Compras, rendiciones y reportes", "Bodega e inventario"] },
-  REVISOR: { nombre: "Revisor de cuentas", icono: Eye, tono: "bg-[#FFF3E0] text-[#8A4B00]", chip: "bg-[#FFF3E0] text-[#6B3A00]", donde: "Solo lectura", puede: ["Ve pagos, caja y giros", "Ve compras, rendiciones y reportes", "No puede modificar nada"] },
-  SECRETARIO: { nombre: "Secretario", icono: NotebookPen, tono: "bg-[#E2F2FC] text-[#0A5F91]", chip: "bg-[#E2F2FC] text-[#084A71]", donde: "Panel web", puede: ["Resumen, calendario y conversaciones", "Pagos y boletas", "Lecturas e inventario"] },
-  OPERADOR: { nombre: "Operador", icono: Wrench, tono: "bg-[#ECE8FD] text-[#3A0CE3]", chip: "bg-[#ECE8FD] text-[#2A07A8]", donde: "App en terreno", puede: ["Lecturas en terreno", "Rutas y ubicación de socios", "Órdenes: cortes, reposiciones y reparaciones", "Labores del comité"] },
+const ROL: Record<RolEquipo, { nombre: string; alcance: string; icono: LucideIcon; tono: string; puede: string }> = {
+  OPERADOR: { nombre: "Operador", alcance: "App en terreno", icono: Wrench, tono: "bg-[#ECE8FD] text-[#2A07A8]", puede: "Lecturas en terreno, rutas y ubicación de socios, órdenes (cortes, reposiciones y reparaciones) y labores del comité" },
+  SECRETARIO: { nombre: "Secretario", alcance: "Panel web", icono: NotebookPen, tono: "bg-[#e3f2fd] text-[#0b4f86]", puede: "Resumen, calendario y conversaciones, pagos y boletas, lecturas e inventario" },
+  TESORERO: { nombre: "Tesorero", alcance: "Panel web", icono: Wallet, tono: "bg-[#e7f8ef] text-[#0b7a46]", puede: "Pagos, caja y giros, compras, rendiciones y reportes, bodega e inventario" },
+  REVISOR: { nombre: "Revisor de cuentas", alcance: "Solo lectura", icono: Eye, tono: "bg-muted text-muted-foreground", puede: "Ve pagos, caja, compras, rendiciones y reportes. No puede modificar nada" },
 };
 
 const fechaCorta = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", timeZone: "America/Santiago" });
-const fechaLarga = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Santiago" });
 
 export type Tecnico = {
   id: string;
@@ -57,34 +59,19 @@ export type InvitacionPendiente = {
   rol: RolEquipo;
 };
 
-type Filtro = "todos" | "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO" | "inactivos";
-
-/** Las columnas de la tabla (persona, rol, actividad, flecha): las mismas en el encabezado y en cada fila. El rol cabe entero («Revisor de cuentas»). */
-const COLUMNAS = "grid-cols-[minmax(0,1fr)_190px_170px_20px]";
-const COLUMNAS_MD = "md:grid-cols-[minmax(0,1fr)_190px_170px_20px]";
-
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-function Avatar({ t, grande }: { t: Tecnico; grande?: boolean }) {
+function InsigniaRol({ rol, className }: { rol: RolEquipo; className?: string }) {
+  const R = ROL[rol];
   return (
-    <span className={cn("flex shrink-0 items-center justify-center rounded-full font-bold", grande ? "size-12 text-[15px]" : "size-10 text-[13px]", t.activo && t.rol ? "bg-[#ECE8FD] text-[#2A07A8]" : "bg-[#F1F0F5] text-[#8F8CA3]")}>
-      {iniciales(t.nombre)}
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", R.tono, className)}>
+      <R.icono className="size-3.5" aria-hidden />
+      {R.nombre}
     </span>
   );
 }
 
-function ChipRol({ t }: { t: Tecnico }) {
-  if (!t.activo) return <span className="rounded-full bg-[#F1F0F5] px-2.5 py-1 text-xs font-semibold text-[#6E6B85]">Inactivo</span>;
-  if (!t.rol) return <span className="rounded-full bg-[#F1F0F5] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#6E6B85]">Sin cuenta</span>;
-  const r = ROL[t.rol];
-  const I = r.icono;
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", r.chip)}>
-      <I className="size-3.5" aria-hidden />
-      {r.nombre}
-    </span>
-  );
-}
+const ROJO = "text-[#c8102e] focus:text-[#c8102e]";
 
 export function TecnicosPanel({
   yo,
@@ -98,293 +85,410 @@ export function TecnicosPanel({
   /** El plan incluye Finanzas: solo entonces se puede invitar a un tesorero. */
   puedeTesorero: boolean;
 }) {
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const router = useRouter();
+  const [pestana, setPestana] = useState<"activos" | "inactivos">("activos");
+  const [filtroRol, setFiltroRol] = useState<"todos" | RolEquipo>("todos");
   const [q, setQ] = useState("");
   const [invitar, setInvitar] = useState<RolEquipo | null>(null);
-  const [gestion, setGestion] = useState<string | null>(null);
-
-  const activos = tecnicos.filter((t) => t.activo);
-  const cuenta: Record<Filtro, number> = {
-    todos: activos.length,
-    OPERADOR: activos.filter((t) => t.rol === "OPERADOR").length,
-    TESORERO: activos.filter((t) => t.rol === "TESORERO").length,
-    REVISOR: activos.filter((t) => t.rol === "REVISOR").length,
-    SECRETARIO: activos.filter((t) => t.rol === "SECRETARIO").length,
-    inactivos: tecnicos.length - activos.length,
-  };
-  const buscado = sinTildes(q.trim());
-  const lista = tecnicos.filter((t) => (filtro === "inactivos" ? !t.activo : t.activo && (filtro === "todos" || t.rol === filtro)) && (!buscado || sinTildes(`${t.nombre} ${t.correo ?? ""}`).includes(buscado)));
-  const vigentes = invitacionesPendientes.filter((i) => i.quedan > 0).length;
-  const sel = tecnicos.find((t) => t.id === gestion) ?? null;
-  const rolSugerido: RolEquipo = (rolesDisponibles(puedeTesorero) as Filtro[]).includes(filtro) ? (filtro as RolEquipo) : "OPERADOR";
-
-  const tabs: [Filtro, string][] = [
-    ["todos", "Activos"],
-    ["OPERADOR", "Operadores"],
-    ["SECRETARIO", "Secretaría"],
-    ["TESORERO", "Tesorería"],
-    ...(puedeTesorero || cuenta.REVISOR ? [["REVISOR", "Revisores"] as [Filtro, string]] : []),
-    ["inactivos", "Inactivos"],
-  ];
-
-  return (
-    <div className="mx-auto w-full max-w-[1260px]">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[28px]">Equipo</h1>
-          <p className={`mt-0.5 max-w-[560px] text-[15px] ${GRIS}`}>Quién trabaja en el comité y a qué tiene acceso. Solo entra quien tú invitas.</p>
-        </div>
-        <Button data-tour="tec-invitar" onClick={() => setInvitar("OPERADOR")} className="h-10 rounded-lg px-4 font-semibold">
-          <UserPlus className="size-4" />
-          Invitar persona
-        </Button>
-      </div>
-
-      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-5">
-        <div data-tour="tec-tabla" className={`overflow-hidden rounded-2xl bg-white ${SOMBRA}`}>
-          <div className="flex flex-col gap-2.5 border-b border-[#F0EEF6] p-4 sm:flex-row sm:items-center sm:px-5">
-            <div role="tablist" aria-label="Filtrar" className="flex gap-1 rounded-lg bg-[#F4F3F9] p-1 sm:w-[430px]">
-              {tabs.map(([k, t]) => (
-                <button key={k} role="tab" aria-selected={filtro === k} onClick={() => setFiltro(k)} className={cn("h-8 flex-auto rounded-md px-1.5 text-[12.5px] font-semibold whitespace-nowrap sm:text-[13px]", filtro === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}>
-                  {t} <span className={cn("hidden text-xs font-medium sm:inline", filtro === k ? "text-[#6B46F5]" : "text-[#A19FB2]")}>{cuenta[k]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="relative sm:ml-auto sm:w-[220px]">
-              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8B89A0]" />
-              <Input aria-label="Buscar persona" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o correo" className="h-10 rounded-lg border-[#E4E1F0] pl-9 shadow-none" />
-            </div>
-          </div>
-
-          <div className={`hidden ${COLUMNAS} gap-x-4 border-b border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid ${GRIS}`}>
-            <span>Persona</span>
-            <span>Rol</span>
-            <span>Actividad</span>
-            <span />
-          </div>
-
-          <ul className="divide-y divide-[#F3F1F8]">
-            {filtro === "todos" && !q ? (
-              <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 bg-[#FBFAFF] px-4 py-3.5 sm:px-5 ${COLUMNAS_MD}`}>
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6B46F5] to-[#3A0CE3] text-[13px] font-bold text-white">{iniciales(yo.nombre)}</span>
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2 text-[15px] font-semibold">
-                      <span className="truncate">{yo.nombre}</span>
-                      <span className="rounded-full bg-[#ECE8FD] px-2 py-0.5 text-[11px] font-semibold text-[#2A07A8]">Tú</span>
-                    </span>
-                    <span className={`block truncate text-[13px] ${GRIS}`}>{yo.correo}</span>
-                  </span>
-                </span>
-                <span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#8F4400]">
-                    <Crown className="size-3.5" aria-hidden />
-                    Administrador
-                  </span>
-                </span>
-                <span className="hidden min-w-0 md:block">
-                  <span className="block truncate text-[13px]">Dueño de la cuenta</span>
-                  <span className={`block truncate text-xs ${GRIS}`}>Acceso completo</span>
-                </span>
-                <span aria-hidden className="hidden md:block" />
-              </li>
-            ) : null}
-
-            {lista.map((t) => (
-              <li key={t.id}>
-                <button type="button" onClick={() => setGestion(t.id)} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 text-left hover:bg-[#FBFAFF] sm:px-5 ${COLUMNAS_MD}`}>
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Avatar t={t} />
-                    <span className="min-w-0">
-                      <span className={cn("block truncate text-[15px] font-semibold", !t.activo && "text-[#8F8CA3]")}>{t.nombre}</span>
-                      <span className={`block truncate text-[13px] ${GRIS}`}>{[t.cargo, t.correo].filter(Boolean).join(" · ") || "Sin correo"}</span>
-                    </span>
-                  </span>
-                  <span>
-                    <ChipRol t={t} />
-                  </span>
-                  <span className="hidden min-w-0 md:block">
-                    {t.rol ? (
-                      <>
-                        <span className="block truncate text-[13px]">{t.acceso ? `Último acceso ${t.acceso}` : "Aún no entra"}</span>
-                        <span className={`block truncate text-xs ${GRIS}`}>{t.desde ? `En el equipo desde ${fechaCorta.format(new Date(t.desde))}` : ""}</span>
-                      </>
-                    ) : (
-                      <span className={`block truncate text-xs ${GRIS}`}>Tiene ficha en Personal</span>
-                    )}
-                  </span>
-                  <ChevronRight className="hidden size-4 text-[#B4B2C4] md:block" aria-hidden />
-                </button>
-              </li>
-            ))}
-
-            {lista.length === 0 ? (
-              <li className="px-6 py-12 text-center">
-                <span aria-hidden className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ECE8FD] text-[#3A0CE3]">
-                  <Users className="size-6" />
-                </span>
-                <p className="mt-3 font-semibold">{q ? "Nadie coincide con la búsqueda" : filtro === "inactivos" ? "No hay personas inactivas" : "Aún no hay nadie aquí"}</p>
-                {!q && filtro !== "inactivos" ? (
-                  <Button onClick={() => setInvitar(rolSugerido)} className="mt-4 h-10 rounded-lg font-semibold">
-                    <Plus className="size-4" />
-                    Invitar
-                  </Button>
-                ) : null}
-              </li>
-            ) : null}
-          </ul>
-
-          {lista.length > 0 && filtro !== "inactivos" ? (
-            <button type="button" onClick={() => setInvitar(rolSugerido)} className="flex w-full items-center gap-3 border-t border-[#F3F1F8] px-4 py-3 text-left text-[13px] font-semibold text-[#2A07A8] hover:bg-[#FBFAFF] sm:px-5">
-              <span aria-hidden className="flex size-10 items-center justify-center rounded-full border-[1.5px] border-dashed border-[#C9BCFB]">
-                <Plus className="size-4" />
-              </span>
-              Invitar a otra persona
-            </button>
-          ) : null}
-        </div>
-
-        <section className={`rounded-2xl bg-white p-4 sm:p-5 ${SOMBRA}`}>
-          <p className="flex items-center gap-2 text-[14px] font-semibold">
-            <ShieldCheck className="size-4 text-[#3A0CE3]" aria-hidden />
-            Roles y accesos
-          </p>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {rolesDisponibles(puedeTesorero)
-              .map((k) => {
-                const r = ROL[k];
-                const I = r.icono;
-                return (
-                  <li key={k} className="flex gap-3 rounded-xl p-3 ring-1 ring-[#F0EEF6]">
-                    <span aria-hidden className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", r.tono)}>
-                      <I className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-semibold">
-                        {r.nombre} <span className={`text-xs font-normal ${GRIS}`}>· {r.donde}</span>
-                      </p>
-                      <p className={`mt-0.5 text-xs leading-relaxed ${GRIS}`}>{r.puede.join(" · ")}</p>
-                    </div>
-                  </li>
-                );
-              })}
-          </ul>
-          <p className={`mt-3 text-xs ${GRIS}`}>Desactivar a alguien le quita el acceso al instante. Su historial se mantiene.</p>
-        </section>
-        </div>
-
-        <aside aria-label="Invitaciones" className="space-y-5 lg:sticky lg:top-4">
-          <section data-tour="tec-invitaciones" aria-labelledby="inv-titulo">
-            <div className="mb-2.5 flex items-baseline justify-between px-1">
-              <h2 id="inv-titulo" className="flex items-center gap-2 text-[15px] font-semibold">
-                Invitaciones
-                {vigentes ? <span className="rounded-full bg-[#FFF3E0] px-2 py-0.5 text-xs font-semibold text-[#8A4B00]">{vigentes} sin usar</span> : null}
-              </h2>
-              <button type="button" onClick={() => setInvitar("OPERADOR")} className="text-[13px] font-semibold text-[#2A07A8] hover:underline">
-                + Nueva
-              </button>
-            </div>
-            <div className={`overflow-hidden rounded-2xl bg-white ${SOMBRA}`}>
-              {invitacionesPendientes.length ? (
-                <ul className="divide-y divide-[#F3F1F8]">
-                  {invitacionesPendientes.map((i) => (
-                    <FilaInvitacion key={i.id} i={i} />
-                  ))}
-                </ul>
-              ) : (
-                <p className={`px-6 py-8 text-center text-sm ${GRIS}`}>No hay invitaciones pendientes.</p>
-              )}
-            </div>
-          </section>
-
-        </aside>
-      </div>
-
-      {invitar ? <Invitar rolInicial={invitar} puedeTesorero={puedeTesorero} onCerrar={() => setInvitar(null)} /> : null}
-      {sel ? (
-        <Gestionar
-          t={sel}
-          puedeTesorero={puedeTesorero}
-          onCerrar={() => setGestion(null)}
-          onInvitar={(rol) => {
-            setGestion(null);
-            setInvitar(rol);
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function FilaInvitacion({ i }: { i: InvitacionPendiente }) {
-  const router = useRouter();
+  const [cambiando, setCambiando] = useState<Tecnico | null>(null);
+  const [desactivando, setDesactivando] = useState<Tecnico | null>(null);
+  const [verRoles, setVerRoles] = useState(false);
   const [trabajando, iniciar] = useTransition();
-  const [copiado, setCopiado] = useState(false);
-  const vencida = i.quedan <= 0;
-  const r = ROL[i.rol];
-  const I = r.icono;
 
-  async function copiar() {
+  const cuentas = tecnicos.filter((t) => t.rol !== null);
+  const fichas = tecnicos.filter((t) => t.rol === null);
+  const conteo = { activos: cuentas.filter((t) => t.activo).length + 1 + invitacionesPendientes.length, inactivos: cuentas.filter((t) => !t.activo).length };
+
+  const buscado = sinTildes(q.trim());
+  const coincide = (texto: string) => !buscado || sinTildes(texto).includes(buscado);
+  const delRol = (rol: RolEquipo | null) => filtroRol === "todos" || rol === filtroRol;
+
+  const miembros = cuentas.filter((t) => (pestana === "activos" ? t.activo : !t.activo) && delRol(t.rol) && coincide(`${t.nombre} ${t.correo ?? ""}`));
+  const invitaciones = pestana === "activos" ? invitacionesPendientes.filter((i) => delRol(i.rol) && coincide(ROL[i.rol].nombre)) : [];
+  const sinAcceso = pestana === "activos" && filtroRol === "todos" ? fichas.filter((t) => coincide(`${t.nombre} ${t.correo ?? ""} ${t.cargo ?? ""}`)) : [];
+  const yoVisible = pestana === "activos" && filtroRol === "todos" && coincide(`${yo.nombre} ${yo.correo}`);
+  const hayAlgo = miembros.length + invitaciones.length + sinAcceso.length > 0 || yoVisible;
+  const rolSugerido: RolEquipo = filtroRol === "todos" ? "OPERADOR" : filtroRol;
+
+  const roles = useMemo(() => rolesDisponibles(puedeTesorero), [puedeTesorero]);
+
+  function hacer(accion: () => Promise<{ ok: boolean; error?: string }>, aviso: string, despues?: () => void) {
+    iniciar(async () => {
+      const r = await accion();
+      if (r.ok) {
+        toast.success(aviso);
+        router.refresh();
+        despues?.();
+      } else toast.error(r.error ?? "No pudimos completar la acción.");
+    });
+  }
+
+  async function copiar(enlace: string) {
     try {
-      await navigator.clipboard.writeText(i.enlace);
+      await navigator.clipboard.writeText(enlace);
       toast.success("Enlace de invitación copiado");
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 1600);
     } catch {
       toast.error("No se pudo copiar. Selecciona el enlace y cópialo a mano.");
     }
   }
 
-  function hacer(accion: () => Promise<{ ok: boolean }>, aviso: string) {
-    iniciar(async () => {
-      await accion();
-      toast.success(aviso);
-      router.refresh();
-    });
-  }
-
   return (
-    <li className="flex items-start gap-3 px-4 py-3.5">
-      <span aria-hidden className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg", vencida ? "bg-[#F1F0F5] text-[#8F8CA3]" : r.tono)}>
-        <I className="size-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className={cn("truncate text-[14px] font-semibold", vencida && "text-[#8F8CA3]")}>{r.nombre}</p>
-          <span className={cn("flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", vencida ? "bg-[#F1F0F5] text-[#6E6B85]" : i.quedan <= 2 ? "bg-[#FFF3E0] text-[#8A4B00]" : "bg-[#E2F2FC] text-[#0A5F91]")}>
-            <Clock className="size-3" aria-hidden />
-            {vencida ? "Vencida" : `Vence en ${i.quedan} ${i.quedan === 1 ? "día" : "días"}`}
-          </span>
+    <div className="mx-auto w-full max-w-5xl pb-28 sm:pb-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] sm:text-[32px]">Equipo</h1>
+          <p className="mt-1 text-[15px] text-muted-foreground">Quién trabaja en el comité y a qué tiene acceso. Solo entra quien tú invitas.</p>
         </div>
-        <p className={`mt-0.5 flex items-center gap-1 truncate text-xs ${GRIS}`}>
-          <Link2 className="size-3 shrink-0" aria-hidden />
-          Enlace para compartir
-        </p>
-        <div className="mt-2 flex items-center gap-1.5">
-          {vencida ? (
-            <Button type="button" variant="outline" disabled={trabajando} onClick={() => hacer(() => renovarInvitacion(i.id), "Invitación renovada por 7 días")} className="h-8 rounded-lg border-[#E4E1F0] bg-white px-3 text-xs font-semibold">
-              {trabajando ? <Loader2 className="size-3.5 animate-spin" /> : <Clock className="size-3.5" />}
-              Renovar 7 días
-            </Button>
-          ) : (
-            <Button type="button" variant="outline" onClick={copiar} className="h-8 rounded-lg border-[#E4E1F0] bg-white px-3 text-xs font-semibold">
-              {copiado ? <Check className="size-3.5 text-[#0A9B68]" /> : <Copy className="size-3.5" />}
-              {copiado ? "Copiado" : "Copiar enlace"}
-            </Button>
-          )}
-          <span className={`ml-auto text-[11px] ${GRIS}`}>{vencida ? `venció el ${fechaCorta.format(new Date(i.expira))}` : `creada el ${fechaCorta.format(new Date(i.creada))}`}</span>
-          <Button type="button" variant="ghost" size="icon" aria-label="Cancelar invitación" title="Cancelar invitación" disabled={trabajando} onClick={() => hacer(() => cancelarInvitacion(i.id), "Invitación cancelada")} className="size-8 rounded-lg text-[#8F8CA3] hover:bg-[#FDF3F3] hover:text-[#A32020]">
-            <Trash2 className="size-3.5" />
-          </Button>
+        <Button data-tour="tec-invitar" className="h-11 rounded-xl px-5 max-sm:hidden" onClick={() => setInvitar("OPERADOR")}>
+          <UserPlus /> Invitar persona
+        </Button>
+      </div>
+
+      <div data-tour="tec-tabla" className="mt-6 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
+        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
+          <Tabs value={pestana} onValueChange={(v) => setPestana(v as typeof pestana)}>
+            <TabsList className="h-10 w-full sm:w-auto">
+              <TabsTrigger value="activos" className="flex-1 px-4">
+                Activos <span className="ml-1 text-muted-foreground tabular-nums">{conteo.activos}</span>
+              </TabsTrigger>
+              <TabsTrigger value="inactivos" className="flex-1 px-4">
+                Inactivos <span className="ml-1 text-muted-foreground tabular-nums">{conteo.inactivos}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div className="flex flex-1 gap-2">
+            <Select value={filtroRol} onValueChange={(v) => setFiltroRol(v as typeof filtroRol)}>
+              <SelectTrigger className="h-10 w-[160px] flex-none" aria-label="Filtrar por rol">
+                <SelectValue>{(v: string | null) => (v && v !== "todos" ? ROL[v as RolEquipo].nombre : "Todos los roles")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los roles</SelectItem>
+                {roles.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {ROL[r].nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o correo" className="h-10 pl-9" aria-label="Buscar persona" />
+            </div>
+          </div>
+        </div>
+
+        {!hayAlgo && (
+          <p className="px-6 py-14 text-center text-sm text-muted-foreground">
+            {q || filtroRol !== "todos" ? "Nadie coincide con la búsqueda." : pestana === "inactivos" ? "No hay personas desactivadas." : "Aún no hay nadie aquí."}
+          </p>
+        )}
+
+        {(miembros.length > 0 || yoVisible) && (
+          <Grupo titulo={pestana === "activos" ? "Con acceso" : "Desactivados"} n={miembros.length + (yoVisible ? 1 : 0)}>
+            {yoVisible && (
+              <Fila
+                nombre={yo.nombre}
+                sub={yo.correo}
+                tu
+                rol={
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1d6] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-[#8a5a00]">
+                    <Crown className="size-3.5" aria-hidden />
+                    Administrador
+                  </span>
+                }
+                actividad="Dueño de la cuenta"
+                accion={<span className="size-9" />}
+              />
+            )}
+            {miembros.map((t) => (
+              <Fila
+                key={t.id}
+                nombre={t.nombre}
+                sub={[t.cargo, t.correo].filter(Boolean).join(" · ") || "Sin correo"}
+                activo={t.activo}
+                rol={t.activo && t.rol ? <InsigniaRol rol={t.rol} /> : <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Inactivo</span>}
+                actividad={t.acceso ? `Último acceso ${t.acceso}` : "Aún no entra"}
+                detalle={t.desde ? `En el equipo desde ${fechaCorta.format(new Date(t.desde))}` : undefined}
+                accion={
+                  t.activo ? (
+                    <Menu nombre={t.nombre}>
+                      <DropdownMenuItem onClick={() => setCambiando(t)}>Cambiar rol</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setDesactivando(t)} className={ROJO}>
+                        Desactivar acceso
+                      </DropdownMenuItem>
+                    </Menu>
+                  ) : (
+                    <Button variant="outline" size="sm" className="rounded-full" disabled={trabajando} onClick={() => hacer(() => reactivarOperador(t.id), `${t.nombre} fue reactivado`)}>
+                      <RotateCcw /> Reactivar
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </Grupo>
+        )}
+
+        {invitaciones.length > 0 && (
+          <div data-tour="tec-invitaciones">
+            <Grupo titulo="Invitaciones pendientes" n={invitaciones.length}>
+              {invitaciones.map((i) => {
+                const vencida = i.quedan <= 0;
+                return (
+                  <Fila
+                    key={i.id}
+                    nombre={ROL[i.rol].nombre}
+                    sub="Enlace para compartir · sirve una sola vez"
+                    invitacion
+                    activo={!vencida}
+                    rol={<InsigniaRol rol={i.rol} className={vencida ? "bg-muted text-muted-foreground" : undefined} />}
+                    actividad={vencida ? `Venció el ${fechaCorta.format(new Date(i.expira))}` : `Vence en ${i.quedan} ${i.quedan === 1 ? "día" : "días"}`}
+                    detalle={`Creada el ${fechaCorta.format(new Date(i.creada))}`}
+                    accion={
+                      <Menu nombre={`la invitación de ${ROL[i.rol].nombre.toLowerCase()}`}>
+                        {vencida ? (
+                          <DropdownMenuItem onClick={() => hacer(() => renovarInvitacion(i.id), "Invitación renovada por 7 días")}>Renovar 7 días</DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem onClick={() => void copiar(i.enlace)}>Copiar enlace</DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => hacer(() => cancelarInvitacion(i.id), "Invitación cancelada")} className={ROJO}>
+                          Cancelar invitación
+                        </DropdownMenuItem>
+                      </Menu>
+                    }
+                  />
+                );
+              })}
+            </Grupo>
+          </div>
+        )}
+
+        {sinAcceso.length > 0 && (
+          <Grupo titulo="Personal sin acceso" n={sinAcceso.length} pista="Tienen ficha en Personal, pero no entran al sistema">
+            {sinAcceso.map((t) => (
+              <Fila
+                key={t.id}
+                nombre={t.nombre}
+                sub={[t.cargo, t.correo].filter(Boolean).join(" · ")}
+                activo={false}
+                rol={<span className="text-xs text-muted-foreground">Sin acceso</span>}
+                actividad="Tiene ficha en Personal"
+                accion={
+                  <Button variant="outline" size="sm" className="rounded-full" onClick={() => setInvitar("OPERADOR")}>
+                    <UserPlus /> Dar acceso
+                  </Button>
+                }
+              />
+            ))}
+          </Grupo>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-xs text-muted-foreground">
+          <span>Desactivar a alguien le quita el acceso al instante. Su historial se mantiene.</span>
+          <button type="button" onClick={() => setVerRoles(true)} className="flex items-center gap-1 font-semibold text-primary">
+            <ShieldCheck className="size-3.5" aria-hidden /> Qué puede hacer cada rol
+          </button>
         </div>
       </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/90 p-3 backdrop-blur sm:hidden">
+        <Button className="h-12 w-full rounded-xl text-[15px]" onClick={() => setInvitar(rolSugerido)}>
+          <UserPlus /> Invitar persona
+        </Button>
+      </div>
+
+      {invitar ? <Invitar rolInicial={invitar} roles={roles} onCerrar={() => setInvitar(null)} /> : null}
+
+      <Dialog open={cambiando !== null} onOpenChange={(v) => !v && setCambiando(null)}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+          {cambiando ? (
+            <CambiarRol
+              t={cambiando}
+              roles={roles}
+              trabajando={trabajando}
+              onGuardar={(rol) =>
+                hacer(() => cambiarRolEquipo(cambiando.id, rol), `${cambiando.nombre.split(" ")[0]} ahora es ${ROL[rol].nombre.toLowerCase()}`, () => setCambiando(null))
+              }
+              onCerrar={() => setCambiando(null)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={desactivando !== null} onOpenChange={(v) => !v && setDesactivando(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>¿Desactivar a {desactivando?.nombre}?</DialogTitle>
+            <DialogDescription>No podrá entrar al panel ni a la app, y se cierra su sesión. Sus lecturas, pagos y labores se mantienen y puedes reactivarla cuando quieras.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDesactivando(null)} disabled={trabajando}>
+              Cancelar
+            </Button>
+            <Button
+              className="bg-[#c8102e] text-white hover:bg-[#a50d26]"
+              disabled={trabajando}
+              onClick={() => desactivando && hacer(() => desactivarOperador(desactivando.id), `${desactivando.nombre} fue desactivado`, () => setDesactivando(null))}
+            >
+              {trabajando ? <Loader2 className="animate-spin" /> : null}
+              Desactivar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={verRoles} onOpenChange={setVerRoles}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Qué puede hacer cada rol</DialogTitle>
+            <DialogDescription>El administrador tiene acceso completo. Los demás ven solo lo de su rol.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            {roles.map((r) => (
+              <TarjetaRol key={r} rol={r} />
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Grupo({ titulo, n, pista, children }: { titulo: string; n: number; pista?: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="flex items-baseline gap-2 border-b bg-muted/40 px-5 py-2">
+        <h2 className="text-[13px] font-bold">{titulo}</h2>
+        <span className="text-xs text-muted-foreground tabular-nums">{n}</span>
+        {pista ? <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">{pista}</span> : null}
+      </div>
+      <ul className="divide-y">{children}</ul>
+    </section>
+  );
+}
+
+function Menu({ nombre, children }: { nombre: string; children: React.ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9" aria-label={`Acciones para ${nombre}`} />}>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Fila({
+  nombre,
+  sub,
+  tu,
+  activo = true,
+  invitacion,
+  rol,
+  actividad,
+  detalle,
+  accion,
+}: {
+  nombre: string;
+  sub?: string;
+  tu?: boolean;
+  activo?: boolean;
+  invitacion?: boolean;
+  rol: React.ReactNode;
+  actividad: string;
+  detalle?: string;
+  accion: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1fr)_170px_minmax(0,210px)_128px] sm:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar className="size-10 flex-none">
+          <AvatarFallback className={cn("text-xs font-bold", tu ? "bg-primary text-white" : activo ? "bg-[#ECE8FD] text-[#2A07A8]" : "bg-muted text-muted-foreground")}>
+            {invitacion ? <Link2 className="size-4" aria-hidden /> : iniciales(nombre)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-[15px] font-semibold">
+            <span className={cn("truncate", !activo && !invitacion && "text-muted-foreground")}>{nombre}</span>
+            {tu ? <span className="flex-none rounded-full bg-[#ECE8FD] px-2 py-0.5 text-[11px] font-bold text-primary">Tú</span> : null}
+          </p>
+          {sub ? <p className="truncate text-[13px] text-muted-foreground">{sub}</p> : null}
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:hidden">
+            {rol}
+            <span className="text-xs text-muted-foreground">{actividad}</span>
+          </div>
+        </div>
+      </div>
+      <div className="max-sm:hidden">{rol}</div>
+      <div className="min-w-0 text-[13px] text-muted-foreground max-sm:hidden">
+        <span className="block truncate">{actividad}</span>
+        {detalle ? <span className="block truncate text-xs">{detalle}</span> : null}
+      </div>
+      <div className="flex flex-none justify-end">{accion}</div>
     </li>
   );
 }
 
+function TarjetaRol({ rol, opcion }: { rol: RolEquipo; opcion?: boolean }) {
+  const R = ROL[rol];
+  return (
+    <label
+      htmlFor={opcion ? `rol-${rol}` : undefined}
+      className={cn("flex gap-3 rounded-xl border p-3.5 transition-colors", opcion && "cursor-pointer hover:bg-muted/40 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60")}
+    >
+      <span className={cn("grid size-9 flex-none place-items-center rounded-lg", R.tono)}>
+        <R.icono className="size-4" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-sm font-bold">{R.nombre}</span>
+          <span className="text-xs text-muted-foreground">{R.alcance}</span>
+        </span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{R.puede}</span>
+      </span>
+      {opcion ? <RadioGroupItem id={`rol-${rol}`} value={rol} className="mt-1" /> : null}
+    </label>
+  );
+}
+
+function ElegirRol({ valor, roles, onCambio }: { valor: RolEquipo; roles: RolEquipo[]; onCambio: (r: RolEquipo) => void }) {
+  return (
+    <RadioGroup value={valor} onValueChange={(v) => onCambio(v as RolEquipo)} className="gap-2" aria-label="Rol">
+      {roles.map((r) => (
+        <TarjetaRol key={r} rol={r} opcion />
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** Cambiar el rol de alguien que ya tiene cuenta. */
+function CambiarRol({ t, roles, trabajando, onGuardar, onCerrar }: { t: Tecnico; roles: RolEquipo[]; trabajando: boolean; onGuardar: (r: RolEquipo) => void; onCerrar: () => void }) {
+  const [rol, setRol] = useState<RolEquipo>(t.rol ?? "OPERADOR");
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Cambiar rol de {t.nombre}</DialogTitle>
+        <DialogDescription>El cambio aplica desde su próximo ingreso.</DialogDescription>
+      </DialogHeader>
+      <ElegirRol valor={rol} roles={roles} onCambio={setRol} />
+      <DialogFooter>
+        <Button variant="outline" onClick={onCerrar} disabled={trabajando}>
+          Cancelar
+        </Button>
+        <Button disabled={trabajando || rol === t.rol} onClick={() => onGuardar(rol)}>
+          {trabajando ? <Loader2 className="animate-spin" /> : null}
+          Guardar
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 /** Invitar: se elige el rol, se crea el enlace y se comparte por WhatsApp o copiándolo. */
-function Invitar({ rolInicial, puedeTesorero, onCerrar }: { rolInicial: RolEquipo; puedeTesorero: boolean; onCerrar: () => void }) {
+function Invitar({ rolInicial, roles, onCerrar }: { rolInicial: RolEquipo; roles: RolEquipo[]; onCerrar: () => void }) {
   const router = useRouter();
   const [rol, setRol] = useState<RolEquipo>(rolInicial);
   const [url, setUrl] = useState<string | null>(null);
@@ -426,222 +530,79 @@ function Invitar({ rolInicial, puedeTesorero, onCerrar }: { rolInicial: RolEquip
 
   return (
     <Dialog open onOpenChange={(v) => !v && cerrar()}>
-      <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[520px] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">
-        <div className="flex items-start gap-3 border-b border-[#F0EEF6] px-6 pt-5 pb-4">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#ECE8FD] text-[#3A0CE3]">
-            <UserPlus className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="text-lg font-semibold">{url ? "Invitación lista" : "Invitar al equipo"}</DialogTitle>
-            <p className={`mt-0.5 text-[13px] ${GRIS}`}>{url ? "Compártela. Sirve una sola vez y vence en 7 días." : "La persona crea su cuenta con el enlace. Solo entra quien tú invitas."}</p>
-          </div>
-          <DialogClose aria-label="Cerrar" className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#5B5970] hover:bg-[#F4F3F9]">
-            <X className="size-[18px]" />
-          </DialogClose>
-        </div>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-2xl sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{url ? "Invitación lista" : "Invitar persona"}</DialogTitle>
+          <DialogDescription>{url ? "Compártela. Sirve una sola vez y vence en 7 días." : "La persona crea su cuenta y su contraseña con un enlace. Solo entra quien tú invitas."}</DialogDescription>
+        </DialogHeader>
 
         {!url ? (
-          <div className="overflow-y-auto px-6 py-5">
-            <div role="radiogroup" aria-label="Rol" className="grid gap-2.5 sm:grid-cols-2">
-              {rolesDisponibles(puedeTesorero)
-                .map((k) => {
-                  const r = ROL[k];
-                  const I = r.icono;
-                  const on = rol === k;
-                  return (
-                    <button key={k} type="button" role="radio" aria-checked={on} onClick={() => setRol(k)} className={cn("rounded-xl border p-3.5 text-left transition-colors", on ? "border-[#3A0CE3] bg-[#F7F5FF] ring-1 ring-[#3A0CE3]" : "border-[#E9E6F2] hover:bg-[#FBFAFE]")}>
-                      <span className="flex items-center gap-2.5">
-                        <span aria-hidden className={cn("flex size-9 items-center justify-center rounded-lg", r.tono)}>
-                          <I className="size-[18px]" />
-                        </span>
-                        <span>
-                          <span className={cn("block text-[15px] font-semibold", on && "text-[#2A07A8]")}>{r.nombre}</span>
-                          <span className={`block text-xs ${GRIS}`}>{r.donde}</span>
-                        </span>
-                      </span>
-                      <ul className={`mt-2.5 space-y-1 text-xs ${GRIS}`}>
-                        {r.puede.map((x) => (
-                          <li key={x} className="flex items-center gap-1.5">
-                            <Check className="size-3 shrink-0 text-[#0A9B68]" aria-hidden />
-                            {x}
-                          </li>
-                        ))}
-                      </ul>
-                    </button>
-                  );
-                })}
-            </div>
+          <div className="grid gap-2">
+            <Label>Rol</Label>
+            <ElegirRol valor={rol} roles={roles} onCambio={setRol} />
           </div>
         ) : (
-          <div className="space-y-4 overflow-y-auto px-6 py-5">
-            <div className="rounded-xl bg-[#F7F5FF] p-4">
-              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", ROL[rol].chip)}>{ROL[rol].nombre}</span>
-              <div className="mt-3 flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2.5 ring-1 ring-[#E4DEFA]">
-                <Link2 className="size-4 shrink-0 text-[#6B46F5]" aria-hidden />
-                <span title={url} className="min-w-0 flex-1 truncate font-mono text-[13px]">
-                  {url}
-                </span>
-                <Button type="button" variant="ghost" onClick={copiar} className="h-8 shrink-0 rounded-md px-2.5 text-[13px] font-semibold text-[#2A07A8]">
-                  {copiado ? <Check className="size-4" /> : <Copy className="size-4" />}
-                  {copiado ? "Copiado" : "Copiar"}
-                </Button>
+          <div className="grid gap-4">
+            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-muted/50 px-3 py-2.5 ring-1 ring-border">
+              <Link2 className="size-4 shrink-0 text-primary" aria-hidden />
+              <span title={url} className="min-w-0 flex-1 truncate font-mono text-[13px]">
+                {url}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={copiar} className="shrink-0 font-semibold text-primary">
+                {copiado ? <Check /> : <Copy />}
+                {copiado ? "Copiado" : "Copiar"}
+              </Button>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="inv-tel">
+                Celular con WhatsApp <span className="font-normal text-muted-foreground">(opcional)</span>
+              </Label>
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">+56 9</span>
+                <Input id="inv-tel" type="tel" inputMode="numeric" autoComplete="tel-national" value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="5550 3380" aria-invalid={telefonoMalo} className="pl-14 tabular-nums" />
+              </div>
+              <p className={cn("text-xs", telefonoMalo ? "font-medium text-[#c8102e]" : "text-muted-foreground")}>{telefonoMalo ? "Revisa el número: no parece un teléfono válido." : "Sin teléfono, WhatsApp te deja elegir el contacto."}</p>
+            </div>
+
+            <div className="rounded-xl bg-[#efe7de] p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#54656f]">
+                <MessageCircle className="size-3.5 text-[#1faa63]" aria-hidden /> Así le llegará
+              </p>
+              <div className="max-w-[92%] rounded-lg rounded-tl-none bg-white px-3 py-2 text-[13px] leading-snug whitespace-pre-line text-[#111] shadow-xs">
+                {mensajeInvitacionTecnico(comite, url, rol)}
               </div>
             </div>
-            <label className="block">
-              <span className="text-[13px] font-semibold">
-                Teléfono <span className={`font-normal ${GRIS}`}>(opcional)</span>
-              </span>
-              <Input inputMode="tel" placeholder="9 1234 5678" value={telefono} onChange={(e) => setTelefono(e.target.value)} aria-invalid={telefonoMalo} className="mt-1.5 h-11 rounded-xl border-[#E4E1F0] shadow-none" />
-              <span className={cn("mt-1.5 block text-xs", telefonoMalo ? "text-[#A32020]" : GRIS)}>{telefonoMalo ? "Revisa el número: no parece un teléfono válido." : "Sin teléfono, WhatsApp te deja elegir el contacto."}</span>
-            </label>
-            <Button type="button" variant="outline" disabled={telefonoMalo} onClick={() => window.open(enlaceWhatsApp(telefonoNormalizado, mensajeInvitacionTecnico(comite, url, rol)), "_blank", "noopener")} className="h-11 w-full rounded-xl border-[#CDEFD9] bg-[#F2FBF5] font-semibold text-[#0A7A52] hover:bg-[#E6F6EF]">
-              <MessageCircle className="size-4" />
-              Enviar por WhatsApp
-            </Button>
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-[#F0EEF6] bg-[#FAFAFD] px-6 py-3.5">
+        <DialogFooter>
           {url ? (
-            <Button type="button" onClick={cerrar} className="h-11 rounded-xl px-5 font-semibold">
-              Listo
-            </Button>
+            <>
+              <Button type="button" variant="outline" onClick={cerrar}>
+                Listo
+              </Button>
+              <Button
+                type="button"
+                disabled={telefonoMalo}
+                onClick={() => window.open(enlaceWhatsApp(telefonoNormalizado, mensajeInvitacionTecnico(comite, url, rol)), "_blank", "noopener")}
+                className="bg-[#1faa63] text-white hover:bg-[#178f53]"
+              >
+                <MessageCircle /> Enviar por WhatsApp
+              </Button>
+            </>
           ) : (
             <>
-              <Button type="button" variant="ghost" onClick={cerrar} disabled={generando} className="h-11 rounded-xl font-semibold text-[#46435C]">
+              <Button type="button" variant="outline" onClick={cerrar} disabled={generando}>
                 Cancelar
               </Button>
-              <Button type="button" onClick={crear} disabled={generando} className="h-11 rounded-xl px-5 font-semibold">
-                {generando ? <Loader2 className="animate-spin" /> : <Link2 className="size-4" />}
+              <Button type="button" onClick={crear} disabled={generando}>
+                {generando ? <Loader2 className="animate-spin" /> : <Clock />}
                 Crear enlace
               </Button>
             </>
           )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** La ficha de una persona: su rol, su último acceso y desactivarla o reactivarla. */
-function Gestionar({ t, puedeTesorero, onCerrar, onInvitar }: { t: Tecnico; puedeTesorero: boolean; onCerrar: () => void; onInvitar: (rol: RolEquipo) => void }) {
-  const router = useRouter();
-  const [confirmar, setConfirmar] = useState(false);
-  const [trabajando, iniciar] = useTransition();
-
-  function hacer(accion: () => Promise<{ ok: boolean; error?: string }>, aviso: string, cerrar: boolean) {
-    iniciar(async () => {
-      const r = await accion();
-      if (r.ok) {
-        toast.success(aviso);
-        router.refresh();
-        if (cerrar) onCerrar();
-      } else toast.error(r.error ?? "No pudimos completar la acción.");
-    });
-  }
-
-  const primer = t.nombre.split(" ")[0];
-  const datos: [string, string][] = [
-    ["En el equipo desde", t.desde ? fechaLarga.format(new Date(t.desde)) : "—"],
-    ["Último acceso", t.rol ? (t.acceso ?? "Nunca") : "—"],
-    ["Cargo", t.cargo ?? "—"],
-    ["Cuenta", t.rol ? (t.activo ? "Con acceso" : "Desactivada") : "Sin cuenta"],
-  ];
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
-      <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[92dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[480px] sm:max-w-[480px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">
-        <div className="flex items-start gap-3 px-6 pt-5 pb-4">
-          <Avatar t={t} grande />
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-lg font-semibold">{t.nombre}</DialogTitle>
-            <p className={`truncate text-[13px] ${GRIS}`}>{t.correo ?? "Sin correo"}</p>
-          </div>
-          <DialogClose aria-label="Cerrar" className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#5B5970] hover:bg-[#F4F3F9]">
-            <X className="size-[18px]" />
-          </DialogClose>
-        </div>
-
-        <dl className="mx-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-[#F0EEF6] ring-1 ring-[#F0EEF6]">
-          {datos.map(([l, v]) => (
-            <div key={l} className="bg-white px-3.5 py-2.5">
-              <dt className="text-[11px] text-[#5B5970]">{l}</dt>
-              <dd className="mt-0.5 truncate text-[13px] font-semibold">{v}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <div className="space-y-4 overflow-y-auto px-6 py-5">
-          {t.rol === null ? (
-            <div className="rounded-xl bg-[#F8F7FC] p-4 text-[13px]">
-              <p className="font-semibold">Tiene ficha en Personal, pero no cuenta</p>
-              <p className={`mt-1 ${GRIS}`}>No entra al panel. Si necesita acceso, invítala.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {rolesDisponibles(puedeTesorero).map((k) => (
-                  <Button key={k} type="button" variant="outline" onClick={() => onInvitar(k)} className="h-9 rounded-lg border-[#E4E1F0] bg-white font-semibold">
-                    <UserPlus className="size-4" />
-                    Como {k === "REVISOR" ? "revisor" : ROL[k].nombre.toLowerCase()}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <p className="text-[13px] font-semibold">Rol</p>
-              {t.activo ? (
-                <div role="radiogroup" aria-label="Rol" className={cn("mt-1.5 grid gap-1 rounded-xl bg-[#F4F3F9] p-1", puedeTesorero ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
-                  {rolesDisponibles(puedeTesorero).map((k) => {
-                    const I = ROL[k].icono;
-                    return (
-                      <button key={k} type="button" role="radio" aria-checked={t.rol === k} disabled={!t.activo || trabajando} onClick={() => t.rol !== k && hacer(() => cambiarRolEquipo(t.id, k), `${primer} ahora es ${ROL[k].nombre.toLowerCase()}`, false)} className={cn("flex h-10 items-center justify-center gap-2 rounded-lg text-[13px] font-semibold disabled:opacity-50", t.rol === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}>
-                        <I className="size-4" aria-hidden />
-                        {k === "REVISOR" ? "Revisor" : ROL[k].nombre}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="mt-1.5">
-                  <ChipRol t={t} />
-                </p>
-              )}
-              <p className={`mt-1.5 text-xs ${GRIS}`}>Puede: {ROL[t.rol].puede.join(" · ").toLowerCase()}.</p>
-            </div>
-          )}
-
-          {confirmar ? (
-            <div className="rounded-xl bg-[#FDF3F3] p-4 text-[13px] text-[#7A1A1A]">
-              <p className="font-semibold">¿Desactivar a {primer}?</p>
-              <p className="mt-1">No podrá entrar al panel ni a la app, y se cierra su sesión. Sus lecturas, pagos y labores se mantienen.</p>
-              <div className="mt-3 flex gap-2">
-                <Button type="button" variant="ghost" onClick={() => setConfirmar(false)} disabled={trabajando} className="h-9 rounded-lg font-semibold text-[#46435C]">
-                  No
-                </Button>
-                <Button type="button" disabled={trabajando} onClick={() => hacer(() => desactivarOperador(t.id), `${t.nombre} fue desactivado`, true)} className="h-9 rounded-lg bg-[#D92D20] px-4 font-semibold hover:bg-[#D92D20]/90">
-                  {trabajando ? <Loader2 className="animate-spin" /> : null}
-                  Sí, desactivar
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-2 border-t border-[#F0EEF6] bg-[#FAFAFD] px-6 py-3.5">
-          {t.rol === null ? null : t.activo ? (
-            <Button type="button" variant="outline" disabled={confirmar || trabajando} onClick={() => setConfirmar(true)} className="h-11 rounded-xl border-[#F3D1D1] bg-white font-semibold text-[#A32020] hover:bg-[#FDF3F3]">
-              <Power className="size-4" />
-              Desactivar acceso
-            </Button>
-          ) : (
-            <Button type="button" disabled={trabajando} onClick={() => hacer(() => reactivarOperador(t.id), `${t.nombre} fue reactivado`, true)} className="h-11 rounded-xl px-5 font-semibold">
-              {trabajando ? <Loader2 className="animate-spin" /> : <Power className="size-4" />}
-              Reactivar acceso
-            </Button>
-          )}
-          <Button type="button" variant="ghost" onClick={onCerrar} className="ml-auto h-11 rounded-xl font-semibold text-[#46435C]">
-            Cerrar
-          </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
