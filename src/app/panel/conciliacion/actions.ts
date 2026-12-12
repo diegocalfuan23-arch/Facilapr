@@ -1,16 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { after } from "next/server";
+import { and, asc, eq, inArray, lt, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { boletas, lineasCartola, movimientos, pagos, socios } from "@/lib/db/schema";
+import { boletas, lineasCartola, lineasCartolaPagos, movimientos, pagos, repactaciones, socios } from "@/lib/db/schema";
+import { estadoQueCorresponde, type EstadoBoleta } from "@/lib/boletas";
+import { enviarComprobanteAuto } from "@/lib/whatsapp-comprobante";
 import { requireFinanzas } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
 import { leerTabla } from "@/lib/tabla";
 import { leerCartola } from "@/lib/cartola";
 import { leerPdfCartola } from "@/lib/cartola-pdf";
 import { diaCerrado, diaVecino, hoyEnChile, mensajeDiaCerrado } from "@/lib/finanzas";
-import { libroBanco } from "@/lib/conciliacion";
+import { clavesDe, libroBanco } from "@/lib/conciliacion";
 
 export type ResultadoConciliacion = { ok: true; mensaje?: string; mes?: string } | { ok: false; error: string; pideClave?: boolean };
 
@@ -65,28 +68,22 @@ export async function importarCartola(formData: FormData): Promise<ResultadoConc
   };
 }
 
-/** Separa «pago:<id>» / «mov:<id>» y revisa que sea del comité y haya pasado por el banco. */
-async function enlaceValido(aprId: string, clave: string, linea: { monto: number; fecha: string }): Promise<{ pagoId: string | null; movimientoId: string | null } | null> {
-  const [tipo, id] = clave.split(":");
-  if (!id) return null;
-  if (tipo === "pago") {
-    const [f] = await db
-      .select({ id: pagos.id })
-      .from(pagos)
-      .leftJoin(boletas, eq(pagos.boletaId, boletas.id))
-      .innerJoin(socios, eq(socios.id, sql`coalesce(${pagos.socioId}, ${boletas.socioId})`))
-      .where(and(eq(pagos.id, id), eq(socios.aprId, aprId)))
-      .limit(1);
-    if (!f) return null;
-  } else if (tipo === "mov") {
-    const [f] = await db.select({ id: movimientos.id }).from(movimientos).where(and(eq(movimientos.id, id), eq(movimientos.aprId, aprId))).limit(1);
-    if (!f) return null;
-  } else return null;
-  // El monto lo confirma el libro: se busca el ítem con su signo, hasta un año antes o después de la línea.
+/**
+ * Revisa que lo elegido sea del comité, haya pasado por el banco y sume lo mismo que la línea. `clave` es «pago:<id>»,
+ * «mov:<id>» o «pagos:<id>,<id>» (varios pagos de una misma transferencia). Devuelve los ids a enlazar.
+ */
+async function enlaceValido(aprId: string, clave: string, linea: { monto: number; fecha: string }): Promise<{ pagoIds: string[]; movimientoId: string | null } | null> {
+  const claves = clavesDe(clave);
+  if (claves.length === 0 || claves.length > 24) return null;
+  // El libro de hasta un año antes o después de la línea: confirma que existen, que son del comité y su monto con signo.
   const libro = await libroBanco(aprId, diaVecino(linea.fecha, -366), diaVecino(linea.fecha, 367));
-  const item = libro.find((i) => i.clave === clave);
-  if (!item || item.monto !== linea.monto) return null;
-  return tipo === "pago" ? { pagoId: id, movimientoId: null } : { pagoId: null, movimientoId: id };
+  const porClave = new Map(libro.map((i) => [i.clave, i]));
+  const items = claves.map((c) => porClave.get(c));
+  if (items.some((i) => !i)) return null;
+  if (items.reduce((a, i) => a + i!.monto, 0) !== linea.monto) return null;
+  const movs = claves.filter((c) => c.startsWith("mov:"));
+  if (movs.length > 1 || (movs.length === 1 && claves.length > 1)) return null;
+  return movs.length ? { pagoIds: [], movimientoId: movs[0].slice(4) } : { pagoIds: claves.map((c) => c.slice(5)), movimientoId: null };
 }
 
 async function conciliarUna(aprId: string, userId: string, lineaId: string, clave: string): Promise<ResultadoConciliacion> {
@@ -96,10 +93,18 @@ async function conciliarUna(aprId: string, userId: string, lineaId: string, clav
   const enlace = await enlaceValido(aprId, clave, linea);
   if (!enlace) return { ok: false, error: "El monto no coincide o el registro ya no existe." };
   try {
-    await db
-      .update(lineasCartola)
-      .set({ ...enlace, estado: "CONCILIADA", conciliadaPorId: userId, conciliadaAt: new Date() })
-      .where(eq(lineasCartola.id, linea.id));
+    await db.transaction(async (tx) => {
+      // Un pago ya enlazado a otra línea (por el camino antiguo) no se puede volver a usar.
+      if (enlace.pagoIds.length) {
+        const [ocupado] = await tx.select({ id: lineasCartola.id }).from(lineasCartola).where(inArray(lineasCartola.pagoId, enlace.pagoIds)).limit(1);
+        if (ocupado) throw new Error("ocupado");
+        await tx.insert(lineasCartolaPagos).values(enlace.pagoIds.map((pagoId) => ({ lineaId: linea.id, pagoId })));
+      }
+      await tx
+        .update(lineasCartola)
+        .set({ pagoId: null, movimientoId: enlace.movimientoId, estado: "CONCILIADA", conciliadaPorId: userId, conciliadaAt: new Date() })
+        .where(eq(lineasCartola.id, linea.id));
+    });
   } catch {
     return { ok: false, error: "Ese registro ya está conciliado con otra línea." };
   }
@@ -132,10 +137,15 @@ export async function conciliarVarias(pares: { lineaId: string; clave: string }[
 export async function desconciliar(lineaId: string): Promise<ResultadoConciliacion> {
   const p = await permiso();
   if (!p.ok) return p;
-  await db
-    .update(lineasCartola)
-    .set({ estado: "PENDIENTE", pagoId: null, movimientoId: null, conciliadaPorId: null, conciliadaAt: null })
-    .where(and(eq(lineasCartola.id, lineaId), eq(lineasCartola.aprId, p.apr.id)));
+  const linea = await db.query.lineasCartola.findFirst({ where: and(eq(lineasCartola.id, lineaId), eq(lineasCartola.aprId, p.apr.id)), columns: { id: true } });
+  if (!linea) return { ok: false, error: "Esa línea ya no existe." };
+  await db.transaction(async (tx) => {
+    await tx.delete(lineasCartolaPagos).where(eq(lineasCartolaPagos.lineaId, linea.id));
+    await tx
+      .update(lineasCartola)
+      .set({ estado: "PENDIENTE", pagoId: null, movimientoId: null, conciliadaPorId: null, conciliadaAt: null })
+      .where(eq(lineasCartola.id, linea.id));
+  });
   refrescar();
   return { ok: true };
 }
@@ -144,10 +154,15 @@ export async function desconciliar(lineaId: string): Promise<ResultadoConciliaci
 export async function ignorar(lineaId: string): Promise<ResultadoConciliacion> {
   const p = await permiso();
   if (!p.ok) return p;
-  await db
-    .update(lineasCartola)
-    .set({ estado: "IGNORADA", pagoId: null, movimientoId: null, conciliadaPorId: p.user.id, conciliadaAt: new Date() })
-    .where(and(eq(lineasCartola.id, lineaId), eq(lineasCartola.aprId, p.apr.id)));
+  const linea = await db.query.lineasCartola.findFirst({ where: and(eq(lineasCartola.id, lineaId), eq(lineasCartola.aprId, p.apr.id)), columns: { id: true } });
+  if (!linea) return { ok: false, error: "Esa línea ya no existe." };
+  await db.transaction(async (tx) => {
+    await tx.delete(lineasCartolaPagos).where(eq(lineasCartolaPagos.lineaId, linea.id));
+    await tx
+      .update(lineasCartola)
+      .set({ estado: "IGNORADA", pagoId: null, movimientoId: null, conciliadaPorId: p.user.id, conciliadaAt: new Date() })
+      .where(eq(lineasCartola.id, linea.id));
+  });
   refrescar();
   return { ok: true };
 }
@@ -202,4 +217,74 @@ export async function registrarEnCaja(lineaId: string, concepto: string): Promis
   refrescar();
   revalidatePath("/panel/caja");
   return { ok: true };
+}
+
+/**
+ * Un abono de un socio que nadie registró: se registra el pago desde la cartola, con su fecha y su n.º de operación,
+ * repartido en las boletas impagas del socio de la más antigua a la más nueva, y la línea queda conciliada con esos
+ * pagos. Si el socio tiene un acuerdo de pago, se registra desde Pagos (la cuota sigue las reglas del acuerdo).
+ */
+export async function registrarPagoDesdeLinea(lineaId: string, socioId: string): Promise<ResultadoConciliacion> {
+  const p = await permiso();
+  if (!p.ok) return p;
+  const linea = await db.query.lineasCartola.findFirst({ where: and(eq(lineasCartola.id, lineaId), eq(lineasCartola.aprId, p.apr.id)) });
+  if (!linea) return { ok: false, error: "Esa línea ya no existe." };
+  if (linea.estado === "CONCILIADA") return { ok: false, error: "Esa línea ya está conciliada." };
+  if (linea.monto <= 0) return { ok: false, error: "Solo un abono puede ser el pago de un socio." };
+
+  const socio = await db.query.socios.findFirst({ where: and(eq(socios.id, socioId), eq(socios.aprId, p.apr.id)), columns: { id: true, nombre: true } });
+  if (!socio) return { ok: false, error: "No encontramos a ese socio." };
+  const acuerdo = await db.query.repactaciones.findFirst({ where: and(eq(repactaciones.socioId, socio.id), eq(repactaciones.estado, "ACTIVA")), columns: { id: true } });
+  if (acuerdo) return { ok: false, error: `${socio.nombre} tiene un acuerdo de pago: registra la cuota desde Pagos y después concilia la línea.` };
+
+  const abiertas = await db
+    .select({ id: boletas.id, montoTotal: boletas.montoTotal, montoPagado: boletas.montoPagado, fechaVencimiento: boletas.fechaVencimiento, estado: boletas.estado })
+    .from(boletas)
+    .where(and(eq(boletas.socioId, socio.id), ne(boletas.estado, "ANULADA"), lt(boletas.montoPagado, boletas.montoTotal)))
+    .orderBy(asc(boletas.periodo));
+  const deuda = abiertas.reduce((a, b) => a + (b.montoTotal - b.montoPagado), 0);
+  if (deuda === 0) return { ok: false, error: `${socio.nombre} no tiene boletas por pagar.` };
+  if (linea.monto > deuda) return { ok: false, error: `El abono (${linea.monto.toLocaleString("es-CL")}) es más de lo que debe ${socio.nombre} (${deuda.toLocaleString("es-CL")}).` };
+
+  const fecha = new Date(`${linea.fecha}T12:00:00`);
+  let pagoIds: string[] = [];
+  try {
+    pagoIds = await db.transaction(async (tx) => {
+      const ids: string[] = [];
+      let porAplicar = linea.monto;
+      for (const b of abiertas) {
+        if (porAplicar <= 0) break;
+        const parte = Math.min(porAplicar, b.montoTotal - b.montoPagado);
+        const [pago] = await tx
+          .insert(pagos)
+          .values({ boletaId: b.id, socioId: socio.id, concepto: "BOLETA", monto: parte, fecha, medio: "TRANSFERENCIA", referencia: linea.documento, registradoPorId: p.user.id })
+          .returning({ id: pagos.id });
+        ids.push(pago.id);
+        const nuevoPagado = b.montoPagado + parte;
+        await tx
+          .update(boletas)
+          .set({ montoPagado: nuevoPagado, estado: estadoQueCorresponde(b.montoTotal, nuevoPagado, b.fechaVencimiento, b.estado as EstadoBoleta), updatedAt: new Date() })
+          .where(eq(boletas.id, b.id));
+        porAplicar -= parte;
+      }
+      await tx.insert(lineasCartolaPagos).values(ids.map((pagoId) => ({ lineaId: linea.id, pagoId })));
+      await tx
+        .update(lineasCartola)
+        .set({ estado: "CONCILIADA", pagoId: null, movimientoId: null, conciliadaPorId: p.user.id, conciliadaAt: new Date() })
+        .where(eq(lineasCartola.id, linea.id));
+      return ids;
+    });
+  } catch (e) {
+    console.error("Conciliación: no se pudo registrar el pago:", e instanceof Error ? e.message : "error");
+    return { ok: false, error: "No pudimos registrar el pago. Inténtalo de nuevo." };
+  }
+
+  // Si el comité lo prendió, el comprobante sale solo por WhatsApp. Con varias boletas no se mandan varios mensajes
+  // (cada uno se cobra): esos comprobantes se envían desde Pagos si hace falta.
+  if (pagoIds.length === 1) after(() => enviarComprobanteAuto(pagoIds[0]));
+  refrescar();
+  revalidatePath("/panel/pagos");
+  revalidatePath("/panel/boletas");
+  revalidatePath("/panel");
+  return { ok: true, mensaje: `Pago de ${socio.nombre} registrado.` };
 }
