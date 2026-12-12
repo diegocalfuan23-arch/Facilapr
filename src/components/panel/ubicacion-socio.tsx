@@ -3,14 +3,14 @@
 import { useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Loader2, Map as IconoMapa, MapPin, Navigation } from "lucide-react";
+import { Check, Crosshair, Loader2, LocateFixed, MapPin } from "lucide-react";
 import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { encolarUbicacion } from "@/lib/ubicaciones-offline";
 import { PRECISION_BUENA_M, distanciaM, rumboGrados, textoDistancia, textoRumbo, type Punto } from "@/lib/ubicacion";
 import { cn } from "@/lib/utils";
 
-const GRIS = "text-[#5B5970]";
 
 // Leaflet necesita `window`: el mapa se carga solo en el navegador y solo cuando se pide.
 const MapaTerreno = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaTerreno), {
@@ -25,17 +25,39 @@ type Gps = Punto & { precision: number };
  * Dónde queda el socio, para quien sale a terreno. Con ubicación: a cuántos metros y hacia dónde está, según el GPS del
  * teléfono (sin mapas ni internet). Sin ubicación: se marca parado frente a la casa y queda para las próximas visitas.
  */
-export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: string; nombre: string; ubicacion: UbicacionSocio | null }) {
+export function UbicacionSocioCampo({
+  socioId,
+  nombre,
+  numero,
+  ubicacion,
+  abierta,
+  onAbierta,
+  onEstado,
+}: {
+  socioId: string;
+  nombre: string;
+  numero?: string | null;
+  ubicacion: UbicacionSocio | null;
+  /** Si lo controla quien la usa (para abrir la hoja desde «Marcar ubicación y registrar»). */
+  abierta?: boolean;
+  onAbierta?: (v: boolean) => void;
+  /** Avisa si la ubicación quedó guardada, sin marcar o para después. */
+  onEstado?: (e: "guardada" | "sin" | "despues") => void;
+}) {
   const [guardada, setGuardada] = useState<UbicacionSocio | null>(null);
-  const actual = guardada ?? ubicacion;
-  const [marcando, setMarcando] = useState(false);
-  const [verMapa, setVerMapa] = useState(false);
+  const [remarcando, setRemarcando] = useState(false);
+  const actual = remarcando ? null : (guardada ?? ubicacion);
+  const [interna, setInterna] = useState(false);
+  const hoja = abierta ?? interna;
+  const setHoja = (v: boolean) => (onAbierta ? onAbierta(v) : setInterna(v));
+  const [despues, setDespues] = useState(false);
+  const [ayuda, setAyuda] = useState(false);
   const [gps, setGps] = useState<Gps | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, iniciar] = useTransition();
 
   // El GPS se enciende solo cuando hace falta: para mostrar la distancia, para marcar o para ver el mapa.
-  const necesitaGps = Boolean(actual) || marcando || verMapa;
+  const necesitaGps = Boolean(actual) || hoja;
   useEffect(() => {
     if (!necesitaGps) return;
     if (!("geolocation" in navigator)) return;
@@ -56,7 +78,9 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
     const alTeléfono = () => {
       encolarUbicacion(u);
       setGuardada({ lat: u.lat, lng: u.lng, precision: u.precision });
-      setMarcando(false);
+      setRemarcando(false);
+      setHoja(false);
+      onEstado?.("guardada");
       toast.message("Ubicación guardada en este teléfono: se envía al volver la señal.");
     };
     if (!navigator.onLine) return alTeléfono();
@@ -65,7 +89,9 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
         const r = await marcarUbicacion(u.socioId, u.lat, u.lng, u.precision);
         if (r.ok) {
           setGuardada({ lat: u.lat, lng: u.lng, precision: u.precision });
-          setMarcando(false);
+          setRemarcando(false);
+          setHoja(false);
+          onEstado?.("guardada");
           toast.success("Ubicación guardada");
         } else toast.error(r.error);
       } catch {
@@ -82,107 +108,95 @@ export function UbicacionSocioCampo({ socioId, nombre, ubicacion }: { socioId: s
     }
   }
 
-  if (marcando) {
-    const buena = gps !== null && gps.precision <= PRECISION_BUENA_M;
-    return (
-      <div className="mx-4 mb-3 rounded-xl bg-[#F8F7FC] p-3 sm:mx-5">
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold">
-          <MapPin className="size-4 text-[#3A0CE3]" aria-hidden />
-          Párate frente a la casa de {nombre}
-        </p>
-        <p role="status" className={cn("mt-1.5 flex items-center gap-1.5 text-sm", buena ? "font-semibold text-[#075A3C]" : GRIS)}>
-          {gps === null ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-              {error ?? "Buscando señal de GPS…"}
-            </>
-          ) : buena ? (
-            <>
-              <CheckCircle2 className="size-4" aria-hidden />
-              Precisión: {gps.precision} m
-            </>
-          ) : (
-            <>
-              <AlertTriangle className="size-4 text-[#8F4400]" aria-hidden />
-              Precisión: {gps.precision} m · esperando mejor señal
-            </>
-          )}
-        </p>
-        {verMapa ? (
-          <div className="mt-2.5">
-            <MapaTerreno yo={gps} />
-          </div>
-        ) : (
-          <button type="button" onClick={() => setVerMapa(true)} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline">
-            <IconoMapa className="size-3.5" aria-hidden />
-            Ver mapa
-          </button>
-        )}
-        <div className="mt-2.5 flex gap-2">
-          <Button type="button" onClick={guardar} disabled={gps === null || guardando} className="h-10 rounded-lg font-semibold">
-            {guardando ? <Loader2 className="animate-spin" /> : null}
-            {buena || gps === null ? "Guardar ubicación" : "Guardar igual"}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setMarcando(false)} disabled={guardando} className="h-10 rounded-lg">
-            Cancelar
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!actual) {
-    return (
-      <div className="mx-4 mb-3 flex items-center gap-2 rounded-xl bg-[#FFF8EC] px-3 py-2.5 sm:mx-5">
-        <MapPin className="size-4 shrink-0 text-[#8F4400]" aria-hidden />
-        <span className="min-w-0 flex-1 text-[13px] text-[#6B3A00]">Sin ubicación</span>
-        <Button type="button" size="sm" variant="outline" onClick={() => setMarcando(true)} className="h-9 rounded-lg bg-white font-semibold">
-          Marcar aquí
-        </Button>
-      </div>
-    );
-  }
-
   const aqui = gps ? { lat: gps.lat, lng: gps.lng } : null;
-  const metros = aqui ? distanciaM(aqui, actual) : null;
-  const porConfirmar = actual.precision !== null && actual.precision > PRECISION_BUENA_M;
+  const metros = aqui && actual ? distanciaM(aqui, actual) : null;
+  const buena = gps !== null && gps.precision <= PRECISION_BUENA_M;
+  const primero = nombre.split(" ")[0];
 
   return (
-    <div className="mx-4 mb-3 rounded-xl bg-[#F8F7FC] px-3 py-2.5 sm:mx-5">
-      <div className="flex items-center gap-2">
-        <Navigation className="size-4 shrink-0 text-[#3A0CE3]" aria-hidden />
-        <p className="min-w-0 flex-1 text-sm font-semibold">
-          {metros !== null && aqui ? (
-            metros < 15 ? (
-              "Ya estás aquí"
+    <>
+      {actual ? (
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#e7f8ef] px-3 py-2.5 text-sm font-semibold text-[#0b7a46]">
+          <Check className="size-4 flex-none" strokeWidth={3} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            Ubicación guardada
+            {metros !== null && aqui ? (
+              <span className="font-medium"> · {metros < 15 ? "ya estás aquí" : `a ${textoDistancia(metros)} ${textoRumbo(rumboGrados(aqui, actual))}`}</span>
+            ) : null}
+          </span>
+          <button type="button" onClick={() => setHoja(true)} className="text-xs font-semibold underline-offset-2 hover:underline">
+            Ver mapa
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setHoja(true)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-[#fff1d6] px-3 py-2.5 text-left text-sm font-semibold text-[#8a5a00] transition-colors hover:bg-[#ffe9bf]">
+          <MapPin className="size-4 flex-none" aria-hidden />
+          <span className="flex-1">{despues ? "Ubicación pendiente" : "Sin ubicación"}</span>
+          <span className="rounded-lg bg-white px-2.5 py-1 text-xs text-[#8a5a00] shadow-xs">Marcar</span>
+        </button>
+      )}
+
+      <Sheet open={hoja} onOpenChange={setHoja}>
+        <SheetContent side="bottom" className="mx-auto max-w-[430px] gap-0 rounded-t-3xl p-0">
+          <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-muted" />
+          <SheetHeader className="px-5 pt-3 pb-3 text-left">
+            <SheetTitle className="text-lg">{actual ? "Ubicación del arranque" : "Marca la ubicación del arranque"}</SheetTitle>
+            <SheetDescription>{actual ? `${nombre}${numero ? ` · N.º ${numero}` : ""}` : `Párate junto al medidor de ${primero} y guarda el punto.`}</SheetDescription>
+          </SheetHeader>
+
+          <div className="relative mx-5 overflow-hidden rounded-2xl">
+            <MapaTerreno casa={actual ?? undefined} yo={gps} alto={224} />
+            <span className={cn("absolute top-3 left-3 z-[500] flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold shadow-xs", buena ? "bg-[#e7f8ef] text-[#0b7a46]" : "bg-white text-[#8a5a00]")}>
+              {gps === null ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : buena ? <LocateFixed className="size-3.5" aria-hidden /> : <Crosshair className="size-3.5" aria-hidden />}
+              {gps === null ? (error ?? "Buscando señal GPS…") : `Precisión ±${gps.precision} m`}
+            </span>
+          </div>
+
+          <div className="grid gap-2 p-5">
+            {actual ? (
+              <>
+                <a href={`geo:${actual.lat},${actual.lng}?q=${actual.lat},${actual.lng}`} onClick={abrirMapa} className="text-center text-xs font-semibold text-primary hover:underline">
+                  Abrir en la app de mapas
+                </a>
+                <Button type="button" variant="ghost" className="h-11 rounded-xl" onClick={() => setRemarcando(true)}>
+                  Volver a marcar
+                </Button>
+                <Button type="button" variant="outline" className="h-12 rounded-xl" onClick={() => setHoja(false)}>
+                  Cerrar
+                </Button>
+              </>
             ) : (
               <>
-                A {textoDistancia(metros)} <span className="font-medium">{textoRumbo(rumboGrados(aqui, actual))}</span>
+                <Button type="button" className="h-12 rounded-xl text-base" disabled={gps === null || guardando} onClick={guardar}>
+                  {guardando || gps === null ? <Loader2 className="animate-spin" /> : <Check />}
+                  {gps === null ? "Esperando señal GPS…" : buena ? "Guardar ubicación" : "Guardar igual"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 rounded-xl"
+                  onClick={() => {
+                    setDespues(true);
+                    onEstado?.("despues");
+                    setHoja(false);
+                  }}
+                >
+                  Marcar después
+                </Button>
+                {ayuda ? (
+                  <p className="rounded-xl bg-muted/60 px-3.5 py-3 text-[13px] text-muted-foreground">
+                    Si no aparece tu ubicación, activa el GPS del teléfono y permite la ubicación para Facilapr en el candado de la barra de direcciones. Al aire libre la precisión mejora en segundos.
+                  </p>
+                ) : (
+                  <button type="button" onClick={() => setAyuda(true)} className="text-center text-xs font-semibold text-primary">
+                    ¿No aparece tu ubicación?
+                  </button>
+                )}
               </>
-            )
-          ) : (
-            <span className={cn("font-normal", GRIS)}>{error ?? "Calculando tu posición…"}</span>
-          )}
-        </p>
-        <a href={`geo:${actual.lat},${actual.lng}?q=${actual.lat},${actual.lng}`} onClick={abrirMapa} className="shrink-0 text-xs font-semibold text-[#2A07A8] hover:underline">
-          Abrir en el mapa
-        </a>
-      </div>
-      <p className={cn("mt-1 flex flex-wrap items-center gap-x-2 text-xs", GRIS)}>
-        {porConfirmar ? <span className="font-semibold text-[#8F4400]">Ubicación por confirmar</span> : null}
-        <button type="button" onClick={() => setMarcando(true)} className="font-semibold text-[#2A07A8] hover:underline">
-          Volver a marcar
-        </button>
-        <button type="button" onClick={() => setVerMapa((v) => !v)} className="inline-flex items-center gap-1 font-semibold text-[#2A07A8] hover:underline">
-          <IconoMapa className="size-3.5" aria-hidden />
-          {verMapa ? "Ocultar mapa" : "Ver mapa"}
-        </button>
-      </p>
-      {verMapa ? (
-        <div className="mt-2.5">
-          <MapaTerreno casa={actual} yo={gps} />
-        </div>
-      ) : null}
-    </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

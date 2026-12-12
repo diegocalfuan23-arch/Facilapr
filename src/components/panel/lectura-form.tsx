@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ClipboardList, Navigation, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
+import { AlertTriangle, Check, ClipboardList, MapPin, Navigation, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { omitirLectura, registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
 import { ParadaOrden, PARADA, type Tarea } from "@/components/panel/terreno-orden";
@@ -160,6 +160,8 @@ function FormularioLectura({
   pendiente,
   accion,
   onSaltar,
+  sinUbicacion,
+  onMarcarUbicacion,
   children,
 }: {
   socio: Socio;
@@ -173,6 +175,9 @@ function FormularioLectura({
   pendiente: boolean;
   accion: (formData: FormData) => void;
   onSaltar: () => void;
+  /** El arranque no tiene ubicación y todavía no se marcó ni se dejó para después. */
+  sinUbicacion: boolean;
+  onMarcarUbicacion: () => void;
   /** La ficha del socio, arriba de la lectura. */
   children: React.ReactNode;
 }) {
@@ -219,6 +224,12 @@ function FormularioLectura({
   };
 
   function alEnviar(e: React.FormEvent<HTMLFormElement>) {
+    // Un arranque sin ubicación pide marcarla antes de registrar la lectura.
+    if (sinUbicacion) {
+      e.preventDefault();
+      onMarcarUbicacion();
+      return;
+    }
     // Una lectura dudosa (menor o muy alta) pide tocar una segunda vez antes de enviarla.
     if (!puede) e.preventDefault();
     else if (aviso && !confirmar) {
@@ -360,7 +371,12 @@ function FormularioLectura({
             className={cn("h-[clamp(42px,6dvh,48px)] flex-1 rounded-xl text-[15px] font-bold shadow-[0_10px_24px_-14px_rgb(54_7_243/.9)] disabled:shadow-none", confirmar && "bg-[#b45309] shadow-none hover:bg-[#b45309]/90")}
             disabled={!puede || pendiente}
           >
-            {confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
+            {sinUbicacion && puede ? (
+              <>
+                <MapPin />
+                Marcar ubicación y registrar
+              </>
+            ) : confirmar ? "Guardar igual" : v === null ? "Registrar" : `${enLinea ? "Registrar" : "Guardar"} ${miles(v)}`}
           </Button>
         </div>
       </div>
@@ -491,6 +507,8 @@ export function LecturaForm({
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [saltados, setSaltados] = useState<string[]>(() => omitidas.filter((o) => o.periodo === periodoActual()).map((o) => o.socioId));
   const [saltando, setSaltando] = useState(false);
+  const [hojaUbic, setHojaUbic] = useState(false);
+  const [ubicEstado, setUbicEstado] = useState<Record<string, string>>({});
   const [motivoSalto, setMotivoSalto] = useState<string | null>(null);
   const [detalleSalto, setDetalleSalto] = useState("");
   const [errorSalto, setErrorSalto] = useState<string | null>(null);
@@ -779,7 +797,7 @@ export function LecturaForm({
         </div>
       </div>
       <div className="loc">
-        <UbicacionSocioCampo key={actual.id} socioId={actual.id} nombre={actual.nombre} ubicacion={actual.ubicacion ?? null} />
+        <UbicacionSocioCampo key={actual.id} socioId={actual.id} nombre={actual.nombre} numero={actual.numeroCliente} ubicacion={actual.ubicacion ?? null} abierta={hojaUbic} onAbierta={setHojaUbic} onEstado={(e) => setUbicEstado((m) => ({ ...m, [actual.id]: e }))} />
       </div>
       {despues && (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground [@media(max-height:800px)]:hidden">
@@ -874,6 +892,8 @@ export function LecturaForm({
               yaAprobada={yaLeido === "APROBADA"}
               pendiente={pendiente}
               accion={accion}
+              sinUbicacion={!actual.ubicacion && !ubicEstado[actual.id]}
+              onMarcarUbicacion={() => setHojaUbic(true)}
               onSaltar={() => {
                 setMotivoSalto(null);
                 setDetalleSalto("");
