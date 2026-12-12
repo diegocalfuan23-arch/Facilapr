@@ -127,7 +127,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
       <Card size="sm" style={{ boxShadow: `inset 4px 0 0 ${P.color}` }}>
         <CardContent className="flex flex-col gap-3">
           <span className="w-fit rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: P.color, background: P.fondo }}>
-            {TIPOS_ORDEN[tipo].texto} · Parada {posicion} de {total}
+            {TIPOS_ORDEN[tipo].texto} · Labor {posicion} de {total}
           </span>
           <div className="flex items-center gap-3">
             <AvatarSocio id={orden.socioId} nombre={orden.socioNombre} className="size-11 text-sm" />
@@ -189,7 +189,7 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
           <SheetHeader>
             <SheetTitle>{resultado === "no" ? "¿Por qué no se pudo?" : P.boton}</SheetTitle>
             <SheetDescription>
-              {resultado === "no" ? "El comité verá el motivo y la parada queda para reintentar." : `${orden.socioNombre}${orden.socioDireccion ? ` · ${orden.socioDireccion}` : ""}`}
+              {resultado === "no" ? "El comité verá el motivo y la labor queda para reintentar." : `${orden.socioNombre}${orden.socioDireccion ? ` · ${orden.socioDireccion}` : ""}`}
             </SheetDescription>
           </SheetHeader>
 

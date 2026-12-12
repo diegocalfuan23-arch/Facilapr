@@ -638,9 +638,9 @@ export function LecturaForm({
   const posicion = actual ? socios.findIndex((s) => s.id === actual.id) + 1 : 0;
   const despues = ruta.find((s) => s.id !== actual?.id) ?? null;
   const nombreRuta = rutaActiva ? rutaActiva.nombre : "Todos los socios";
-  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
+  const titulo = pestana === "parada" ? "Labor actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
   const subtitulo =
-    pestana === "parada" && ordenActual ? `${TIPOS_ORDEN[ordenActual.tipo].texto} · ${ordenActual.socioNombre}` : pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length + ordenesRuta.length + nOrdenesListas} paradas` : formatearPeriodo(periodo);
+    pestana === "parada" && ordenActual ? `${TIPOS_ORDEN[ordenActual.tipo].texto} · ${ordenActual.socioNombre}` : pestana === "parada" && actual ? `Labor ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length + ordenesRuta.length + nOrdenesListas} labores` : formatearPeriodo(periodo);
   const red = (
     <span data-tour="ter-estado" className={cn("net", enLinea ? "on" : "off")}>
       {enLinea ? "En línea" : "Sin señal"}
@@ -709,7 +709,7 @@ export function LecturaForm({
         </aside>
 
         {/* ─── Parada ─── */}
-        <section aria-label="Parada actual" className={cn("col parada", pestana !== "parada" && "oculta")}>
+        <section aria-label="Labor actual" className={cn("col parada", pestana !== "parada" && "oculta")}>
           {ultimo && (
             <p role="status" className="ban ok" style={{ margin: "8px 12px 0" }}>
               <Check className="size-4 shrink-0" aria-hidden />
@@ -974,7 +974,7 @@ export function LecturaForm({
       <nav aria-label="Secciones" data-tour="ter-nav" className="tabs">
         {(
           [
-            ["parada", "Parada", Droplets, 0],
+            ["parada", "Labor", Droplets, 0],
             ["ruta", "Ruta", IconoMapa, 0],
             ["mias", "Mis lecturas", ClipboardList, nBadge],
           ] as const
