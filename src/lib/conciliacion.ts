@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { user } from "@/lib/db/auth-schema";
 import { boletas, lineasCartola, lineasCartolaPagos, movimientos, pagos, socios } from "@/lib/db/schema";
 import { textoConcepto } from "@/lib/pagos";
 import { bolsillosAl, diaVecino, esMedioBanco, mesVecino, TIPO_DEPOSITO, TIPO_GIRO } from "@/lib/finanzas";
@@ -18,7 +19,7 @@ import { bolsillosAl, diaVecino, esMedioBanco, mesVecino, TIPO_DEPOSITO, TIPO_GI
 export type ItemLibro = { clave: string; fecha: string; monto: number; texto: string; detalle: string | null; socioId?: string | null };
 
 /** Un socio que podría ser quien transfirió, con lo que debe. */
-export type SocioConciliacion = { id: string; nombre: string; numeroCliente: string | null; deuda: number };
+export type SocioConciliacion = { id: string; nombre: string; numeroCliente: string | null; deuda: number; /** Lo que falta de cada boleta impaga, de la más antigua a la más nueva. */ boletas: number[] };
 
 export type LineaConciliacion = {
   id: string;
@@ -34,6 +35,11 @@ export type LineaConciliacion = {
   sugerencia: ItemLibro | null;
   /** Un abono sin registro cuyo nombre en la cartola calza con un socio: se le puede registrar el pago desde aquí. */
   socioSugerido: SocioConciliacion | null;
+  /** Cuando la glosa calza con más de una persona: los socios entre los que hay que elegir. */
+  candidatos: SocioConciliacion[];
+  /** Quién la concilió o ignoró, y cuándo (ISO). */
+  conciliadaPor: string | null;
+  conciliadaAt: string | null;
 };
 
 export type DatosConciliacion = {
@@ -106,6 +112,23 @@ export function socioDeGlosa<S extends { nombre: string; deuda: number }>(descri
   if (nombres.size > 1) return null;
   // Del mismo nombre (varios arranques), el que debe más.
   return [...mejor].sort((a, b) => b.deuda - a.deuda)[0];
+}
+
+/** Los socios que empatan en el nombre de la glosa (dos o más personas distintas): no se puede saber cuál fue. */
+export function sociosEmpatados<S extends { nombre: string }>(descripcion: string, lista: S[]): S[] {
+  const glosa = nombreEnGlosa(descripcion);
+  if (glosa.length < 1) return [];
+  let mejor: S[] = [];
+  let puntaje = 0;
+  for (const s of lista) {
+    const p = parecido(glosa, palabras(s.nombre));
+    if (p > puntaje) {
+      puntaje = p;
+      mejor = [s];
+    } else if (p === puntaje && p > 0) mejor.push(s);
+  }
+  const personas = new Set(mejor.map((s) => palabras(s.nombre).join(" ")));
+  return puntaje >= 2 && personas.size > 1 ? mejor.slice(0, 4) : [];
 }
 
 /** Lo del libro que pasó por el banco entre `desde` (incluido) y `hasta` (excluido). */
@@ -183,7 +206,8 @@ export async function sociosConDeuda(aprId: string): Promise<SocioConciliacion[]
       id: socios.id,
       nombre: socios.nombre,
       numeroCliente: socios.numeroCliente,
-      deuda: sql<number>`coalesce((select sum(b."montoTotal" - b."montoPagado") from "Boleta" b where b."socioId" = ${socios.id} and b."estado" <> 'ANULADA' and b."montoPagado" < b."montoTotal"), 0)::int`,
+      deuda: sql<number>`coalesce((select sum(b."montoTotal" - b."montoPagado") from "Boleta" b where b."socioId" = "Socio"."id" and b."estado" <> 'ANULADA' and b."montoPagado" < b."montoTotal"), 0)::int`,
+      boletas: sql<number[]>`coalesce((select array_agg(b."montoTotal" - b."montoPagado" order by b."periodo") from "Boleta" b where b."socioId" = "Socio"."id" and b."estado" <> 'ANULADA' and b."montoPagado" < b."montoTotal"), '{}')`,
     })
     .from(socios)
     .where(and(eq(socios.aprId, aprId), ne(socios.activo, false)))
@@ -198,7 +222,7 @@ export async function datosConciliacion(aprId: string, mes: string): Promise<Dat
   const desdeLibro = `${mesVecino(mes, -1)}-01`;
   const hastaLibro = `${mesVecino(mes, 2)}-01`;
 
-  const [filas, libro, usadasPor, listaSocios] = await Promise.all([
+  const [filas, libro, usadasPor, listaSocios, personas] = await Promise.all([
     db
       .select()
       .from(lineasCartola)
@@ -207,7 +231,9 @@ export async function datosConciliacion(aprId: string, mes: string): Promise<Dat
     libroBanco(aprId, desdeLibro, hastaLibro),
     conciliadas(aprId),
     sociosConDeuda(aprId),
+    db.select({ id: user.id, nombre: user.name }).from(user).where(eq(user.aprId, aprId)),
   ]);
+  const nombreDe = new Map(personas.map((u) => [u.id, u.nombre]));
   const porClave = new Map(libro.map((i) => [i.clave, i]));
 
   // Las claves de cada línea conciliada (una línea puede tener varios pagos).
@@ -247,6 +273,9 @@ export async function datosConciliacion(aprId: string, mes: string): Promise<Dat
       enlace,
       sugerencia: null,
       socioSugerido: null,
+      candidatos: [],
+      conciliadaPor: f.conciliadaPorId ? (nombreDe.get(f.conciliadaPorId) ?? null) : null,
+      conciliadaAt: f.conciliadaAt ? f.conciliadaAt.toISOString() : null,
     };
   });
 
@@ -297,6 +326,8 @@ export async function datosConciliacion(aprId: string, mes: string): Promise<Dat
     } else if (nombrado && socioPorId.get(nombrado.id)) {
       // 3) Sin registro, pero la glosa nombra a un socio: se le puede registrar el pago.
       l.socioSugerido = nombrado;
+    } else if (l.monto > 0) {
+      l.candidatos = sociosEmpatados(l.descripcion, listaSocios);
     }
   }
 

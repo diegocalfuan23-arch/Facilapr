@@ -5,6 +5,7 @@ import { puede, type Plan } from "@/lib/planes";
 import { mesValido } from "@/lib/finanzas";
 import { datosConciliacion } from "@/lib/conciliacion";
 import { ConciliacionVista } from "@/components/panel/conciliacion-vista";
+import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
 export const metadata: Metadata = {
   title: "Conciliación bancaria",
@@ -19,9 +20,8 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
   const datos = await datosConciliacion(apr.id, mes);
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Conciliación bancaria</h1>
-      <ConciliacionVista key={mes} datos={datos} soloLectura={user.rol === "REVISOR"} />
-    </div>
+    <ConsultasProvider>
+      <ConciliacionVista key={mes} inicial={datos} soloLectura={user.rol === "REVISOR"} />
+    </ConsultasProvider>
   );
 }

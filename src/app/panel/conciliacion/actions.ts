@@ -14,10 +14,19 @@ import { leerCartola } from "@/lib/cartola";
 import { leerPdfCartola } from "@/lib/cartola-pdf";
 import { diaCerrado, diaVecino, hoyEnChile, mensajeDiaCerrado } from "@/lib/finanzas";
 import { clavesDe, libroBanco } from "@/lib/conciliacion";
+import { datosConciliacion, type DatosConciliacion } from "@/lib/conciliacion";
+import { mesValido } from "@/lib/finanzas";
 
 export type ResultadoConciliacion = { ok: true; mensaje?: string; mes?: string } | { ok: false; error: string; pideClave?: boolean };
 
 const refrescar = () => revalidatePath("/panel/conciliacion");
+
+/** Los datos del mes, para que la pantalla los vuelva a pedir sin recargar (TanStack Query). */
+export async function consultarConciliacion(mes: string): Promise<DatosConciliacion> {
+  const { apr } = await requireFinanzas({ lectura: true });
+  if (!puede(apr.plan as Plan, "finanzas")) throw new Error("La conciliación bancaria está disponible desde el plan Estándar.");
+  return datosConciliacion(apr.id, mesValido(mes));
+}
 
 async function permiso() {
   const { user, apr } = await requireFinanzas();
