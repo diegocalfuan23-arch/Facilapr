@@ -540,14 +540,14 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
         selector: enMenu("act-kpis"),
         titulo: "El patrimonio del comité",
         texto:
-          "Cuánto valen hoy todos tus bienes juntos, cuánto costaron, cuánto se ha depreciado y cuántos están en reparación. Sirve para mostrarlo en la asamblea.",
+          "Cuánto costaron tus bienes, cuánto se ha depreciado, cuánto valen hoy y cuántos tienen datos por completar. Sirve para mostrarlo en la asamblea.",
         lado: "bottom",
       },
       {
         selector: enMenu("act-nuevo"),
         titulo: "Registrar un bien",
         texto:
-          "Una bomba, el estanque, un medidor, un terreno. Anotas el costo, la fecha de compra y la vida útil en años. Un terreno se registra con vida útil 0 y no se deprecia.",
+          "Una instalación (estanque, pozo, sede) o un equipo (bomba, vehículo, herramienta). La compra se anota después, en su ficha.",
         lado: "bottom",
       },
       {
@@ -557,14 +557,14 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
       },
       {
         selector: enMenu("act-buscar"),
-        titulo: "Buscar, filtrar y ordenar",
-        texto: "Busca por nombre, código o ubicación, filtra por categoría o estado, y ordena por valor, nombre o fecha.",
+        titulo: "Instalaciones, equipos y bajas",
+        texto: "Cambia de pestaña y busca por nombre o código. Las instalaciones se ven en el mapa.",
         lado: "bottom",
       },
       {
         titulo: "El detalle de cada bien",
         texto:
-          "Al elegir un bien ves su curva de depreciación, sus datos y cuánto le queda de vida útil. Desde ahí lo mandas a reparación, lo marcas operativo otra vez o sacas su ficha en PDF.",
+          "Al elegir un bien ves su compra, la depreciación, los documentos y el egreso en Caja. Desde ahí lo editas, lo mueves o lo das de baja.",
       },
     ],
   },

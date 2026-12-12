@@ -1517,6 +1517,20 @@ export const activosFijos = pgTable(
     /** Mientras está EN_REPARACION: desde cuándo y por qué. Se limpian al volver a operativo. */
     reparacionDesde: date("reparacionDesde", { mode: "string" }),
     reparacionMotivo: text("reparacionMotivo"),
+    /** Dónde queda en el mapa (las instalaciones). */
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    /** La instalación donde se guarda (los equipos). */
+    guardadoEnId: text("guardadoEnId"),
+    /** COMPRA | APORTE (donación u obra entregada: no salió plata de la caja). */
+    origen: text("origen").notNull().default("COMPRA"),
+    proveedor: text("proveedor"),
+    bajaMotivo: text("bajaMotivo"),
+    bajaFecha: date("bajaFecha", { mode: "string" }),
+    bajaNota: text("bajaNota"),
+    /** Si se vendió, en cuánto; y cuánto valía en libros al darlo de baja. */
+    bajaVenta: integer("bajaVenta"),
+    bajaLibro: integer("bajaLibro"),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [index("ActivoFijo_aprId_idx").on(table.aprId)]

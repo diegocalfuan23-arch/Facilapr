@@ -1,25 +1,26 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { activoDocumentos, activosFijos, labores, movimientos } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { mensajeError } from "@/lib/db-errores";
 import { puede, type Plan } from "@/lib/planes";
-import { CATEGORIAS_ACTIVO, DOC_MAX_BYTES, DOC_MAX_POR_BIEN, DOC_TIPOS, PREFIJO_CONCEPTO_ACTIVO, type ActivoFila } from "@/lib/activos-comun";
-import { listarActivos } from "@/lib/activos";
+import { CATEGORIAS_ACTIVO, CATEGORIAS_INSTALACION, DOC_MAX_BYTES, DOC_MAX_POR_BIEN, DOC_TIPOS, PREFIJO_CONCEPTO_ACTIVO, type ActivoFila, type EgresoActivo, type PersonaActivo } from "@/lib/activos-comun";
+import { egresosDeCaja, listarActivos, personasDelComite } from "@/lib/activos";
 import { diaCerrado, mensajeDiaCerrado } from "@/lib/finanzas";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 
 export type ResultadoActivos = { ok: true } | { ok: false; error: string };
 
-/** Los activos del comité, para que la pantalla los vuelva a pedir sin recargar la página (la usa TanStack Query). */
-export async function consultarActivos(): Promise<ActivoFila[]> {
+/** Los activos del comité, con lo que se necesita para vincular egresos y asignar equipos (la usa TanStack Query). */
+export async function consultarActivos(): Promise<{ activos: ActivoFila[]; egresos: EgresoActivo[]; personas: PersonaActivo[] }> {
   const { apr } = await requireAdmin();
-  if (!puede(apr.plan as Plan, "activos")) return [];
-  return listarActivos(apr.id);
+  if (!puede(apr.plan as Plan, "activos")) return { activos: [], egresos: [], personas: [] };
+  const [activos, egresos, personas] = await Promise.all([listarActivos(apr.id), egresosDeCaja(apr.id), personasDelComite(apr.id)]);
+  return { activos, egresos, personas };
 }
 
 const aTexto = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;
@@ -33,7 +34,7 @@ const activoSchema = z.object({
   fechaAdquisicion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de adquisición no es válida."),
   costo: z.number().int().min(0).max(10_000_000_000),
   vidaUtilAnios: z.number().int().min(0, "La vida útil no puede ser negativa.").max(100, "La vida útil máxima es 100 años."),
-  estado: z.enum(["OPERATIVO", "EN_REPARACION", "BAJA"]),
+  estado: z.enum(["OPERATIVO", "EN_REPARACION", "FUERA", "BAJA"]),
   responsable: z.string().trim().max(120).nullable(),
   notas: z.string().trim().max(500).nullable(),
   proximaMantencion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de la próxima mantención no es válida.").nullable(),
@@ -174,10 +175,10 @@ export async function eliminarActivo(id: string): Promise<ResultadoActivos> {
 }
 
 /** Cambia solo el estado de un bien (por ejemplo, lo manda a reparación o lo vuelve a dejar operativo), sin tocar el resto. */
-export async function cambiarEstadoActivo(id: string, estado: "OPERATIVO" | "EN_REPARACION" | "BAJA", motivo?: string): Promise<ResultadoActivos> {
+export async function cambiarEstadoActivo(id: string, estado: "OPERATIVO" | "EN_REPARACION" | "FUERA" | "BAJA", motivo?: string): Promise<ResultadoActivos> {
   const { apr } = await requireAdmin();
   if (!puede(apr.plan as Plan, "activos")) return { ok: false, error: "Activos fijos está disponible desde el plan Estándar." };
-  if (!["OPERATIVO", "EN_REPARACION", "BAJA"].includes(estado)) return { ok: false, error: "El estado no es válido." };
+  if (!["OPERATIVO", "EN_REPARACION", "FUERA", "BAJA"].includes(estado)) return { ok: false, error: "El estado no es válido." };
 
   try {
     const cambiados = await db
@@ -294,4 +295,232 @@ export async function quitarDocumentoActivo(id: string): Promise<ResultadoActivo
 
   revalidatePath("/panel/activos");
   return { ok: true };
+}
+
+// ─── La pantalla de Instalaciones y Equipos ───
+
+const SIN_PLAN = "Activos fijos está disponible desde el plan Estándar.";
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** La directiva de un comité con Activos en su plan. */
+async function directiva() {
+  const { user, apr } = await requireAdmin();
+  return { user, apr, permitido: puede(apr.plan as Plan, "activos") };
+}
+
+const delComite = (aprId: string, id: string) => and(eq(activosFijos.id, id), eq(activosFijos.aprId, aprId));
+
+async function intentar(que: string, hacer: () => Promise<ResultadoActivos>): Promise<ResultadoActivos> {
+  try {
+    const r = await hacer();
+    if (r.ok) {
+      revalidatePath("/panel/activos");
+      revalidatePath("/panel/caja");
+    }
+    return r;
+  } catch (e) {
+    console.error(`Activos: ${que}:`, e);
+    return { ok: false, error: mensajeError(e, "No pudimos guardar. Inténtalo de nuevo en un momento.") };
+  }
+}
+
+const bienSchema = z.object({
+  id: z.string().optional(),
+  nombre: z.string().trim().min(1, "Escribe el nombre.").max(140),
+  categoria: z.string().refine((c) => CATEGORIAS_ACTIVO.some((x) => x.valor === c), "La categoría no es válida."),
+  estado: z.enum(["OPERATIVO", "EN_REPARACION", "FUERA"]),
+  ubicacion: z.string().trim().max(160).nullable(),
+  guardadoEnId: z.string().nullable(),
+  responsable: z.string().trim().max(120).nullable(),
+});
+
+/** Agrega una instalación o un equipo, o corrige sus datos (la compra se guarda aparte). Devuelve el id. */
+export async function guardarBien(datos: z.input<typeof bienSchema>): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  const parsed = bienSchema.safeParse(datos);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { id, ...d } = parsed.data;
+
+  try {
+    if (d.guardadoEnId) {
+      const [lugar] = await db.select({ id: activosFijos.id }).from(activosFijos).where(delComite(apr.id, d.guardadoEnId)).limit(1);
+      if (!lugar) return { ok: false, error: "Esa instalación ya no existe." };
+    }
+    const reparacion = d.estado === "EN_REPARACION" ? {} : { reparacionDesde: null, reparacionMotivo: null };
+    let nuevoId = id ?? "";
+    if (id) {
+      const r = await db.update(activosFijos).set({ ...d, ...reparacion }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+      if (!r.length) return { ok: false, error: "No encontramos ese bien." };
+    } else {
+      // Los equipos llevan un código correlativo para reconocerlos en terreno.
+      const [{ n }] = await db.select({ n: count() }).from(activosFijos).where(eq(activosFijos.aprId, apr.id));
+      const [creado] = await db
+        .insert(activosFijos)
+        .values({
+          ...d,
+          aprId: apr.id,
+          codigo: CATEGORIAS_INSTALACION.includes(d.categoria) ? null : `AF-${String(n + 1).padStart(3, "0")}`,
+          fechaAdquisicion: hoyEnChile(),
+          costo: 0,
+          vidaUtilAnios: CATEGORIAS_ACTIVO.find((c) => c.valor === d.categoria)?.vida ?? 5,
+        })
+        .returning({ id: activosFijos.id });
+      nuevoId = creado.id;
+    }
+    revalidatePath("/panel/activos");
+    return { ok: true, id: nuevoId };
+  } catch (e) {
+    console.error("Activos: no se pudo guardar el bien:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos guardar. Inténtalo de nuevo en un momento.") };
+  }
+}
+
+/** Marca (o mueve) el punto de una instalación en el mapa. */
+export async function ubicarBien(id: string, lat: number, lng: number): Promise<ResultadoActivos> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { ok: false, error: "Ese punto no es válido." };
+  return intentar("no se pudo ubicar", async () => {
+    const r = await db.update(activosFijos).set({ lat, lng }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+    return r.length ? { ok: true } : { ok: false, error: "No encontramos ese bien." };
+  });
+}
+
+/** Cambia dónde se guarda un equipo y quién lo tiene a cargo. */
+export async function moverBien(id: string, guardadoEnId: string | null, responsable: string | null): Promise<ResultadoActivos> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  return intentar("no se pudo mover", async () => {
+    if (guardadoEnId) {
+      const [lugar] = await db.select({ id: activosFijos.id }).from(activosFijos).where(delComite(apr.id, guardadoEnId)).limit(1);
+      if (!lugar) return { ok: false, error: "Esa instalación ya no existe." };
+    }
+    const r = await db.update(activosFijos).set({ guardadoEnId, responsable: responsable?.slice(0, 120) || null }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+    return r.length ? { ok: true } : { ok: false, error: "No encontramos ese bien." };
+  });
+}
+
+const compraSchema = z.object({
+  origen: z.enum(["COMPRA", "APORTE"]),
+  fecha: z.string().regex(FECHA, "Indica la fecha."),
+  valor: z.number().int().min(1, "Escribe el valor en pesos.").max(10_000_000_000),
+  proveedor: z.string().trim().max(160),
+  vida: z.number().int().min(1).max(100),
+  /** Anotar además el egreso en la Caja (solo compras sin egreso vinculado). */
+  crearEgreso: z.boolean(),
+});
+
+/** Los datos de compra de un bien. Si tiene un egreso vinculado, se ajusta su monto y fecha; si fue un aporte, se desvincula. */
+export async function guardarCompra(id: string, datos: z.input<typeof compraSchema>): Promise<ResultadoActivos> {
+  const { user, apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  const parsed = compraSchema.safeParse(datos);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (d.fecha > hoyEnChile()) return { ok: false, error: "La fecha no puede ser futura." };
+
+  return intentar("no se pudo guardar la compra", () =>
+    db.transaction(async (tx) => {
+      const [bien] = await tx.select({ nombre: activosFijos.nombre, movimientoId: activosFijos.movimientoId }).from(activosFijos).where(delComite(apr.id, id)).limit(1);
+      if (!bien) return { ok: false as const, error: "No encontramos ese bien." };
+      const movimientoId = d.origen === "APORTE" ? null : bien.movimientoId;
+      let nuevoMovimiento = movimientoId;
+      if (!movimientoId && d.origen === "COMPRA" && d.crearEgreso) {
+        if (await diaCerrado(tx, apr.id, d.fecha)) return { ok: false as const, error: mensajeDiaCerrado(d.fecha) };
+        const [egreso] = await tx
+          .insert(movimientos)
+          .values({ aprId: apr.id, tipo: "EGRESO", fecha: d.fecha, monto: d.valor, categoria: "ACTIVOS", concepto: `${PREFIJO_CONCEPTO_ACTIVO}${bien.nombre}`.slice(0, 200), medio: "EFECTIVO", registradoPorId: user.id })
+          .returning({ id: movimientos.id });
+        nuevoMovimiento = egreso.id;
+      }
+      await tx
+        .update(activosFijos)
+        .set({ origen: d.origen, fechaAdquisicion: d.fecha, costo: d.valor, proveedor: d.proveedor || null, vidaUtilAnios: d.vida, movimientoId: nuevoMovimiento })
+        .where(delComite(apr.id, id));
+      return { ok: true as const };
+    })
+  );
+}
+
+/** Une la compra de un bien con un egreso que ya está en la Caja. */
+export async function vincularEgreso(id: string, movimientoId: string): Promise<ResultadoActivos> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  return intentar("no se pudo vincular", async () => {
+    const [mov] = await db.select({ id: movimientos.id }).from(movimientos).where(and(eq(movimientos.id, movimientoId), eq(movimientos.aprId, apr.id), eq(movimientos.tipo, "EGRESO"))).limit(1);
+    if (!mov) return { ok: false, error: "No encontramos ese egreso." };
+    const [otro] = await db.select({ id: activosFijos.id }).from(activosFijos).where(and(eq(activosFijos.aprId, apr.id), eq(activosFijos.movimientoId, movimientoId))).limit(1);
+    if (otro && otro.id !== id) return { ok: false, error: "Ese egreso ya está vinculado a otro bien." };
+    const r = await db.update(activosFijos).set({ movimientoId }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+    return r.length ? { ok: true } : { ok: false, error: "No encontramos ese bien." };
+  });
+}
+
+const bajaSchema = z.object({
+  motivo: z.string().trim().min(1, "Elige por qué sale del comité.").max(80),
+  fecha: z.string().regex(FECHA, "La fecha no es válida."),
+  nota: z.string().trim().max(400),
+  venta: z.number().int().min(0).max(10_000_000_000),
+  libro: z.number().int().min(0).max(10_000_000_000).nullable(),
+});
+
+/** Da de baja un bien: sale de las listas y queda en el historial. Si se vendió, el monto entra como ingreso en la Caja. */
+export async function darDeBajaBien(id: string, datos: z.input<typeof bajaSchema>): Promise<ResultadoActivos> {
+  const { user, apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  const parsed = bajaSchema.safeParse(datos);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (d.fecha > hoyEnChile()) return { ok: false, error: "La fecha no puede ser futura." };
+
+  return intentar("no se pudo dar de baja", () =>
+    db.transaction(async (tx) => {
+      const [bien] = await tx.select({ nombre: activosFijos.nombre, estado: activosFijos.estado }).from(activosFijos).where(delComite(apr.id, id)).limit(1);
+      if (!bien || bien.estado === "BAJA") return { ok: false as const, error: "No encontramos ese bien." };
+      const guardados = await tx.select({ id: activosFijos.id }).from(activosFijos).where(and(eq(activosFijos.aprId, apr.id), eq(activosFijos.guardadoEnId, id), ne(activosFijos.estado, "BAJA"))).limit(1);
+      if (guardados.length) return { ok: false as const, error: "Primero mueve los equipos que se guardan aquí." };
+      const venta = d.motivo === "Vendido" && d.venta > 0 ? d.venta : null;
+      if (venta) {
+        if (await diaCerrado(tx, apr.id, d.fecha)) return { ok: false as const, error: mensajeDiaCerrado(d.fecha) };
+        await tx.insert(movimientos).values({ aprId: apr.id, tipo: "INGRESO", fecha: d.fecha, monto: venta, categoria: "OTROS", concepto: `Venta de activo · ${bien.nombre}`.slice(0, 200), medio: "EFECTIVO", registradoPorId: user.id });
+      }
+      await tx
+        .update(activosFijos)
+        .set({ estado: "BAJA", bajaMotivo: d.motivo, bajaFecha: d.fecha, bajaNota: d.nota || null, bajaVenta: venta, bajaLibro: d.libro, reparacionDesde: null, reparacionMotivo: null })
+        .where(delComite(apr.id, id));
+      return { ok: true as const };
+    })
+  );
+}
+
+/** Vuelve a dejar activo un bien dado de baja. El ingreso de una venta, si lo hubo, queda en Caja. */
+export async function reactivarBien(id: string): Promise<ResultadoActivos> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  return intentar("no se pudo reactivar", async () => {
+    const r = await db.update(activosFijos).set({ estado: "OPERATIVO", bajaMotivo: null, bajaFecha: null, bajaNota: null, bajaVenta: null, bajaLibro: null }).where(delComite(apr.id, id)).returning({ id: activosFijos.id });
+    return r.length ? { ok: true } : { ok: false, error: "No encontramos ese bien." };
+  });
+}
+
+/** Crea una labor de mantención de hoy para el operador sobre una instalación. */
+export async function crearLaborBien(id: string): Promise<{ ok: true; numero: number } | { ok: false; error: string }> {
+  const { apr, permitido } = await directiva();
+  if (!permitido) return { ok: false, error: SIN_PLAN };
+  if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
+  try {
+    const r = await db.transaction(async (tx) => {
+      const [a] = await tx.select({ nombre: activosFijos.nombre, ubicacion: activosFijos.ubicacion }).from(activosFijos).where(delComite(apr.id, id)).limit(1);
+      if (!a) return { ok: false as const, error: "No encontramos ese bien." };
+      const [{ m }] = await tx.select({ m: sql<number>`coalesce(max(${labores.numero}), 0)::int` }).from(labores).where(eq(labores.aprId, apr.id));
+      await tx.insert(labores).values({ aprId: apr.id, numero: m + 1, titulo: `Mantención de ${a.nombre}`.slice(0, 140), tipo: "MANTENCION", lugar: a.ubicacion, estado: "PROGRAMADA", fecha: hoyEnChile() });
+      return { ok: true as const, numero: m + 1 };
+    });
+    if (r.ok) revalidatePath("/panel/labores");
+    return r;
+  } catch (e) {
+    console.error("Activos: no se pudo crear la labor:", e);
+    return { ok: false, error: mensajeError(e, "No pudimos crear la labor. Inténtalo de nuevo en un momento.") };
+  }
 }

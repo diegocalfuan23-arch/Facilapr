@@ -1,784 +1,2432 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { Building2, CalendarCheck2, CalendarDays, Car, ChevronRight, Cog, Droplets, FileText, Gauge, Hash, Landmark, MapPin, Mountain, Package, Paperclip, Pencil, Plus, Search, UserRound, Waves, Wrench, X } from "lucide-react";
-import { adjuntarDocumentoActivo, cambiarEstadoActivo, consultarActivos, programarLaborMantencion, quitarDocumentoActivo } from "@/app/panel/activos/actions";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  adjuntarDocumentoActivo,
+  cambiarEstadoActivo,
+  consultarActivos,
+  crearLaborBien,
+  darDeBajaBien,
+  eliminarActivo,
+  guardarBien,
+  guardarCompra,
+  moverBien,
+  quitarDocumentoActivo,
+  reactivarBien,
+  ubicarBien,
+  vincularEgreso,
+} from "@/app/panel/activos/actions";
+import type { ActivoFila, EgresoActivo, PersonaActivo } from "@/lib/activos-comun";
+import { CATEGORIAS_INSTALACION } from "@/lib/activos-comun";
+import {
+  Building2,
+  Check,
+  Container,
+  Droplets,
+  FlaskConical,
+  Gauge,
+  Laptop,
+  MapPin,
+  MapPinOff,
+  MoreHorizontal,
+  FileText,
+  FileWarning,
+  Paperclip,
+  Receipt,
+  Archive,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  Package,
+  Plus,
+  Search,
+  Truck,
+  Warehouse,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ActivoDialog } from "@/components/panel/activo-dialog";
-import { useConfirmar } from "@/components/ui/confirmar";
-import { DOC_MAX_BYTES, DOC_MAX_POR_BIEN, TEXTO_ESTADO_ACTIVO, textoCategoriaActivo, valorActual, type ActivoFila, type EstadoActivo } from "@/lib/activos-comun";
-import { hoyEnChile } from "@/lib/finanzas-comun";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
-const GRIS = "text-[#5B5970]";
-const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
-const fechaCorta = (iso: string) => iso.split("-").reverse().join("-");
-const COLORES = ["bg-[#6B46F5]", "bg-[#0B8BD3]", "bg-[#2FB386]", "bg-[#F0A23C]", "bg-[#B9B7C8]"];
+type Estado = "operativo" | "mantencion" | "fuera";
+type Pt = { lat: number; lng: number };
+type Instalacion = {
+  id: string;
+  nombre: string;
+  cat: keyof typeof CAT_I;
+  ref: string;
+  estado: Estado;
+  pos?: Pt;
+  mant: string;
+  baja?: Baja;
+  nuevo?: boolean;
+  compra?: Compra;
+};
+type Baja = {
+  motivo: string;
+  fecha: string;
+  nota: string;
+  venta?: number;
+  libro?: number;
+};
+type Doc = { id: string; nombre: string };
+type Compra = {
+  origen: "compra" | "aporte";
+  fecha: string;
+  valor: number;
+  proveedor: string;
+  vida: number;
+  docs: Doc[];
+  egreso?: string;
+};
+type Egreso = {
+  id: string;
+  fecha: string;
+  glosa: string;
+  monto: number;
+  activo?: string;
+};
+type Equipo = {
+  id: string;
+  nombre: string;
+  codigo: string;
+  cat: keyof typeof CAT_E;
+  guardaEn: string;
+  aCargo?: string;
+  estado: Estado;
+  baja?: Baja;
+  nuevo?: boolean;
+  compra?: Compra;
+};
+type Target = { kind: "i"; item: Instalacion } | { kind: "e"; item: Equipo };
 
-const ESTADO: Record<EstadoActivo, { chip: string; punto: string }> = {
-  OPERATIVO: { chip: "bg-[#E6F6EF] text-[#075A3C]", punto: "bg-[#0A9B68]" },
-  EN_REPARACION: { chip: "bg-[#FFF3E5] text-[#8F4400]", punto: "bg-[#E58200]" },
-  BAJA: { chip: "bg-[#F0EFF4] text-[#4A4760]", punto: "bg-[#A5A3B5]" },
+const CAT_I = {
+  estanque: { label: "Estanque", icon: Container },
+  captacion: { label: "Pozo o captación", icon: Droplets },
+  caseta: { label: "Caseta de bombas", icon: Zap },
+  cloracion: { label: "Cloración", icon: FlaskConical },
+  sede: { label: "Sede u oficina", icon: Building2 },
+  red: { label: "Red de distribución", icon: Droplets },
+  terreno: { label: "Terreno", icon: MapPin },
+  bodega: { label: "Bodega", icon: Warehouse },
+  valvula: { label: "Válvula o grifo", icon: Gauge },
+} satisfies Record<string, { label: string; icon: LucideIcon }>;
+
+const CAT_E = {
+  vehiculo: { label: "Vehículo", icon: Truck },
+  bomba: { label: "Bomba", icon: Zap },
+  herramienta: { label: "Herramienta", icon: Wrench },
+  computacion: { label: "Computación", icon: Laptop },
+  medidores: { label: "Medidores", icon: Gauge },
+  otro: { label: "Otro", icon: Package },
+} satisfies Record<string, { label: string; icon: LucideIcon }>;
+
+const ESTADO: Record<Estado, { label: string; cls: string }> = {
+  operativo: { label: "Operativo", cls: "bg-[#e7f8ef] text-[#0b7a46]" },
+  mantencion: { label: "En mantención", cls: "bg-[#fff1d6] text-[#8a5a00]" },
+  fuera: { label: "Fuera de servicio", cls: "bg-[#fff0f2] text-[#b3122e]" },
 };
 
-const ESTADOS_FILTRO: EstadoActivo[] = ["OPERATIVO", "EN_REPARACION", "BAJA"];
-const ORDENES = [
-  { valor: "valor", texto: "Mayor valor" },
-  { valor: "nombre", texto: "Nombre A–Z" },
-  { valor: "fecha", texto: "Más recientes" },
-];
-
-/** El ícono de cada categoría de bien. */
-function IconoCategoria({ categoria, className }: { categoria: string; className?: string }) {
-  if (categoria === "BOMBA") return <Cog className={className} />;
-  if (categoria === "ESTANQUE") return <Droplets className={className} />;
-  if (categoria === "CAPTACION" || categoria === "RED") return <Waves className={className} />;
-  if (categoria === "TERRENO") return <Mountain className={className} />;
-  if (categoria === "EDIFICIO") return <Building2 className={className} />;
-  if (categoria === "VEHICULO") return <Car className={className} />;
-  if (categoria === "EQUIPO") return <Wrench className={className} />;
-  if (categoria === "MEDIDORES") return <Gauge className={className} />;
-  return <Landmark className={className} />;
+const HOY = new Date();
+const hoyISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
+const clp = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
+const fechaCorta = (f: string) =>
+  new Date(`${f}T12:00`).toLocaleDateString("es-CL", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+/** Depreciación lineal mensual desde la fecha de compra. */
+function depreciacion(c?: Compra) {
+  if (!c) return null;
+  const d = new Date(`${c.fecha}T12:00`);
+  const meses = Math.max(
+    0,
+    (HOY.getFullYear() - d.getFullYear()) * 12 + HOY.getMonth() - d.getMonth(),
+  );
+  const anual = c.valor / c.vida;
+  const acumulada = Math.min(c.valor, (anual / 12) * meses);
+  return {
+    anual,
+    acumulada,
+    libro: c.valor - acumulada,
+    pct: acumulada / c.valor,
+    meses,
+  };
 }
+const VIDA_SUGERIDA: Record<string, number> = {
+  estanque: 30,
+  captacion: 30,
+  caseta: 25,
+  cloracion: 10,
+  sede: 40,
+  bodega: 20,
+  valvula: 15,
+  vehiculo: 7,
+  bomba: 8,
+  herramienta: 6,
+  computacion: 6,
+  otro: 5,
+};
 
-/** Lo que vale hoy un bien; uno dado de baja ya no cuenta. */
-const valorDe = (a: ActivoFila, hoy: string) => (a.estado === "BAJA" ? 0 : valorActual(a, hoy).valorLibro);
-const porcentaje = (a: ActivoFila, hoy: string) => (a.costo > 0 ? Math.round((valorDe(a, hoy) / a.costo) * 100) : 0);
+/** Entre la categoría de la maqueta y la que guarda la base. */
+const DE_BASE_I: Record<string, keyof typeof CAT_I> = { ESTANQUE: "estanque", CAPTACION: "captacion", EDIFICIO: "caseta", CLORACION: "cloracion", SEDE: "sede", BODEGA: "bodega", VALVULA: "valvula", RED: "red", TERRENO: "terreno" };
+const DE_BASE_E: Record<string, keyof typeof CAT_E> = { VEHICULO: "vehiculo", BOMBA: "bomba", EQUIPO: "herramienta", COMPUTACION: "computacion", MEDIDORES: "medidores", OTRO: "otro" };
+const A_BASE: Record<string, string> = Object.fromEntries([...Object.entries(DE_BASE_I), ...Object.entries(DE_BASE_E)].map(([base, maqueta]) => [maqueta, base]));
+const DE_ESTADO: Record<string, Estado> = { OPERATIVO: "operativo", EN_REPARACION: "mantencion", FUERA: "fuera", BAJA: "operativo" };
+const A_ESTADO = { operativo: "OPERATIVO", mantencion: "EN_REPARACION", fuera: "FUERA" } as const;
 
-/** Meses completos entre la compra y hoy. */
-function mesesDesde(iso: string, hoy: string) {
-  const [ya, ma, da] = iso.split("-").map(Number);
-  const [yh, mh, dh] = hoy.split("-").map(Number);
-  return Math.max(0, (yh - ya) * 12 + (mh - ma) - (dh < da ? 1 : 0));
-}
+/** A cargo de: se guarda el nombre tal cual. */
+const persona = (nombre?: string) => (nombre ? { id: nombre, nombre } : undefined);
+const PersonasCtx = createContext<PersonaActivo[]>([]);
+const ini = (n: string) =>
+  n
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("");
 
-function hace(iso: string, hoy: string) {
-  const meses = mesesDesde(iso, hoy);
-  if (meses < 1) return "este mes";
-  if (meses < 12) return `hace ${meses} ${meses === 1 ? "mes" : "meses"}`;
-  const anios = Math.floor(meses / 12);
-  return `hace ${anios} ${anios === 1 ? "año" : "años"}`;
-}
-
-/** El peso de un archivo en palabras: 240 KB, 1,2 MB. */
-function tamanoLegible(bytes: number) {
-  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toLocaleString("es-CL", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function Chip({ e }: { e: EstadoActivo }) {
+function EstadoBadge({ e }: { e: Estado }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", ESTADO[e].chip)}>
-      <span aria-hidden className={cn("size-1.5 rounded-full", ESTADO[e].punto)} />
-      {TEXTO_ESTADO_ACTIVO[e]}
+    <span
+      className={cn(
+        "rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
+        ESTADO[e].cls,
+      )}
+    >
+      {ESTADO[e].label}
     </span>
   );
 }
 
-/** Cuánto vale hoy el bien, con una barra de qué parte de su costo conserva. */
-function Barra({ a, hoy }: { a: ActivoFila; hoy: string }) {
-  if (a.estado === "BAJA") return <span className={cn("block text-sm", GRIS)}>—</span>;
-  const p = porcentaje(a, hoy);
-  return (
-    <span className="block">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold tabular-nums">{clp.format(valorDe(a, hoy))}</span>
-        <span className={cn("text-xs tabular-nums", GRIS)}>{p}%</span>
-      </span>
-      <span role="img" aria-label={`Vale el ${p}% de su costo`} className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[#EEEBF7]">
-        <span className={cn("block h-full rounded-full", p < 40 ? "bg-[#E58200]" : "bg-[#6B46F5]")} style={{ width: `${Math.min(p, 100)}%` }} />
-      </span>
-    </span>
-  );
-}
-
-/** La curva de depreciación lineal: de la compra al fin de la vida útil, con el punto de hoy. */
-function Curva({ a, hoy }: { a: ActivoFila; hoy: string }) {
-  const W = 320;
-  const H = 96;
-  const P = 4;
-  const ini = Number(a.fechaAdquisicion.slice(0, 4));
-  const fin = ini + a.vidaUtilAnios;
-  const valor = valorDe(a, hoy);
-  // El punto de hoy cae donde va la depreciación: depreciado ÷ costo del recorrido, que es lineal.
-  const frac = a.costo > 0 ? 1 - valor / a.costo : 0;
-  const hx = P + frac * (W - 2 * P);
-  const hy = P + frac * (H - 2 * P);
-  return (
-    <figure className="mt-4">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full overflow-visible" role="img" aria-label={`Depreciación de ${clp.format(a.costo)} en ${ini} a $0 en ${fin}; hoy ${clp.format(valor)}`}>
-        <defs>
-          <linearGradient id={`g-${a.id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#6B46F5" stopOpacity="0.18" />
-            <stop offset="1" stopColor="#6B46F5" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={`M${P},${P} L${hx},${hy} L${hx},${H} L${P},${H} Z`} fill={`url(#g-${a.id})`} />
-        <line x1={P} y1={P} x2={hx} y2={hy} stroke="#6B46F5" strokeWidth="2" strokeLinecap="round" />
-        <line x1={hx} y1={hy} x2={W - P} y2={H - P} stroke="#B9A9F8" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
-        <line x1={hx} y1={0} x2={hx} y2={H} stroke="#DCD9E8" strokeDasharray="2 3" />
-        <circle cx={hx} cy={hy} r="4.5" fill="#fff" stroke="#3A0CE3" strokeWidth="2" />
-      </svg>
-      <figcaption className={cn("relative mt-1 flex justify-between text-[11px] tabular-nums", GRIS)}>
-        <span>{ini}</span>
-        <span className="absolute -translate-x-1/2 font-semibold text-[#2A07A8]" style={{ left: `${(hx / W) * 100}%` }}>
-          Hoy
-        </span>
-        <span>{fin} · $0</span>
-      </figcaption>
-    </figure>
-  );
-}
-
-/** El detalle de un bien: cuánto vale, cómo se calcula, sus datos, y los botones para mandarlo a reparación o sacar su ficha. */
-function Detalle({
-  a,
-  hoy,
-  ocupado,
-  onCerrar,
-  onEditar,
-  onEstado,
-  onProgramar,
-  onAdjuntar,
-  onQuitarDocumento,
+function CatIcon({
+  icon: Icon,
+  className,
 }: {
-  a: ActivoFila;
-  hoy: string;
-  ocupado: boolean;
-  onCerrar: () => void;
-  onEditar: () => void;
-  onEstado: (e: EstadoActivo) => void;
-  onProgramar: () => void;
-  onAdjuntar: (f: File) => void;
-  onQuitarDocumento: (id: string, nombre: string) => void;
+  icon: LucideIcon;
+  className?: string;
 }) {
-  const archivo = useRef<HTMLInputElement>(null);
-  const baja = a.estado === "BAJA";
-  const sinDepreciar = a.vidaUtilAnios <= 0;
-  const valor = valorDe(a, hoy);
-  const dep = baja ? null : a.costo - valor;
-  const quedan = Math.max(0, Math.round((a.vidaUtilAnios * 12 - mesesDesde(a.fechaAdquisicion, hoy)) / 12));
+  return (
+    <span
+      className={cn(
+        "bg-[#ECE8FD] text-[#2A07A8] grid size-10 flex-none place-items-center rounded-xl",
+        className,
+      )}
+    >
+      <Icon className="size-[18px]" />
+    </span>
+  );
+}
+
+export type DatosActivos = { activos: ActivoFila[]; egresos: EgresoActivo[]; personas: PersonaActivo[] };
+
+/** Lo que la maqueta necesita de un bien guardado. */
+function aCompra(a: ActivoFila): Compra | undefined {
+  if (a.costo <= 0) return undefined;
+  return {
+    origen: a.origen === "APORTE" ? "aporte" : "compra",
+    fecha: a.fechaAdquisicion,
+    valor: a.costo,
+    proveedor: a.proveedor ?? "",
+    vida: a.vidaUtilAnios,
+    docs: a.documentos.map((d) => ({ id: d.id, nombre: d.nombre })),
+    egreso: a.movimientoId ?? undefined,
+  };
+}
+
+const aBaja = (a: ActivoFila): Baja | undefined =>
+  a.estado === "BAJA"
+    ? { motivo: a.bajaMotivo ?? "Sin motivo", fecha: a.bajaFecha ?? a.fechaAdquisicion, nota: a.bajaNota ?? "", venta: a.bajaVenta ?? undefined, libro: a.bajaLibro ?? undefined }
+    : undefined;
+
+/** Solo se puede borrar lo que no dejó rastro: sin compra anotada, sin egreso y sin documentos. */
+const recienCreado = (a: ActivoFila) => a.costo <= 0 && !a.movimientoId && a.documentos.length === 0;
+
+const fechaMantencion = (a: ActivoFila) => {
+  if (a.estado === "EN_REPARACION" && a.reparacionDesde) return `En reparación desde el ${fechaCorta(a.reparacionDesde)}`;
+  return a.proximaMantencion ? fechaCorta(a.proximaMantencion) : "—";
+};
+
+export function ActivosVista({ inicial }: { inicial: DatosActivos }) {
+  const cliente = useQueryClient();
+  const { data } = useQuery({ queryKey: ["activos"], queryFn: () => consultarActivos(), initialData: inicial, refetchInterval: 30_000 });
+
+  const inst = useMemo<Instalacion[]>(
+    () =>
+      data.activos
+        .filter((a) => CATEGORIAS_INSTALACION.includes(a.categoria))
+        .map((a) => ({
+          id: a.id,
+          nombre: a.nombre,
+          cat: DE_BASE_I[a.categoria] ?? "sede",
+          ref: a.ubicacion ?? "",
+          estado: DE_ESTADO[a.estado],
+          pos: a.lat !== null && a.lng !== null ? { lat: a.lat, lng: a.lng } : undefined,
+          mant: fechaMantencion(a),
+          baja: aBaja(a),
+          compra: aCompra(a),
+          nuevo: recienCreado(a),
+        })),
+    [data.activos]
+  );
+  const equip = useMemo<Equipo[]>(
+    () =>
+      data.activos
+        .filter((a) => !CATEGORIAS_INSTALACION.includes(a.categoria))
+        .map((a) => ({
+          id: a.id,
+          nombre: a.nombre,
+          codigo: a.codigo ?? "Sin código",
+          cat: DE_BASE_E[a.categoria] ?? "otro",
+          guardaEn: a.guardadoEnId ?? "",
+          aCargo: a.responsable ?? undefined,
+          estado: DE_ESTADO[a.estado],
+          baja: aBaja(a),
+          compra: aCompra(a),
+          nuevo: recienCreado(a),
+        })),
+    [data.activos]
+  );
+  const egresos = useMemo<Egreso[]>(() => data.egresos.map((g) => ({ id: g.id, fecha: g.fecha, glosa: g.concepto, monto: g.monto, activo: g.activoId ?? undefined })), [data.egresos]);
+  const personas = data.personas;
+
+  const [tab, setTab] = useState<"instalaciones" | "equipos" | "bajas">("instalaciones");
+  const [editing, setEditing] = useState<Target | null>(null);
+  const [bajando, setBajando] = useState<Target | null>(null);
+  const [deleting, setDeleting] = useState<Target | null>(null);
+  const [fichaE, setFichaE] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState<Equipo | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  /** Toda acción pasa por aquí: avisa cómo fue y vuelve a pedir los datos. */
+  const accion = useMutation({
+    mutationFn: async ({ hacer }: { hacer: () => Promise<{ ok: boolean; error?: string }>; aviso: string }) => {
+      const r = await hacer();
+      if (!r.ok) throw new Error(r.error ?? "No pudimos guardar.");
+    },
+    onSuccess: (_r, { aviso }) => setToast(aviso),
+    onError: (e) => setToast(e.message),
+    onSettled: () => cliente.invalidateQueries({ queryKey: ["activos"] }),
+  });
+  const correr = (hacer: () => Promise<{ ok: boolean; error?: string }>, aviso: string) => accion.mutate({ hacer, aviso });
+
+  const term = q.trim().toLowerCase();
+  const instList = inst.filter((i) => !i.baja && (!term || i.nombre.toLowerCase().includes(term)));
+  const equipList = equip.filter((e) => !e.baja && (!term || e.nombre.toLowerCase().includes(term) || e.codigo.toLowerCase().includes(term)));
+  const instAct = inst.filter((i) => !i.baja);
+  const equipAct = equip.filter((e) => !e.baja);
+  const nBajas = inst.length + equip.length - instAct.length - equipAct.length;
+  const sinUbicacion = instAct.filter((i) => !i.pos).length;
+  const ahora = hoyISO();
+
+  const datosDe = (t: Target) => ({
+    id: t.item.id,
+    nombre: t.item.nombre,
+    categoria: A_BASE[t.item.cat],
+    estado: A_ESTADO[t.item.estado],
+    ubicacion: t.kind === "i" ? t.item.ref || null : null,
+    guardadoEnId: t.kind === "e" ? t.item.guardaEn || null : null,
+    responsable: t.kind === "e" ? (t.item.aCargo ?? null) : null,
+  });
+  const saveEdit = (t: Target) => correr(() => guardarBien(datosDe(t)), `"${t.item.nombre}" actualizado`);
+  const darDeBaja = (t: Target, b: Baja) => {
+    const libro = depreciacion(t.item.compra)?.libro;
+    setSel(null);
+    setFichaE(null);
+    correr(
+      () => darDeBajaBien(t.item.id, { motivo: b.motivo, fecha: b.fecha, nota: b.nota, venta: b.venta ?? 0, libro: libro === undefined ? null : Math.round(libro) }),
+      b.venta ? `"${t.item.nombre}" dado de baja. Se registró un ingreso en Caja por ${clp(b.venta)}.` : `"${t.item.nombre}" dado de baja. Queda en el historial.`
+    );
+  };
+  const reactivar = (t: Target) => correr(() => reactivarBien(t.item.id), `"${t.item.nombre}" vuelve a estar activo`);
+  const eliminar = (t: Target) => {
+    setSel(null);
+    setFichaE(null);
+    setDeleting(null);
+    correr(() => eliminarActivo(t.item.id), `"${t.item.nombre}" eliminado`);
+  };
+  const selected = inst.find((i) => i.id === sel) ?? null;
+  const selectedE = equip.find((e) => e.id === fichaE) ?? null;
+
+  const guardarDatosCompra = (id: string, c: Compra, crearEgreso: boolean) =>
+    correr(
+      () => guardarCompra(id, { origen: c.origen === "aporte" ? "APORTE" : "COMPRA", fecha: c.fecha, valor: c.valor, proveedor: c.proveedor, vida: c.vida, crearEgreso }),
+      crearEgreso ? "Datos guardados y egreso registrado en Caja" : "Datos de compra guardados"
+    );
+  const accionesCompra = (id: string) => ({
+    onSave: (c: Compra, crearEgreso: boolean) => guardarDatosCompra(id, c, crearEgreso),
+    onVincular: (movimientoId: string) => correr(() => vincularEgreso(id, movimientoId), "Egreso vinculado"),
+    onAdjuntar: (archivo: File) => {
+      const form = new FormData();
+      form.set("archivo", archivo);
+      correr(() => adjuntarDocumentoActivo(id, form), `${archivo.name} adjuntado`);
+    },
+    onQuitarDoc: (docId: string) => correr(() => quitarDocumentoActivo(docId), "Documento quitado"),
+  });
+
+  const activosVigentes = [...instAct, ...equipAct];
+  const financiero = activosVigentes.reduce(
+    (t, a) => {
+      const d = depreciacion(a.compra);
+      if (d && a.compra) {
+        t.valor += a.compra.valor;
+        t.acum += d.acumulada;
+        t.libro += d.libro;
+      }
+      if (!a.compra || a.compra.docs.length === 0 || (a.compra.origen === "compra" && !a.compra.egreso)) t.pendientes++;
+      return t;
+    },
+    { valor: 0, acum: 0, libro: 0, pendientes: 0 }
+  );
+
+  const place = (pt: Pt) => {
+    if (!placing) return;
+    const i = inst.find((x) => x.id === placing);
+    if (!i) return;
+    setPlacing(null);
+    setSel(i.id);
+    correr(() => ubicarBien(i.id, pt.lat, pt.lng), `Ubicación de "${i.nombre}" guardada`);
+  };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start gap-3 border-b border-[#F0EEF6] px-5 py-4">
-        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#ECE8FD] text-[#3A0CE3]">
-          <IconoCategoria categoria={a.categoria} className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className={cn("text-xs font-medium", GRIS)}>{textoCategoriaActivo(a.categoria)}</p>
-          <h2 className="text-lg leading-tight font-semibold">{a.nombre}</h2>
-          <div className="mt-1.5">
-            <Chip e={a.estado} />
+    <PersonasCtx.Provider value={personas}>
+    <div className="w-full px-4 pt-6 pb-28 sm:px-8 sm:pt-8 sm:pb-12 xl:px-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] sm:text-[32px]">
+            Activos fijos
+          </h1>
+          <p className="text-muted-foreground mt-1 text-[15px]">
+            Instalaciones del comité y los equipos que se guardan en ellas.
+          </p>
+        </div>
+        <Button
+          data-tour="act-nuevo"
+          className="h-11 rounded-xl px-5 max-sm:hidden"
+          onClick={() => setAdding(true)}
+        >
+          <Plus /> Agregar activo
+        </Button>
+      </div>
+
+      <dl data-tour="act-kpis" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(
+          [
+            ["Valor de compra", clp(financiero.valor), "Activos vigentes"],
+            [
+              "Depreciación acumulada",
+              clp(financiero.acum),
+              `Lineal, al ${fechaCorta(hoyISO())}`,
+            ],
+            [
+              "Valor libro",
+              clp(financiero.libro),
+              "Lo que valen hoy en el balance",
+            ],
+            [
+              "Por completar",
+              String(financiero.pendientes),
+              "Sin documento, egreso o datos de compra",
+            ],
+          ] as const
+        ).map(([k, v, d], idx) => (
+          <div
+            key={k}
+            className={cn(
+              "rounded-2xl border bg-white p-4",
+              idx === 3 &&
+                financiero.pendientes > 0 &&
+                "border-[#f3d58a] bg-[#fffaeb]",
+            )}
+          >
+            <dt className="text-muted-foreground text-xs font-semibold">{k}</dt>
+            <dd className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
+              {v}
+            </dd>
+            <dd className="text-muted-foreground mt-0.5 text-xs">{d}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div data-tour="act-buscar" className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+          <TabsList className="h-10 w-full sm:w-auto">
+            <TabsTrigger value="instalaciones" className="flex-1 px-4">
+              <MapPin /> Instalaciones{" "}
+              <span className="text-muted-foreground ml-1">
+                {instAct.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="equipos" className="flex-1 px-4">
+              <Package /> Equipos{" "}
+              <span className="text-muted-foreground ml-1">
+                {equipAct.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="bajas" className="flex-1 px-4">
+              <Archive />
+              <span className="max-sm:hidden">Dados de baja</span>
+              <span className="sm:hidden">Bajas</span>
+              <span className="text-muted-foreground">{nBajas}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <div className="relative sm:ml-auto sm:w-80">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tab === "equipos" ? "Nombre o código" : "Nombre"}
+            className="h-10 bg-white pl-9"
+            aria-label="Buscar"
+          />
+        </div>
+      </div>
+
+      {tab === "instalaciones" ? (
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* Mapa primero en el celular */}
+          <div className="lg:order-2">
+            <div className="sticky top-4 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
+              <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+                <p className="text-sm font-bold">Mapa del comité</p>
+                {placing ? (
+                  <span className="text-primary flex items-center gap-1.5 text-xs font-semibold">
+                    <MapPin className="size-3.5 animate-bounce" /> Toca el mapa
+                    donde está
+                    <button
+                      type="button"
+                      className="text-muted-foreground ml-2 underline"
+                      onClick={() => setPlacing(null)}
+                    >
+                      Cancelar
+                    </button>
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground text-xs">
+                    {instAct.length - sinUbicacion} de {instAct.length} ubicadas
+                  </span>
+                )}
+              </div>
+              <SiteMap
+                items={instAct}
+                active={hover ?? sel}
+                placing={!!placing}
+                onPick={(id) => setSel(id)}
+                onPlace={place}
+                className="aspect-[4/3] max-lg:aspect-[16/10]"
+              />
+            </div>
+          </div>
+
+          <div className="lg:order-1">
+            {sinUbicacion > 0 && (
+              <div className="mb-3 flex items-center gap-3 rounded-2xl border border-[#f3d58a] bg-[#fffaeb] px-4 py-3 text-sm">
+                <MapPinOff className="size-4 flex-none text-[#8a5a00]" />
+                <p className="flex-1 text-[#6b4700]">
+                  {sinUbicacion === 1
+                    ? "1 instalación no tiene"
+                    : `${sinUbicacion} instalaciones no tienen`}{" "}
+                  ubicación. El operador puede marcarla cuando pase por ahí.
+                </p>
+              </div>
+            )}
+            <ul className="grid gap-2">
+              {instList.map((i) => {
+                const C = CAT_I[i.cat];
+                const nEq = equip.filter((e) => e.guardaEn === i.id).length;
+                return (
+                  <li key={i.id}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSel(i.id)}
+                      onKeyDown={(e) => e.key === "Enter" && setSel(i.id)}
+                      onMouseEnter={() => setHover(i.id)}
+                      onMouseLeave={() => setHover(null)}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-3 rounded-2xl border bg-white p-3.5 transition-colors outline-none hover:border-[#d9d4fb] focus-visible:ring-[3px] focus-visible:ring-[#3607f3]/30",
+                        (sel === i.id || placing === i.id) && "border-primary",
+                      )}
+                    >
+                      <CatIcon icon={C.icon} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-semibold">
+                          {i.nombre}
+                        </p>
+                        <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 truncate text-[13px]">
+                          {C.label}
+                          {nEq > 0 && (
+                            <>
+                              {" "}
+                              · {nEq} {nEq === 1 ? "equipo" : "equipos"}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1.5">
+                        <EstadoBadge e={i.estado} />
+                        {i.pos ? (
+                          <span className="flex items-center gap-1 text-[11px] font-semibold text-[#0b7a46]">
+                            <Check className="size-3" strokeWidth={3} /> Ubicada
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPlacing(i.id);
+                            }}
+                            className="text-primary flex items-center gap-1 text-[11px] font-semibold hover:underline"
+                          >
+                            <MapPin className="size-3" /> Marcar en el mapa
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Editar bien" onClick={onEditar} className="size-9 rounded-lg">
-          <Pencil className="size-4" />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9 rounded-lg lg:hidden">
-          <X />
-        </Button>
-      </div>
-
-      <div className="min-h-0 flex-1 divide-y divide-[#F0EEF6] overflow-y-auto">
-        {a.estado === "EN_REPARACION" ? (
-          <div className="flex items-start gap-2.5 bg-[#FFF8EF] px-5 py-3 text-[13px] text-[#7A3B00]">
-            <Wrench className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="flex-1">
-              {a.reparacionDesde ? (
-                <>
-                  <b className="font-semibold">En reparación desde el {fechaCorta(a.reparacionDesde)}.</b>
-                  {a.reparacionMotivo ? ` ${a.reparacionMotivo}.` : " Cuando vuelva a funcionar, márcalo como operativo."}
-                </>
-              ) : (
-                <>
-                  <b className="font-semibold">En reparación.</b> Cuando vuelva a funcionar, márcalo como operativo.
-                </>
-              )}
-            </span>
+      ) : tab === "equipos" ? (
+        <div className="mt-4 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
+          <div className="text-muted-foreground bg-muted/40 hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] gap-4 border-b px-5 py-2.5 text-xs font-semibold sm:grid">
+            <span>Equipo</span>
+            <span>Se guarda en</span>
+            <span>A cargo de</span>
+            <span>Estado</span>
+            <span className="text-right">Valor libro</span>
+            <span />
           </div>
-        ) : null}
-        {baja ? (
-          <div className="flex items-start gap-2.5 bg-[#F4F3F9] px-5 py-3 text-[13px] text-[#4A4760]">
-            <Package className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="flex-1">
-              <b className="font-semibold">Dado de baja.</b> Ya no cuenta en el valor del patrimonio.
-            </span>
-          </div>
-        ) : null}
-
-        <section className="px-5 py-4">
-          <p className={cn("text-xs", GRIS)}>Valor actual</p>
-          <p className="mt-0.5 text-[28px] leading-none font-semibold tabular-nums">{baja ? "—" : clp.format(valor)}</p>
-          {!baja && !sinDepreciar ? <Curva a={a} hoy={hoy} /> : null}
-          {!baja && sinDepreciar ? <p className={cn("mt-2 text-xs", GRIS)}>Este bien no se deprecia: su valor se mantiene.</p> : null}
-          <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-            {(
-              [
-                ["Costo", clp.format(a.costo)],
-                ["Depreciado", dep === null ? "—" : clp.format(dep)],
-                ["Conserva", baja ? "—" : `${porcentaje(a, hoy)}%`],
-              ] as const
-            ).map(([k, v]) => (
-              <div key={k} className="rounded-xl bg-[#F8F7FC] px-2 py-2.5">
-                <dt className={cn("text-[11px]", GRIS)}>{k}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 px-5 py-4 text-sm">
-          <div>
-            <dt className={cn("flex items-center gap-1.5 text-xs", GRIS)}>
-              <Hash className="size-3.5" aria-hidden />
-              Código
-            </dt>
-            <dd className={cn("mt-0.5 font-medium", !a.codigo && GRIS)}>{a.codigo ?? "Sin código"}</dd>
-          </div>
-          <div>
-            <dt className={cn("flex items-center gap-1.5 text-xs", GRIS)}>
-              <CalendarDays className="size-3.5" aria-hidden />
-              Adquirido
-            </dt>
-            <dd className="mt-0.5 font-medium tabular-nums">{fechaCorta(a.fechaAdquisicion)}</dd>
-          </div>
-          <div>
-            <dt className={cn("flex items-center gap-1.5 text-xs", GRIS)}>
-              <MapPin className="size-3.5" aria-hidden />
-              Ubicación
-            </dt>
-            <dd className={cn("mt-0.5 font-medium", !a.ubicacion && GRIS)}>{a.ubicacion ?? "Sin ubicación"}</dd>
-          </div>
-          <div>
-            <dt className={cn("flex items-center gap-1.5 text-xs", GRIS)}>
-              <CalendarDays className="size-3.5" aria-hidden />
-              Vida útil
-            </dt>
-            <dd className="mt-0.5 font-medium">
-              {sinDepreciar ? (
-                "No se deprecia"
-              ) : (
-                <>
-                  {a.vidaUtilAnios} {a.vidaUtilAnios === 1 ? "año" : "años"} <span className={cn("font-normal", GRIS)}>· quedan {quedan}</span>
-                </>
-              )}
-            </dd>
-          </div>
-          {a.responsable ? (
-            <div className="col-span-2">
-              <dt className={cn("flex items-center gap-1.5 text-xs", GRIS)}>
-                <UserRound className="size-3.5" aria-hidden />
-                Responsable
-              </dt>
-              <dd className="mt-0.5 font-medium">{a.responsable}</dd>
-            </div>
-          ) : null}
-          {!sinDepreciar ? (
-            <div className="col-span-2 rounded-xl bg-[#F8F7FC] px-3 py-2.5 text-[13px]">
-              <span className={GRIS}>Depreciación lineal: </span>
-              <b className="font-semibold tabular-nums">{clp.format(a.costo / a.vidaUtilAnios)} al año</b>
-              <span className={GRIS}>
-                {" "}
-                ({clp.format(a.costo)} ÷ {a.vidaUtilAnios} {a.vidaUtilAnios === 1 ? "año" : "años"})
-              </span>
-            </div>
-          ) : null}
-        </dl>
-
-        {a.proximaMantencion ? (
-          <div className="flex items-center gap-3 px-5 py-3.5">
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#E2F2FC] text-[#0A5F91]">
-              <CalendarCheck2 className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1 text-sm">
-              <span className="block font-medium">Próxima mantención</span>
-              <span className={cn("block text-xs tabular-nums", GRIS)}>{fechaCorta(a.proximaMantencion)}</span>
-            </span>
-            <Button variant="ghost" size="sm" onClick={onProgramar} disabled={ocupado} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-[#2A07A8]">
-              Programar labor
-            </Button>
-          </div>
-        ) : null}
-
-        {a.notas ? (
-          <section className="px-5 py-4">
-            <p className="mb-1.5 text-[13px] font-semibold">Notas</p>
-            <p className={cn("text-sm whitespace-pre-line", GRIS)}>{a.notas}</p>
-          </section>
-        ) : null}
-
-        <section className="px-5 py-4">
-          <p className="mb-2 flex items-center justify-between text-[13px] font-semibold">
-            <span>
-              Documentos <span className={cn("font-normal", GRIS)}>· {a.documentos.length}</span>
-            </span>
-            {a.documentos.length < DOC_MAX_POR_BIEN ? (
-              <button type="button" disabled={ocupado} onClick={() => archivo.current?.click()} className="text-xs font-semibold text-[#2A07A8] hover:underline disabled:opacity-50">
-                Adjuntar
-              </button>
-            ) : null}
-          </p>
-          <input
-            ref={archivo}
-            type="file"
-            accept="application/pdf,image/png,image/jpeg"
-            className="sr-only"
-            tabIndex={-1}
-            aria-label="Adjuntar un documento"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onAdjuntar(f);
-              e.target.value = "";
-            }}
-          />
-          {a.documentos.length ? (
-            <ul className="flex flex-col gap-1.5">
-              {a.documentos.map((doc) => (
-                <li key={doc.id} className="flex items-center gap-1 rounded-lg border border-[#EFEDF6] pr-1 hover:bg-[#F8F7FC]">
-                  <a href={`/panel/activos/documento/${doc.id}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-sm">
-                    <Paperclip className="size-4 shrink-0 text-[#8A8799]" aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{doc.nombre}</span>
-                      <span className={cn("block text-xs", GRIS)}>{doc.tipo === "application/pdf" ? "PDF" : "Imagen"} · {tamanoLegible(doc.tamano)}</span>
-                    </span>
-                  </a>
-                  <Button variant="ghost" size="icon" aria-label={`Quitar ${doc.nombre}`} disabled={ocupado} onClick={() => onQuitarDocumento(doc.id, doc.nombre)} className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-700">
-                    <X className="size-4" />
-                  </Button>
+          <ul className="divide-y">
+            {equipList.map((e) => {
+              const C = CAT_E[e.cat];
+              const lugar = inst.find((i) => i.id === e.guardaEn);
+              const p = persona(e.aCargo);
+              return (
+                <li
+                  key={e.id}
+                  className="flex items-start gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] sm:items-center sm:gap-4 hover:bg-muted/30 cursor-pointer"
+                  onClick={() => setFichaE(e.id)}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <CatIcon
+                      icon={C.icon}
+                      className="bg-muted text-foreground"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold">
+                        {e.nombre}
+                      </p>
+                      <p className="text-muted-foreground text-[13px]">
+                        {e.codigo} · {C.label}
+                      </p>
+                      <div className="text-muted-foreground mt-1.5 grid gap-1 text-[13px] sm:hidden">
+                        <span className="flex items-center gap-1.5">
+                          <Warehouse className="size-3.5" /> {lugar?.nombre}
+                        </span>
+                        {p && (
+                          <span className="flex items-center gap-1.5">
+                            <Avatar className="size-4">
+                              <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[8px] font-bold">
+                                {ini(p.nombre)}
+                              </AvatarFallback>
+                            </Avatar>
+                            {p.nombre}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-2">
+                          <EstadoBadge e={e.estado} />
+                          <ValorLibro compra={e.compra} inline />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setTab("instalaciones");
+                      setSel(e.guardaEn);
+                    }}
+                    className="hover:text-primary flex min-w-0 items-center gap-1.5 text-left text-[13px] max-sm:hidden"
+                  >
+                    <Warehouse className="text-muted-foreground size-4 flex-none" />
+                    <span className="truncate">{lugar?.nombre}</span>
+                  </button>
+                  <div className="flex min-w-0 items-center gap-2 text-[13px] max-sm:hidden">
+                    {p ? (
+                      <>
+                        <Avatar className="size-6">
+                          <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[10px] font-bold">
+                            {ini(p.nombre)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="truncate">{p.nombre}</span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">Sin asignar</span>
+                    )}
+                  </div>
+                  <div className="max-sm:hidden">
+                    <EstadoBadge e={e.estado} />
+                  </div>
+                  <ValorLibro compra={e.compra} className="max-sm:hidden" />
+                  <div onClick={(ev) => ev.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9 flex-none" aria-label={`Acciones para ${e.nombre}`} />}>
+                          <MoreHorizontal />
+                        </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52">
+                        <DropdownMenuItem onClick={() => setMoving(e)}>
+                          Mover o asignar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            correr(
+                              () => cambiarEstadoActivo(e.id, e.estado === "mantencion" ? "OPERATIVO" : "EN_REPARACION"),
+                              e.estado === "mantencion" ? `${e.nombre} vuelve a operar` : `${e.nombre} pasó a mantención`
+                            )
+                          }
+                        >
+                          {e.estado === "mantencion"
+                            ? "Marcar operativo"
+                            : "Enviar a mantención"}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => setEditing({ kind: "e", item: e })}
+                        >
+                          <Pencil /> Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => setBajando({ kind: "e", item: e })}
+                        >
+                          <Archive /> Dar de baja
+                        </DropdownMenuItem>
+                        {e.nuevo && (
+                          <DropdownMenuItem
+                            onClick={() => setDeleting({ kind: "e", item: e })}
+                            className="text-[#c8102e] focus:text-[#c8102e]"
+                          >
+                            <Trash2 /> Eliminar
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={cn("text-sm", GRIS)}>Sin documentos. Adjunta la factura de compra, la garantía o un plano (PDF o imagen, hasta 3 MB).</p>
+              );
+            })}
+          </ul>
+        </div>
+      ) : (
+        <BajasList
+          inst={inst.filter((i) => i.baja)}
+          equip={equip.filter((e) => e.baja)}
+          onReactivar={reactivar}
+          onEliminar={setDeleting}
+        />
+      )}
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/90 p-3 backdrop-blur sm:hidden">
+        <Button
+          className="h-12 w-full rounded-xl text-[15px]"
+          onClick={() => setAdding(true)}
+        >
+          <Plus /> Agregar activo
+        </Button>
+      </div>
+
+      {/* Ficha de la instalación */}
+      <Sheet
+        open={!!selected && !placing}
+        onOpenChange={(o) => !o && setSel(null)}
+      >
+        <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+          {selected && (
+            <>
+              <SheetHeader className="border-b p-5">
+                <div className="flex items-center gap-3">
+                  <CatIcon icon={CAT_I[selected.cat].icon} />
+                  <div className="min-w-0">
+                    <SheetTitle className="truncate text-lg">
+                      {selected.nombre}
+                    </SheetTitle>
+                    <SheetDescription>
+                      {CAT_I[selected.cat].label}
+                    </SheetDescription>
+                  </div>
+                </div>
+              </SheetHeader>
+              <div className="grid gap-6 p-5">
+                <div className="overflow-hidden rounded-2xl border">
+                  {selected.pos ? (
+                    <SiteMap
+                      items={instAct}
+                      active={selected.id}
+                      focus
+                      className="aspect-[16/10]"
+                    />
+                  ) : (
+                    <div className="grid aspect-[16/10] place-items-center bg-[#f4f3fa] p-6 text-center">
+                      <div>
+                        <MapPinOff className="text-muted-foreground mx-auto size-6" />
+                        <p className="mt-2 text-sm font-semibold">
+                          Sin ubicación
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Márcala en el mapa o desde el modo terreno al pasar
+                          por ahí.
+                        </p>
+                        <Button
+                          size="sm"
+                          className="mt-3 rounded-full"
+                          onClick={() => setPlacing(selected.id)}
+                        >
+                          <MapPin /> Marcar en el mapa
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-3 border-t px-4 py-2.5 text-[13px]">
+                    <span className="text-muted-foreground truncate">
+                      {selected.ref || "Sin referencia"}
+                    </span>
+                    {selected.pos && (
+                      <button
+                        type="button"
+                        onClick={() => setPlacing(selected.id)}
+                        className="text-primary flex-none text-xs font-semibold"
+                      >
+                        Mover punto
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-3 text-[13px]">
+                  <div className="bg-muted/40 rounded-xl p-3">
+                    <dt className="text-muted-foreground text-xs">Estado</dt>
+                    <dd className="mt-1.5">
+                      <EstadoBadge e={selected.estado} />
+                    </dd>
+                  </div>
+                  <div className="bg-muted/40 rounded-xl p-3">
+                    <dt className="text-muted-foreground text-xs">
+                      Mantención
+                    </dt>
+                    <dd className="mt-1 font-semibold">{selected.mant}</dd>
+                  </div>
+                </dl>
+
+                <CompraSection
+                  key={selected.id}
+                  cat={selected.cat}
+                  compra={selected.compra}
+                  egresos={egresos}
+                  activoId={selected.id}
+                  {...accionesCompra(selected.id)}
+                />
+
+                <section>
+                  <p className="text-sm font-bold">
+                    Equipos que se guardan aquí
+                  </p>
+                  <ul className="mt-2 grid gap-2">
+                    {equip.filter((e) => e.guardaEn === selected.id).length ===
+                      0 && (
+                      <li className="text-muted-foreground text-[13px]">
+                        Ninguno.
+                      </li>
+                    )}
+                    {equip
+                      .filter((e) => e.guardaEn === selected.id)
+                      .map((e) => (
+                        <li
+                          key={e.id}
+                          className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+                        >
+                          {(() => {
+                            const I = CAT_E[e.cat].icon;
+                            return (
+                              <I className="text-muted-foreground size-4 flex-none" />
+                            );
+                          })()}
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                            {e.nombre}
+                          </span>
+                          <span className="text-muted-foreground text-xs">
+                            {persona(e.aCargo)?.nombre.split(" ")[0] ??
+                              "Sin asignar"}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+
+                <div className="grid gap-2">
+                  <Button
+                    variant="outline"
+                    className="rounded-xl"
+                    disabled={accion.isPending}
+                    onClick={() => correr(() => crearLaborBien(selected.id), "Labor creada para el operador")}
+                  >
+                    <Wrench /> Crear labor para el operador
+                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      variant="ghost"
+                      className="rounded-xl"
+                      onClick={() => setEditing({ kind: "i", item: selected })}
+                    >
+                      <Pencil /> Editar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="text-muted-foreground rounded-xl"
+                      onClick={() => setBajando({ kind: "i", item: selected })}
+                    >
+                      <Archive /> Dar de baja
+                    </Button>
+                  </div>
+                  {selected.nuevo && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleting({ kind: "i", item: selected })}
+                      className="text-xs font-semibold text-[#c8102e] hover:underline"
+                    >
+                      Eliminar (se creó por error)
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
           )}
-        </section>
+        </SheetContent>
+      </Sheet>
 
-        <section className="px-5 py-4">
-          <p className="mb-2 text-[13px] font-semibold">Historial</p>
-          <ol className="flex flex-col gap-3 border-l-2 border-[#ECEAF4] pl-4 text-[13px]">
-            {a.estado === "EN_REPARACION" && a.reparacionDesde ? (
-              <li className="relative">
-                <span aria-hidden className="absolute top-1 -left-[21px] size-2.5 rounded-full bg-[#E58200] ring-4 ring-white" />
-                <b className="font-semibold">Enviado a reparación</b>
-                <span className={cn("block", GRIS)}>
-                  {fechaCorta(a.reparacionDesde)}
-                  {a.reparacionMotivo ? ` · ${a.reparacionMotivo}` : ""}
-                </span>
-              </li>
-            ) : null}
-            <li className="relative">
-              <span aria-hidden className="absolute top-1 -left-[21px] size-2.5 rounded-full bg-[#6B46F5] ring-4 ring-white" />
-              <b className="font-semibold">Adquirido</b>
-              <span className={cn("block", GRIS)}>
-                {fechaCorta(a.fechaAdquisicion)} · {clp.format(a.costo)}
-              </span>
-              {a.costoEnCaja ? <span className={cn("block", GRIS)}>El costo quedó anotado como egreso en Caja.</span> : null}
-            </li>
-          </ol>
-        </section>
-      </div>
+      {/* Ficha del equipo */}
+      <Sheet open={!!selectedE} onOpenChange={(o) => !o && setFichaE(null)}>
+        <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+          {selectedE && (
+            <>
+              <SheetHeader className="border-b p-5">
+                <div className="flex items-center gap-3">
+                  <CatIcon
+                    icon={CAT_E[selectedE.cat].icon}
+                    className="bg-muted text-foreground"
+                  />
+                  <div className="min-w-0">
+                    <SheetTitle className="truncate text-lg">
+                      {selectedE.nombre}
+                    </SheetTitle>
+                    <SheetDescription>
+                      {selectedE.codigo} · {CAT_E[selectedE.cat].label}
+                    </SheetDescription>
+                  </div>
+                </div>
+              </SheetHeader>
+              <div className="grid gap-6 p-5">
+                <dl className="grid grid-cols-2 gap-3 text-[13px]">
+                  <div className="bg-muted/40 rounded-xl p-3">
+                    <dt className="text-muted-foreground text-xs">
+                      Se guarda en
+                    </dt>
+                    <dd className="mt-1 font-semibold">
+                      {inst.find((i) => i.id === selectedE.guardaEn)?.nombre}
+                    </dd>
+                  </div>
+                  <div className="bg-muted/40 rounded-xl p-3">
+                    <dt className="text-muted-foreground text-xs">
+                      A cargo de
+                    </dt>
+                    <dd className="mt-1 font-semibold">
+                      {persona(selectedE.aCargo)?.nombre ?? "Sin asignar"}
+                    </dd>
+                  </div>
+                </dl>
+                <CompraSection
+                  key={selectedE.id}
+                  cat={selectedE.cat}
+                  compra={selectedE.compra}
+                  egresos={egresos}
+                  activoId={selectedE.id}
+                  {...accionesCompra(selectedE.id)}
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    variant="ghost"
+                    className="rounded-xl"
+                    onClick={() => setMoving(selectedE)}
+                  >
+                    Mover
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="rounded-xl"
+                    onClick={() => setEditing({ kind: "e", item: selectedE })}
+                  >
+                    <Pencil /> Editar
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="text-muted-foreground rounded-xl"
+                    onClick={() => setBajando({ kind: "e", item: selectedE })}
+                  >
+                    <Archive /> Baja
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-[#F0EEF6] p-4">
-        {a.estado === "EN_REPARACION" ? (
-          <Button onClick={() => onEstado("OPERATIVO")} disabled={ocupado} className="h-11 rounded-xl bg-[#0A9B68] font-semibold hover:bg-[#0A9B68]/90">
-            Marcar operativo
-          </Button>
-        ) : baja ? (
-          <Button variant="outline" onClick={() => onEstado("OPERATIVO")} disabled={ocupado} className="h-11 rounded-xl border-[#E4E1F0] font-semibold">
-            Volver a operativo
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={() => onEstado("EN_REPARACION")} disabled={ocupado} className="h-11 rounded-xl border-[#E4E1F0] font-semibold">
-            <Wrench className="size-4" />
-            Enviar a reparación
-          </Button>
-        )}
-        <a href={`/panel/activos/ficha/${a.id}`} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: "outline" }), "h-11 rounded-xl border-[#E4E1F0] font-semibold")}>
-          <FileText className="size-4" />
-          Ficha PDF
-        </a>
-      </div>
+      <AddDialog
+        open={adding}
+        onOpenChange={setAdding}
+        inst={instAct}
+        onAdd={(a) => {
+          const esInstalacion = a.tipo === "instalacion";
+          accion.mutate({
+            aviso: esInstalacion ? (a.marcarAhora ? "Instalación agregada. Toca el mapa donde está." : `"${a.nombre}" agregada. Queda pendiente su ubicación.`) : `"${a.nombre}" agregado`,
+            hacer: async () => {
+              const r = await guardarBien({
+                nombre: a.nombre,
+                categoria: A_BASE[esInstalacion ? a.catI : a.catE],
+                estado: "OPERATIVO",
+                ubicacion: esInstalacion ? a.ref || null : null,
+                guardadoEnId: esInstalacion ? null : a.guardaEn || null,
+                responsable: esInstalacion || a.aCargo === "nadie" ? null : a.aCargo,
+              });
+              if (r.ok) {
+                setTab(esInstalacion ? "instalaciones" : "equipos");
+                if (esInstalacion && a.marcarAhora) setPlacing(r.id);
+              }
+              return r;
+            },
+          });
+        }}
+      />
+
+      <MoveDialog
+        equipo={moving}
+        inst={instAct}
+        onClose={() => setMoving(null)}
+        onSave={(guardaEn, aCargo) => {
+          if (!moving) return;
+          correr(() => moverBien(moving.id, guardaEn || null, aCargo === "nadie" ? null : aCargo), `${moving.nombre} actualizado`);
+        }}
+      />
+
+      <EditDialog
+        target={editing}
+        inst={instAct}
+        onClose={() => setEditing(null)}
+        onSave={saveEdit}
+      />
+
+      <BajaDialog
+        target={bajando}
+        hoy={ahora}
+        equiposGuardados={
+          bajando?.kind === "i"
+            ? equipAct.filter((e) => e.guardaEn === bajando.item.id)
+            : []
+        }
+        onClose={() => setBajando(null)}
+        onConfirm={darDeBaja}
+      />
+
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>¿Eliminar «{deleting?.item.nombre}»?</DialogTitle>
+            <DialogDescription>Se borra por completo y no queda en el historial. Úsalo solo si lo creaste por error. Si el activo existió y salió del comité, mejor dalo de baja.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)}>
+              Cancelar
+            </Button>
+            <Button className="bg-[#c8102e] text-white hover:bg-[#a50d26]" onClick={() => deleting && eliminar(deleting)}>
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {toast && (
+        <div
+          role="status"
+          className="bg-foreground animate-in fade-in slide-in-from-bottom-2 fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-medium whitespace-nowrap text-white shadow-lg sm:bottom-6"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+    </PersonasCtx.Provider>
+  );
+}
+
+const MapaActivos = dynamic(() => import("@/components/panel/mapa-activos"), { ssr: false, loading: () => <div className="size-full animate-pulse bg-[#e9efe4]" /> });
+
+function SiteMap({ items, active, focus, placing, onPick, onPlace, className }: { items: Instalacion[]; active?: string | null; focus?: boolean; placing?: boolean; onPick?: (id: string) => void; onPlace?: (pt: Pt) => void; className?: string }) {
+  const puntos = items.flatMap((i) => (i.pos ? [{ id: i.id, nombre: i.nombre, lat: i.pos.lat, lng: i.pos.lng, mantencion: i.estado === "mantencion" }] : []));
+  return (
+    <div className={cn("relative overflow-hidden bg-[#e9efe4]", className)}>
+      <MapaActivos puntos={puntos} activa={active} enfocar={focus && active ? active : undefined} colocando={placing} onElegir={onPick} onColocar={onPlace} />
     </div>
   );
 }
 
-/** Los activos fijos del comité y cuánto vale cada uno hoy (depreciación lineal según su vida útil). */
-export function ActivosVista({ activos: inicial }: { activos: ActivoFila[] }) {
-  const cliente = useQueryClient();
-  const { confirmar, dialogo } = useConfirmar();
-  // Parte con lo que trajo el servidor y se actualiza sola: cada 30 segundos y al volver a la pestaña.
-  const { data: activos } = useQuery({ queryKey: ["activos"], queryFn: () => consultarActivos(), initialData: inicial, refetchInterval: 30_000 });
+type NewAsset = {
+  tipo: "instalacion" | "equipo";
+  nombre: string;
+  catI: keyof typeof CAT_I;
+  catE: keyof typeof CAT_E;
+  ref: string;
+  marcarAhora: boolean;
+  guardaEn: string;
+  aCargo: string;
+};
 
-  const [busqueda, setBusqueda] = useState("");
-  const [categoria, setCategoria] = useState("todas");
-  const [estado, setEstado] = useState<"todos" | EstadoActivo>("todos");
-  const [orden, setOrden] = useState("valor");
-  const [sel, setSel] = useState<string | null>(null);
-  const [movil, setMovil] = useState(false);
-  const [creando, setCreando] = useState(false);
-  const [editando, setEditando] = useState<ActivoFila | null>(null);
-  const [reparando, setReparando] = useState<ActivoFila | null>(null);
-  const [motivo, setMotivo] = useState("");
-  const [ocupado, iniciar] = useTransition();
-  const cerrar = useCallback(() => {
-    setCreando(false);
-    setEditando(null);
-    // Si se guardó algo, la lista se vuelve a pedir enseguida.
-    void cliente.invalidateQueries({ queryKey: ["activos"] });
-  }, [cliente]);
+const SHEETY =
+  "max-h-[92dvh] overflow-y-auto max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-2xl sm:max-w-lg";
 
-  const hoy = hoyEnChile();
-
-  function cambiarEstado(a: ActivoFila, nuevo: EstadoActivo, motivoReparacion?: string) {
-    const anterior = activos;
-    const desde = nuevo === "EN_REPARACION" ? hoy : null;
-    const porQue = nuevo === "EN_REPARACION" ? motivoReparacion?.trim().slice(0, 200) || null : null;
-    // El cambio se ve al instante; si el servidor lo rechaza, vuelve a como estaba.
-    cliente.setQueryData<ActivoFila[]>(["activos"], (lista) =>
-      lista?.map((x) => (x.id === a.id ? { ...x, estado: nuevo, reparacionDesde: desde, reparacionMotivo: porQue } : x))
-    );
-    iniciar(async () => {
-      const r = await cambiarEstadoActivo(a.id, nuevo, motivoReparacion);
-      if (r.ok) toast.success(nuevo === "EN_REPARACION" ? "Enviado a reparación" : "Marcado como operativo");
-      else {
-        toast.error(r.error);
-        cliente.setQueryData(["activos"], anterior);
-      }
-      void cliente.invalidateQueries({ queryKey: ["activos"] });
-    });
-  }
-
-  // El patrimonio cuenta solo los bienes vigentes: uno dado de baja ya no suma.
-  const vigentes = activos.filter((a) => a.estado !== "BAJA");
-  const costoTotal = vigentes.reduce((s, a) => s + a.costo, 0);
-  const valorTotal = vigentes.reduce((s, a) => s + valorDe(a, hoy), 0);
-  const enReparacion = vigentes.filter((a) => a.estado === "EN_REPARACION");
-  const categorias = [...new Set(activos.map((a) => a.categoria))];
-  const porCategoria = [...new Set(vigentes.map((a) => a.categoria))]
-    .map((c) => ({ c, v: vigentes.filter((a) => a.categoria === c).reduce((s, a) => s + valorDe(a, hoy), 0) }))
-    .sort((x, y) => y.v - x.v);
-
-  const texto = busqueda.trim().toLowerCase();
-  const visibles = activos
-    .filter(
-      (a) =>
-        (categoria === "todas" || a.categoria === categoria) &&
-        (estado === "todos" || a.estado === estado) &&
-        (!texto || `${a.nombre} ${a.codigo ?? ""} ${a.ubicacion ?? ""}`.toLowerCase().includes(texto))
-    )
-    .sort((x, y) => (orden === "valor" ? valorDe(y, hoy) - valorDe(x, hoy) : orden === "nombre" ? x.nombre.localeCompare(y.nombre, "es") : y.fechaAdquisicion.localeCompare(x.fechaAdquisicion)));
-
-  // El detalle muestra el bien elegido; mientras no se elige ninguno, el primero de la lista.
-  const actual = activos.find((a) => a.id === sel) ?? visibles[0] ?? null;
-
+function AddDialog({
+  open,
+  onOpenChange,
+  inst,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  inst: Instalacion[];
+  onAdd: (a: NewAsset) => void;
+}) {
+  const PERSONAS = useContext(PersonasCtx);
+  const blank: NewAsset = {
+    tipo: "instalacion",
+    nombre: "",
+    catI: "estanque",
+    catE: "herramienta",
+    ref: "",
+    marcarAhora: false,
+    guardaEn: inst[0]?.id ?? "",
+    aCargo: "nadie",
+  };
+  const [a, setA] = useState(blank);
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (!movil) return;
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !creando && !editando) setMovil(false);
-    };
-    window.addEventListener("keydown", alTeclear);
-    return () => window.removeEventListener("keydown", alTeclear);
-  }, [movil, creando, editando]);
-
-  function programar(a: ActivoFila) {
-    iniciar(async () => {
-      const r = await programarLaborMantencion(a.id);
-      if (r.ok) toast.success(`Labor L-${r.numero} programada`, { description: "La ves en Labores, con la fecha de la próxima mantención." });
-      else toast.error(r.error);
-    });
-  }
-
-  function adjuntar(a: ActivoFila, f: File) {
-    if (f.size > DOC_MAX_BYTES) {
-      toast.error("El archivo pesa más de 3 MB. Prueba con una versión más liviana.");
-      return;
+    if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- al abrir el diálogo se parte de los datos del bien
+      setA(blank);
+      setErr(null);
     }
-    const datos = new FormData();
-    datos.append("archivo", f);
-    iniciar(async () => {
-      const r = await adjuntarDocumentoActivo(a.id, datos);
-      if (r.ok) toast.success("Documento adjuntado");
-      else toast.error(r.error);
-      void cliente.invalidateQueries({ queryKey: ["activos"] });
-    });
-  }
-
-  async function quitarDocumento(id: string, nombre: string) {
-    if (!(await confirmar({ titulo: `¿Quitar «${nombre}»?`, descripcion: "Se borra el archivo de este bien y no se puede deshacer.", boton: "Quitar" }))) return;
-    iniciar(async () => {
-      const r = await quitarDocumentoActivo(id);
-      if (r.ok) toast.success("Documento quitado");
-      else toast.error(r.error);
-      void cliente.invalidateQueries({ queryKey: ["activos"] });
-    });
-  }
-
-  const detalle = (a: ActivoFila, alCerrar: () => void) => (
-    <Detalle
-      key={a.id}
-      a={a}
-      hoy={hoy}
-      ocupado={ocupado}
-      onCerrar={alCerrar}
-      onEditar={() => setEditando(a)}
-      onEstado={(e) => {
-        if (e === "EN_REPARACION") {
-          setMotivo("");
-          setReparando(a);
-        } else cambiarEstado(a, e);
-      }}
-      onProgramar={() => programar(a)}
-      onAdjuntar={(f) => adjuntar(a, f)}
-      onQuitarDocumento={quitarDocumento}
-    />
-  );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const set = (p: Partial<NewAsset>) => setA((x) => ({ ...x, ...p }));
 
   return (
-    <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Activos fijos</h1>
-          <p className={cn("mt-0.5 text-[15px]", GRIS)}>Los bienes del comité: qué tienes, cuánto costó y cuánto vale hoy.</p>
-        </div>
-        <Button data-tour="act-nuevo" className="h-10 rounded-lg px-4 font-semibold" onClick={() => setCreando(true)}>
-          <Plus />
-          Nuevo bien
-        </Button>
-      </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={SHEETY}>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!a.nombre.trim())
+              return setErr("Escribe un nombre para reconocerlo.");
+            onAdd({ ...a, nombre: a.nombre.trim() });
+            onOpenChange(false);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Agregar activo</DialogTitle>
+            <DialogDescription>
+              Las instalaciones van en el mapa. Los equipos se guardan en una
+              instalación.
+            </DialogDescription>
+          </DialogHeader>
 
-      <section aria-label="Resumen" data-tour="act-kpis" className={cn("mt-5 grid grid-cols-2 gap-y-4 rounded-2xl bg-card p-5 sm:p-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:divide-x lg:divide-[#F0EEF6]", SOMBRA)}>
-        <div className="col-span-2 lg:col-span-1 lg:pr-6">
-          <p className={cn("text-[13px]", GRIS)}>Valor actual del patrimonio</p>
-          <p className="mt-1 text-[32px] leading-none font-semibold tabular-nums">{clp.format(valorTotal)}</p>
-          {valorTotal > 0 ? (
-            <>
-              <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={porCategoria.map((c) => `${textoCategoriaActivo(c.c)} ${clp.format(c.v)}`).join(", ")}>
-                {porCategoria
-                  .filter((c) => c.v > 0)
-                  .map((c, i) => (
-                    <span key={c.c} className={COLORES[i % COLORES.length]} style={{ width: `${(c.v / valorTotal) * 100}%` }} />
-                  ))}
-              </div>
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                {porCategoria
-                  .filter((c) => c.v > 0)
-                  .map((c, i) => (
-                    <li key={c.c} className="flex items-center gap-1.5">
-                      <span aria-hidden className={cn("size-2 rounded-full", COLORES[i % COLORES.length])} />
-                      <span className={GRIS}>{textoCategoriaActivo(c.c)}</span>
-                      <b className="font-semibold tabular-nums">{clp.format(c.v)}</b>
-                    </li>
-                  ))}
-              </ul>
-            </>
-          ) : null}
-        </div>
-        {(
-          [
-            ["Costo de adquisición", clp.format(costoTotal), `${vigentes.length} ${vigentes.length === 1 ? "bien" : "bienes"}`],
-            ["Depreciación acumulada", clp.format(costoTotal - valorTotal), `${costoTotal > 0 ? Math.round(((costoTotal - valorTotal) / costoTotal) * 100) : 0}% del costo`],
-            ["En reparación", String(enReparacion.length), enReparacion.length ? enReparacion.map((a) => a.nombre).join(", ") : "Todo operativo"],
-          ] as const
-        ).map(([k, v, d], i) => (
-          <div key={k} className={cn("min-w-0 lg:px-6", i === 2 && "col-span-2 sm:col-span-1")}>
-            <p className={cn("text-[13px]", GRIS)}>{k}</p>
-            <p className={cn("mt-1 text-[22px] leading-tight font-semibold tabular-nums", i === 2 && enReparacion.length > 0 && "text-[#B86400]")}>{v}</p>
-            <p className={cn("mt-1 truncate text-xs", GRIS)}>{d}</p>
-          </div>
-        ))}
-      </section>
+          <RadioGroup
+            value={a.tipo}
+            onValueChange={(v) => set({ tipo: v as NewAsset["tipo"] })}
+            className="grid grid-cols-2 gap-2"
+          >
+            {(
+              [
+                [
+                  "instalacion",
+                  "Instalación",
+                  "No se mueve: estanque, pozo, sede…",
+                  MapPin,
+                ],
+                [
+                  "equipo",
+                  "Equipo",
+                  "Se mueve: vehículo, bomba, herramienta…",
+                  Package,
+                ],
+              ] as const
+            ).map(([v, t, d, I]) => (
+              <label
+                key={v}
+                htmlFor={`t-${v}`}
+                className="has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60 hover:bg-muted/40 relative flex cursor-pointer flex-col gap-1.5 rounded-xl border p-3.5"
+              >
+                <RadioGroupItem
+                  id={`t-${v}`}
+                  value={v}
+                  className="absolute top-3.5 right-3.5"
+                />
+                <I className="text-primary size-5" />
+                <span className="text-sm font-bold">{t}</span>
+                <span className="text-muted-foreground text-xs leading-snug">
+                  {d}
+                </span>
+              </label>
+            ))}
+          </RadioGroup>
 
-      {activos.length === 0 ? (
-        <div className={cn("mt-4 rounded-2xl bg-card px-6 py-14 text-center", SOMBRA)}>
-          <span aria-hidden className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ECE8FD] text-[#3A0CE3]">
-            <Package className="size-6" />
-          </span>
-          <p className="mt-3 font-semibold">Sin bienes registrados</p>
-          <p className={cn("mx-auto mt-1 max-w-xl text-sm", GRIS)}>Registra la bomba, el estanque, el terreno y demás bienes del comité para saber qué tienes y cuánto vale.</p>
-          <Button className="mt-4 h-10 rounded-lg font-semibold" onClick={() => setCreando(true)}>
-            <Plus />
-            Nuevo bien
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
-          <div className={cn("min-w-0 overflow-hidden rounded-2xl bg-card", SOMBRA)}>
-            <div className="flex flex-col gap-2 border-b border-[#F0EEF6] p-4 sm:flex-row sm:items-center sm:px-5">
-              <div data-tour="act-buscar" className="relative min-w-0 flex-1">
-                <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input aria-label="Buscar bien" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, código o ubicación" className="h-10 rounded-lg border-[#E4E1F0] pl-9 shadow-none" />
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex">
-                <Select value={categoria} onValueChange={(v) => setCategoria(v as string)}>
-                  <SelectTrigger aria-label="Categoría" className="h-10 w-full rounded-lg border-[#E4E1F0] px-3 sm:w-[190px]">
-                    <SelectValue>{(v: string | null) => (v && v !== "todas" ? textoCategoriaActivo(v) : "Todas las categorías")}</SelectValue>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="a-nombre">Nombre</Label>
+              <Input
+                id="a-nombre"
+                value={a.nombre}
+                onChange={(e) => {
+                  set({ nombre: e.target.value });
+                  setErr(null);
+                }}
+                placeholder={
+                  a.tipo === "instalacion"
+                    ? "Estanque semienterrado 30 m³"
+                    : "Esmeril angular"
+                }
+                aria-invalid={!!err}
+              />
+              {err && (
+                <p className="text-xs font-medium text-[#c8102e]">{err}</p>
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Categoría</Label>
+              {a.tipo === "instalacion" ? (
+                <Select
+                  value={a.catI}
+                  onValueChange={(v) => set({ catI: v as NewAsset["catI"] })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I].label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="todas">Todas las categorías</SelectItem>
-                    {categorias.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {textoCategoriaActivo(c)}
+                    {Object.entries(CAT_I).map(([k, c]) => (
+                      <SelectItem key={k} value={k}>
+                        {c.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select value={estado} onValueChange={(v) => setEstado(v as "todos" | EstadoActivo)}>
-                  <SelectTrigger aria-label="Estado" className="h-10 w-full rounded-lg border-[#E4E1F0] px-3 sm:w-[180px]">
-                    <SelectValue>{(v: string | null) => (v && v !== "todos" ? TEXTO_ESTADO_ACTIVO[v as EstadoActivo] : "Todos los estados")}</SelectValue>
+              ) : (
+                <Select
+                  value={a.catE}
+                  onValueChange={(v) => set({ catE: v as NewAsset["catE"] })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E].label : "")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="todos">Todos los estados</SelectItem>
-                    {ESTADOS_FILTRO.map((e) => (
-                      <SelectItem key={e} value={e}>
-                        {TEXTO_ESTADO_ACTIVO[e]}
+                    {Object.entries(CAT_E).map(([k, c]) => (
+                      <SelectItem key={k} value={k}>
+                        {c.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select value={orden} onValueChange={(v) => setOrden(v as string)}>
-                  <SelectTrigger aria-label="Ordenar" className="col-span-2 h-10 w-full rounded-lg border-[#E4E1F0] px-3 sm:w-[150px]">
-                    <SelectValue>{(v: string | null) => ORDENES.find((o) => o.valor === v)?.texto ?? ""}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ORDENES.map((o) => (
-                      <SelectItem key={o.valor} value={o.valor}>
-                        {o.texto}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              )}
             </div>
 
-            {visibles.length === 0 ? (
-              <div className="px-6 py-14 text-center">
-                <Package className="mx-auto size-8 text-[#B4B2C4]" aria-hidden />
-                <p className="mt-2 font-semibold">Ningún bien coincide</p>
-                <p className={cn("mt-1 text-sm", GRIS)}>Prueba con otro filtro o búsqueda.</p>
+            {a.tipo === "instalacion" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="a-ref">Referencia</Label>
+                <Input
+                  id="a-ref"
+                  value={a.ref}
+                  onChange={(e) => set({ ref: e.target.value })}
+                  placeholder="Junto al canal, parcela 12"
+                />
+              </div>
+            ) : (
+              <div className="grid gap-1.5">
+                <Label>Se guarda en</Label>
+                <Select
+                  value={a.guardaEn}
+                  onValueChange={(v) => set({ guardaEn: v as string })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => inst.find((i) => i.id === v)?.nombre ?? "Sin instalación"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {inst.map((i) => (
+                      <SelectItem key={i.id} value={i.id}>
+                        {i.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {a.tipo === "equipo" && (
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label>A cargo de</Label>
+                <Select
+                  value={a.aCargo}
+                  onValueChange={(v) => set({ aCargo: v as string })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => (v && v !== "nadie" ? v : "Nadie, queda guardado")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nadie">Nadie, queda guardado</SelectItem>
+                    {PERSONAS.map((p) => (
+                      <SelectItem key={p.nombre} value={p.nombre}>
+                        {p.nombre} · {p.rol}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+
+          {a.tipo === "instalacion" && (
+            <div className="grid gap-2">
+              <Label>Ubicación</Label>
+              <RadioGroup
+                value={a.marcarAhora ? "ahora" : "despues"}
+                onValueChange={(v) => set({ marcarAhora: v === "ahora" })}
+                className="gap-2"
+              >
+                {(
+                  [
+                    [
+                      "despues",
+                      "La marca el operador en terreno",
+                      "Queda pendiente hasta que pase por ahí",
+                    ],
+                    [
+                      "ahora",
+                      "Marcarla ahora en el mapa",
+                      "Si sabes dónde está",
+                    ],
+                  ] as const
+                ).map(([v, t, d]) => (
+                  <label
+                    key={v}
+                    htmlFor={`u-${v}`}
+                    className="has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60 hover:bg-muted/40 flex cursor-pointer items-center gap-3 rounded-xl border p-3"
+                  >
+                    <RadioGroupItem id={`u-${v}`} value={v} />
+                    <span>
+                      <span className="block text-sm font-semibold">{t}</span>
+                      <span className="text-muted-foreground text-xs">{d}</span>
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit">
+              Agregar {a.tipo === "instalacion" ? "instalación" : "equipo"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MoveDialog({
+  equipo,
+  inst,
+  onClose,
+  onSave,
+}: {
+  equipo: Equipo | null;
+  inst: Instalacion[];
+  onClose: () => void;
+  onSave: (guardaEn: string, aCargo: string) => void;
+}) {
+  const PERSONAS = useContext(PersonasCtx);
+  const [g, setG] = useState("");
+  const [c, setC] = useState("nadie");
+  useEffect(() => {
+    if (equipo) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- al abrir el diálogo se parte de los datos del bien
+      setG(equipo.guardaEn);
+      setC(equipo.aCargo ?? "nadie");
+    }
+  }, [equipo]);
+  return (
+    <Dialog open={!!equipo} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={SHEETY}>
+        <DialogHeader>
+          <DialogTitle>Mover o asignar</DialogTitle>
+          <DialogDescription>{equipo?.nombre}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label>Se guarda en</Label>
+            <Select value={g} onValueChange={(v) => setG(v as string)}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{(v: string | null) => inst.find((i) => i.id === v)?.nombre ?? "Sin instalación"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {inst.map((i) => (
+                  <SelectItem key={i.id} value={i.id}>
+                    {i.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label>A cargo de</Label>
+            <Select value={c} onValueChange={(v) => setC(v as string)}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{(v: string | null) => (v && v !== "nadie" ? v : "Nadie, queda guardado")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nadie">Nadie, queda guardado</SelectItem>
+                {PERSONAS.map((p) => (
+                  <SelectItem key={p.nombre} value={p.nombre}>
+                    {p.nombre} · {p.rol}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={() => {
+              onSave(g, c);
+              onClose();
+            }}
+          >
+            Guardar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const MOTIVOS = [
+  "Vendido",
+  "Dañado sin reparación",
+  "Robado o perdido",
+  "Donado o cedido",
+  "Otro",
+];
+
+function EditDialog({
+  target,
+  inst,
+  onClose,
+  onSave,
+}: {
+  target: Target | null;
+  inst: Instalacion[];
+  onClose: () => void;
+  onSave: (t: Target) => void;
+}) {
+  const PERSONAS = useContext(PersonasCtx);
+  const [t, setT] = useState<Target | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- al abrir el diálogo se parte de los datos del bien
+    setT(target);
+    setErr(null);
+  }, [target]);
+  if (!t) return <Dialog open={false} />;
+  const setI = (p: Partial<Instalacion>) =>
+    t.kind === "i" && setT({ kind: "i", item: { ...t.item, ...p } });
+  const setE = (p: Partial<Equipo>) =>
+    t.kind === "e" && setT({ kind: "e", item: { ...t.item, ...p } });
+  const set = (p: { nombre?: string; estado?: Estado }) =>
+    t.kind === "i" ? setI(p) : setE(p);
+
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={SHEETY}>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!t.item.nombre.trim())
+              return setErr("Escribe un nombre para reconocerlo.");
+            onSave({
+              ...t,
+              item: { ...t.item, nombre: t.item.nombre.trim() },
+            } as Target);
+            onClose();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              Editar {t.kind === "i" ? "instalación" : "equipo"}
+            </DialogTitle>
+            <DialogDescription>
+              {t.kind === "e"
+                ? `Código ${t.item.codigo}`
+                : CAT_I[t.item.cat].label}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="ed-nombre">Nombre</Label>
+              <Input
+                id="ed-nombre"
+                value={t.item.nombre}
+                onChange={(e) => {
+                  set({ nombre: e.target.value });
+                  setErr(null);
+                }}
+                aria-invalid={!!err}
+              />
+              {err && (
+                <p className="text-xs font-medium text-[#c8102e]">{err}</p>
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Categoría</Label>
+              {t.kind === "i" ? (
+                <Select
+                  value={t.item.cat}
+                  onValueChange={(v) => setI({ cat: v as Instalacion["cat"] })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => (v ? CAT_I[v as keyof typeof CAT_I].label : "")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(CAT_I).map(([k, c]) => (
+                      <SelectItem key={k} value={k}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Select
+                  value={t.item.cat}
+                  onValueChange={(v) => setE({ cat: v as Equipo["cat"] })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v: string | null) => (v ? CAT_E[v as keyof typeof CAT_E].label : "")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(CAT_E).map(([k, c]) => (
+                      <SelectItem key={k} value={k}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Estado</Label>
+              <Select
+                value={t.item.estado}
+                onValueChange={(v) => set({ estado: v as Estado })}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>{(v: string | null) => (v ? ESTADO[v as Estado].label : "")}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(ESTADO) as Estado[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {ESTADO[k].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {t.kind === "i" ? (
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="ed-ref">Referencia</Label>
+                <Input
+                  id="ed-ref"
+                  value={t.item.ref}
+                  onChange={(e) => setI({ ref: e.target.value })}
+                />
               </div>
             ) : (
               <>
-                <div className={cn("hidden grid-cols-[minmax(0,1fr)_110px_120px_170px_130px_20px] gap-4 border-b border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid", GRIS)}>
-                  <span>Bien</span>
-                  <span>Adquirido</span>
-                  <span className="text-right">Costo</span>
-                  <span>Valor actual</span>
-                  <span>Estado</span>
-                  <span />
+                <div className="grid gap-1.5">
+                  <Label>Se guarda en</Label>
+                  <Select
+                    value={t.item.guardaEn}
+                    onValueChange={(v) => setE({ guardaEn: v as string })}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>{(v: string | null) => inst.find((i) => i.id === v)?.nombre ?? "Sin instalación"}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {inst.map((i) => (
+                        <SelectItem key={i.id} value={i.id}>
+                          {i.nombre}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <ul className="divide-y divide-[#F3F1F8]">
-                  {visibles.map((a) => {
-                    const activo = actual?.id === a.id;
-                    return (
-                      <li key={a.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSel(a.id);
-                            setMovil(true);
-                          }}
-                          aria-current={activo ? "true" : undefined}
-                          className={cn(
-                            "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 px-4 py-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-[#C4B7FA] focus-visible:outline-none focus-visible:ring-inset md:grid-cols-[minmax(0,1fr)_110px_120px_170px_130px_20px] md:px-5",
-                            activo ? "bg-[#F5F3FE] shadow-[inset_3px_0_0_#3A0CE3]" : "hover:bg-[#FBFAFF]",
-                            a.estado === "BAJA" && "opacity-60"
-                          )}
-                        >
-                          <span className="flex min-w-0 items-center gap-3">
-                            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EEFD] text-[#3A0CE3]">
-                              <IconoCategoria categoria={a.categoria} className="size-[18px]" />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-[15px] font-semibold">{a.nombre}</span>
-                              <span className={cn("block truncate text-[13px]", GRIS)}>
-                                {a.codigo ? `${a.codigo} · ` : ""}
-                                {a.ubicacion ?? textoCategoriaActivo(a.categoria)}
-                              </span>
-                            </span>
-                          </span>
-                          <span className="md:hidden">
-                            <Chip e={a.estado} />
-                          </span>
-                          <span className="hidden text-sm tabular-nums md:block">
-                            {fechaCorta(a.fechaAdquisicion)}
-                            <span className={cn("block text-xs", GRIS)}>{hace(a.fechaAdquisicion, hoy)}</span>
-                          </span>
-                          <span className="hidden text-right text-sm tabular-nums md:block">{clp.format(a.costo)}</span>
-                          <span className="col-span-2 pl-[52px] md:col-span-1 md:pl-0">
-                            <Barra a={a} hoy={hoy} />
-                          </span>
-                          <span className="hidden md:block">
-                            <Chip e={a.estado} />
-                          </span>
-                          <ChevronRight className="hidden size-4 text-[#B4B2C4] md:block" aria-hidden />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <div className={cn("flex items-center justify-between gap-3 border-t border-[#F0EEF6] bg-[#FAFAFD] px-5 py-3 text-sm", GRIS)}>
-                  <span>
-                    {visibles.length} {visibles.length === 1 ? "bien" : "bienes"}
-                  </span>
-                  <span>
-                    Valor actual <strong className="font-semibold text-[#15132B] tabular-nums">{clp.format(visibles.reduce((s, a) => s + valorDe(a, hoy), 0))}</strong>
-                  </span>
+                <div className="grid gap-1.5">
+                  <Label>A cargo de</Label>
+                  <Select
+                    value={t.item.aCargo ?? "nadie"}
+                    onValueChange={(v) =>
+                      setE({ aCargo: v === "nadie" ? undefined : (v as string) })
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>{(v: string | null) => (v && v !== "nadie" ? v : "Nadie, queda guardado")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="nadie">
+                        Nadie, queda guardado
+                      </SelectItem>
+                      {PERSONAS.map((p) => (
+                        <SelectItem key={p.nombre} value={p.nombre}>
+                          {p.nombre}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </>
             )}
           </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit">Guardar cambios</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-          {actual ? <div className={cn("hidden h-[min(700px,calc(100vh-2rem))] overflow-hidden rounded-2xl bg-card text-sm lg:sticky lg:top-4 lg:block", SOMBRA)}>{detalle(actual, () => setSel(null))}</div> : null}
+function BajaDialog({
+  target,
+  hoy,
+  equiposGuardados,
+  onClose,
+  onConfirm,
+}: {
+  target: Target | null;
+  hoy: string;
+  equiposGuardados: Equipo[];
+  onClose: () => void;
+  onConfirm: (t: Target, b: Baja) => void;
+}) {
+  const [motivo, setMotivo] = useState("");
+  const [fecha, setFecha] = useState(hoy);
+  const [nota, setNota] = useState("");
+  const [venta, setVenta] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const libro = depreciacion(target?.item.compra)?.libro;
+  useEffect(() => {
+    if (target) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- al abrir el diálogo se parte de los datos del bien
+      setMotivo("");
+      setFecha(hoy);
+      setNota("");
+      setVenta(0);
+      setErr(null);
+    }
+  }, [target, hoy]);
+  const bloqueado = equiposGuardados.length > 0;
+
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={SHEETY}>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!target || bloqueado) return;
+            if (!motivo) return setErr("Elige por qué sale del comité.");
+            onConfirm(target, {
+              motivo,
+              fecha,
+              nota: nota.trim(),
+              venta: motivo === "Vendido" && venta ? venta : undefined,
+            });
+            onClose();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Dar de baja «{target?.item.nombre}»</DialogTitle>
+            <DialogDescription>
+              Deja de aparecer en la lista, pero queda en el historial con sus
+              mantenciones y labores.
+            </DialogDescription>
+          </DialogHeader>
+
+          {bloqueado ? (
+            <div className="rounded-xl border border-[#f3d58a] bg-[#fffaeb] p-4 text-sm text-[#6b4700]">
+              <p className="font-semibold">
+                Primero mueve los equipos que se guardan aquí:
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                {equiposGuardados.map((e) => (
+                  <li key={e.id}>{e.nombre}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs">
+                Usa «Mover o asignar» en la pestaña Equipos.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-2">
+                <Label>Motivo</Label>
+                <RadioGroup
+                  value={motivo}
+                  onValueChange={(v) => {
+                    setMotivo(v as string);
+                    setErr(null);
+                  }}
+                  className="grid gap-2 sm:grid-cols-2"
+                >
+                  {MOTIVOS.map((m) => (
+                    <label
+                      key={m}
+                      htmlFor={`m-${m}`}
+                      className="has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60 hover:bg-muted/40 flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm"
+                    >
+                      <RadioGroupItem id={`m-${m}`} value={m} />
+                      {m}
+                    </label>
+                  ))}
+                </RadioGroup>
+                {err && (
+                  <p className="text-xs font-medium text-[#c8102e]">{err}</p>
+                )}
+              </div>
+              {libro !== undefined && (
+                <p className="bg-muted/50 rounded-xl px-3 py-2.5 text-[13px]">
+                  Valor libro al dar de baja:{" "}
+                  <b className="tabular-nums">{clp(libro)}</b>
+                  {motivo !== "Vendido" && libro > 0 && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · se registra como pérdida
+                    </span>
+                  )}
+                </p>
+              )}
+              {motivo === "Vendido" && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="b-venta">Monto de venta</Label>
+                  <div className="relative">
+                    <span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm">
+                      $
+                    </span>
+                    <Input
+                      id="b-venta"
+                      inputMode="numeric"
+                      value={venta ? venta.toLocaleString("es-CL") : ""}
+                      onChange={(e) =>
+                        setVenta(Number(e.target.value.replace(/\D/g, "")) || 0)
+                      }
+                      placeholder="350.000"
+                      className="pl-6"
+                    />
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    Se registra como ingreso en Caja.
+                    {venta > 0 && libro !== undefined && (
+                      <>
+                        {" "}
+                        Resultado:{" "}
+                        <b
+                          className={
+                            venta >= libro ? "text-[#0b7a46]" : "text-[#b3122e]"
+                          }
+                        >
+                          {venta >= libro ? "ganancia" : "pérdida"} de{" "}
+                          {clp(Math.abs(venta - libro))}
+                        </b>
+                        .
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+              <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="b-fecha">Fecha</Label>
+                  <Input
+                    id="b-fecha"
+                    type="date"
+                    value={fecha}
+                    max={hoy}
+                    onChange={(e) => setFecha(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="b-nota">
+                    Nota{" "}
+                    <span className="text-muted-foreground font-normal">
+                      (opcional)
+                    </span>
+                  </Label>
+                  <Textarea
+                    id="b-nota"
+                    value={nota}
+                    onChange={(e) => setNota(e.target.value)}
+                    placeholder="Se vendió en $350.000, aprobado en asamblea del 30 nov"
+                    className="min-h-[38px]"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {bloqueado ? "Entendido" : "Cancelar"}
+            </Button>
+            {!bloqueado && (
+              <Button type="submit">
+                <Archive /> Dar de baja
+              </Button>
+            )}
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BajasList({
+  inst,
+  equip,
+  onReactivar,
+  onEliminar,
+}: {
+  inst: Instalacion[];
+  equip: Equipo[];
+  onReactivar: (t: Target) => void;
+  onEliminar: (t: Target) => void;
+}) {
+  const items: Target[] = [
+    ...inst.map((item) => ({ kind: "i" as const, item })),
+    ...equip.map((item) => ({ kind: "e" as const, item })),
+  ];
+  const fecha = (f: string) =>
+    new Date(`${f}T12:00`).toLocaleDateString("es-CL", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  if (items.length === 0)
+    return (
+      <div className="text-muted-foreground mt-4 rounded-2xl border bg-white px-6 py-14 text-center text-sm">
+        <Archive className="mx-auto mb-2 size-6" />
+        No hay activos dados de baja. Cuando des de baja uno, queda aquí con su
+        motivo.
+      </div>
+    );
+  return (
+    <ul className="mt-4 divide-y overflow-hidden rounded-2xl border bg-white">
+      {items.map((t) => {
+        const I =
+          t.kind === "i" ? CAT_I[t.item.cat].icon : CAT_E[t.item.cat].icon;
+        const b = t.item.baja!;
+        return (
+          <li key={t.item.id} className="flex items-center gap-3 px-5 py-3.5">
+            <CatIcon icon={I} className="bg-muted text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold">
+                {t.item.nombre}
+              </p>
+              <p className="text-muted-foreground truncate text-[13px]">
+                {t.kind === "i" ? "Instalación" : `Equipo ${t.item.codigo}`} ·{" "}
+                {b.motivo} · {fecha(b.fecha)}
+              </p>
+              {(b.venta !== undefined || b.libro !== undefined) && (
+                <p className="text-muted-foreground text-xs">
+                  {b.libro !== undefined && <>Valor libro {clp(b.libro)}</>}
+                  {b.venta !== undefined && <> · Vendido en {clp(b.venta)}</>}
+                </p>
+              )}
+              {b.nota && (
+                <p className="text-muted-foreground mt-0.5 truncate text-xs italic">
+                  “{b.nota}”
+                </p>
+              )}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => onReactivar(t)}
+            >
+              <RotateCcw /> <span className="max-sm:hidden">Reactivar</span>
+            </Button>
+            {t.item.nuevo && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 text-[#c8102e]"
+                onClick={() => onEliminar(t)}
+                aria-label="Eliminar"
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ValorLibro({
+  compra,
+  className,
+  inline,
+}: {
+  compra?: Compra;
+  className?: string;
+  inline?: boolean;
+}) {
+  const d = depreciacion(compra);
+  if (!d || !compra)
+    return (
+      <span
+        className={cn(
+          "text-xs font-semibold text-[#8a5a00]",
+          !inline && "text-right",
+          className,
+        )}
+      >
+        Sin datos
+      </span>
+    );
+  if (inline)
+    return (
+      <span className="text-muted-foreground text-xs">
+        Valor libro {clp(d.libro)}
+      </span>
+    );
+  return (
+    <div className={cn("text-right", className)}>
+      <p className="text-[13px] font-semibold">{clp(d.libro)}</p>
+      <p className="text-muted-foreground text-[11px]">
+        de {clp(compra.valor)}
+      </p>
+    </div>
+  );
+}
+
+function CompraSection({
+  cat,
+  compra,
+  egresos,
+  activoId,
+  onSave,
+  onVincular,
+  onAdjuntar,
+  onQuitarDoc,
+}: {
+  cat: string;
+  compra?: Compra;
+  egresos: Egreso[];
+  activoId: string;
+  onSave: (c: Compra, crearEgreso: boolean) => void;
+  onVincular: (movimientoId: string) => void;
+  onAdjuntar: (archivo: File) => void;
+  onQuitarDoc: (docId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [vincular, setVincular] = useState("");
+  const d = depreciacion(compra);
+  const egreso = egresos.find((g) => g.id === compra?.egreso);
+  const libres = egresos.filter((g) => !g.activo || g.activo === activoId);
+
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-bold">Compra y depreciación</p>
+        {compra && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="text-primary text-xs font-semibold"
+          >
+            Editar
+          </button>
+        )}
+      </div>
+
+      {!compra || !d ? (
+        <div className="rounded-xl border border-dashed p-4 text-center">
+          <p className="text-sm font-semibold">Sin datos de compra</p>
+          <p className="text-muted-foreground mt-1 text-xs">
+            Sin valor ni fecha no se puede calcular la depreciación ni su valor
+            en el balance.
+          </p>
+          <Button
+            size="sm"
+            className="mt-3 rounded-full"
+            onClick={() => setEditing(true)}
+          >
+            <Plus /> Agregar datos de compra
+          </Button>
         </div>
+      ) : (
+        <>
+          <div className="rounded-xl border p-4">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-muted-foreground text-xs">Valor libro hoy</p>
+                <p className="text-2xl font-extrabold tracking-tight">
+                  {clp(d.libro)}
+                </p>
+              </div>
+              <p className="text-muted-foreground text-right text-xs">
+                {Math.round(d.pct * 100)}% depreciado
+                <br />
+                {d.pct >= 1
+                  ? "Totalmente depreciado"
+                  : `quedan ${Math.max(0, Math.ceil(compra.vida - d.meses / 12))} años`}
+              </p>
+            </div>
+            <div className="bg-muted mt-3 h-2 overflow-hidden rounded-full">
+              <div
+                className="bg-primary h-full rounded-full"
+                style={{ width: `${Math.min(100, d.pct * 100)}%` }}
+              />
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+              <dt className="text-muted-foreground">
+                {compra.origen === "aporte"
+                  ? "Valor del aporte"
+                  : "Valor de compra"}
+              </dt>
+              <dd className="text-right font-semibold">{clp(compra.valor)}</dd>
+              <dt className="text-muted-foreground">Fecha</dt>
+              <dd className="text-right">{fechaCorta(compra.fecha)}</dd>
+              <dt className="text-muted-foreground">
+                {compra.origen === "aporte" ? "Aportado por" : "Proveedor"}
+              </dt>
+              <dd className="truncate text-right">{compra.proveedor}</dd>
+              <dt className="text-muted-foreground">Vida útil</dt>
+              <dd className="text-right">{compra.vida} años</dd>
+              <dt className="text-muted-foreground">Depreciación anual</dt>
+              <dd className="text-right">{clp(d.anual)}</dd>
+              <dt className="text-muted-foreground">Acumulada</dt>
+              <dd className="text-right">{clp(d.acumulada)}</dd>
+            </dl>
+          </div>
+
+          {/* Documentos */}
+          <div className="grid gap-2">
+            <p className="text-muted-foreground text-xs font-semibold">
+              Documentos
+            </p>
+            {compra.docs.length === 0 && (
+              <p className="flex items-center gap-2 rounded-xl bg-[#fffaeb] px-3 py-2.5 text-xs font-medium text-[#8a5a00]">
+                <FileWarning className="size-4 flex-none" /> Falta la factura o
+                boleta. Sin ella no queda respaldo para la rendición.
+              </p>
+            )}
+            {compra.docs.map((doc) => (
+              <div
+                key={doc.id}
+                className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+              >
+                <FileText className="size-4 flex-none text-[#c8102e]" />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                  {doc.nombre}
+                </span>
+                <a href={`/panel/activos/documento/${doc.id}`} target="_blank" rel="noopener noreferrer" className="text-primary text-xs font-semibold">
+                  Ver
+                </a>
+                <button type="button" className="text-muted-foreground hover:text-[#c8102e]" aria-label={`Quitar ${doc.nombre}`} onClick={() => onQuitarDoc(doc.id)}>
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            ))}
+            <label className="text-primary hover:bg-accent flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed px-3 py-2.5 text-xs font-semibold">
+              <Paperclip className="size-3.5" /> Adjuntar factura, boleta o acta
+              <input
+                type="file"
+                accept=".pdf,image/*"
+                className="sr-only"
+                onChange={(ev) => {
+                  const f = ev.target.files?.[0];
+                  if (!f) return;
+                  onAdjuntar(f);
+                  ev.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+
+          {/* Egreso de caja */}
+          <div className="grid gap-2">
+            <p className="text-muted-foreground text-xs font-semibold">
+              Egreso de caja
+            </p>
+            {compra.origen === "aporte" ? (
+              <p className="bg-muted/50 text-muted-foreground rounded-xl px-3 py-2.5 text-xs">
+                Fue un aporte, así que no salió dinero de la caja del comité.
+              </p>
+            ) : egreso ? (
+              <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                <Receipt className="text-primary size-4 flex-none" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">
+                    {egreso.glosa}
+                  </p>
+                  <p className="text-muted-foreground text-xs">
+                    {fechaCorta(egreso.fecha)} · {clp(egreso.monto)}
+                    {egreso.monto !== compra.valor && (
+                      <span className="font-semibold text-[#8a5a00]">
+                        {" "}
+                        · no coincide con el valor
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Link href="/panel/caja" className="text-primary text-xs font-semibold">
+                  Ver en Caja
+                </Link>
+              </div>
+            ) : (
+              <div className="grid gap-2 rounded-xl border border-[#f3d58a] bg-[#fffaeb] p-3">
+                <p className="text-xs font-medium text-[#8a5a00]">
+                  No está vinculado a un egreso. La compra no aparece en la
+                  rendición de caja.
+                </p>
+                <div className="flex gap-2">
+                  <Select value={vincular} onValueChange={(v) => setVincular(v as string)}>
+                    <SelectTrigger className="h-9 min-w-0 flex-1 bg-white text-xs">
+                      <SelectValue>{(v: string | null) => libres.find((g) => g.id === v)?.glosa ?? "Elegir egreso existente"}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {libres.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {fechaCorta(g.fecha)} · {g.glosa} · {clp(g.monto)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="h-9"
+                    disabled={!vincular}
+                    onClick={() => onVincular(vincular)}
+                  >
+                    Vincular
+                  </Button>
+                </div>
+                <button
+                  type="button"
+                  className="text-primary text-left text-xs font-semibold"
+                  onClick={() => onSave(compra, true)}
+                >
+                  O registrar el egreso ahora por {clp(compra.valor)}
+                </button>
+              </div>
+            )}
+          </div>
+        </>
       )}
 
-      {actual && movil ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={`Detalle de ${actual.nombre}`}>
-          <button type="button" aria-label="Cerrar" onClick={() => setMovil(false)} className="absolute inset-0 bg-[#15132B]/40" />
-          <div className="absolute inset-x-0 bottom-0 h-[88vh] overflow-hidden rounded-t-2xl bg-white text-sm">{detalle(actual, () => setMovil(false))}</div>
-        </div>
-      ) : null}
+      <CompraDialog
+        open={editing}
+        cat={cat}
+        compra={compra}
+        onClose={() => setEditing(false)}
+        onSave={(c, crearEgreso) => onSave(c, crearEgreso && c.origen === "compra" && !c.egreso)}
+      />
+    </section>
+  );
+}
 
-      {(creando || editando) && <ActivoDialog key={editando?.id ?? "nuevo"} activo={editando} onCerrar={cerrar} />}
-      {dialogo}
+function CompraDialog({
+  open,
+  cat,
+  compra,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  cat: string;
+  compra?: Compra;
+  onClose: () => void;
+  onSave: (c: Compra, crearEgreso: boolean) => void;
+}) {
+  const [c, setC] = useState<Compra>({
+    origen: "compra",
+    fecha: "",
+    valor: 0,
+    proveedor: "",
+    vida: VIDA_SUGERIDA[cat] ?? 5,
+    docs: [],
+  });
+  const [valorTxt, setValorTxt] = useState("");
+  const [crear, setCrear] = useState(true);
+  const [errs, setErrs] = useState<{ valor?: string; fecha?: string }>({});
+  useEffect(() => {
+    if (!open) return;
+    const base = compra ?? {
+      origen: "compra" as const,
+      fecha: "",
+      valor: 0,
+      proveedor: "",
+      vida: VIDA_SUGERIDA[cat] ?? 5,
+      docs: [],
+    };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- al abrir el diálogo se parte de los datos del bien
+    setC(base);
+    setValorTxt(base.valor ? base.valor.toLocaleString("es-CL") : "");
+    setCrear(!base.egreso && !compra);
+    setErrs({});
+  }, [open, compra, cat]);
 
-      <Dialog open={reparando !== null} onOpenChange={(v) => !v && setReparando(null)}>
-        <DialogContent className="p-6 sm:max-w-md">
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={SHEETY}>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const er: typeof errs = {};
+            if (!c.valor) er.valor = "Escribe el valor en pesos.";
+            if (!c.fecha) er.fecha = "Indica la fecha.";
+            setErrs(er);
+            if (Object.keys(er).length) return;
+            onSave(c, crear);
+            onClose();
+          }}
+        >
           <DialogHeader>
-            <DialogTitle className="text-lg font-medium">Enviar a reparación</DialogTitle>
-            <DialogDescription className="text-[0.9rem]">{reparando?.nombre}. Anota qué le pasó, así queda en su historial.</DialogDescription>
+            <DialogTitle>Datos de compra</DialogTitle>
+            <DialogDescription>
+              Con el valor, la fecha y la vida útil se calcula la depreciación y
+              el valor libro.
+            </DialogDescription>
           </DialogHeader>
-          <form
-            className="mt-2 flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (reparando) cambiarEstado(reparando, "EN_REPARACION", motivo);
-              setReparando(null);
-            }}
+          <RadioGroup
+            value={c.origen}
+            onValueChange={(v) => setC({ ...c, origen: v as Compra["origen"] })}
+            className="grid grid-cols-2 gap-2"
           >
-            <div>
-              <label htmlFor="act-motivo" className="mb-2 block text-[0.8rem] font-medium">
-                Motivo (opcional)
+            {(
+              [
+                ["compra", "Compra", "Lo pagó el comité"],
+                ["aporte", "Aporte o donación", "DOH, municipio, privado"],
+              ] as const
+            ).map(([v, t, d]) => (
+              <label
+                key={v}
+                htmlFor={`o-${v}`}
+                className="has-[[data-checked]]:border-primary has-[[data-checked]]:bg-accent/60 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3"
+              >
+                <RadioGroupItem id={`o-${v}`} value={v} className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-semibold">{t}</span>
+                  <span className="text-muted-foreground text-xs">{d}</span>
+                </span>
               </label>
-              <Input id="act-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: Filtración en la base" maxLength={200} className="h-10 px-3 text-[0.95rem]" autoFocus />
+            ))}
+          </RadioGroup>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="c-valor">
+                {c.origen === "aporte" ? "Valor del aporte" : "Valor de compra"}
+              </Label>
+              <div className="relative">
+                <span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm">
+                  $
+                </span>
+                <Input
+                  id="c-valor"
+                  inputMode="numeric"
+                  value={valorTxt}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(/\D/g, "")) || 0;
+                    setValorTxt(n ? n.toLocaleString("es-CL") : "");
+                    setC({ ...c, valor: n });
+                    setErrs((x) => ({ ...x, valor: undefined }));
+                  }}
+                  placeholder="1.280.000"
+                  className="pl-6"
+                  aria-invalid={!!errs.valor}
+                />
+              </div>
+              {errs.valor && (
+                <p className="text-xs font-medium text-[#c8102e]">
+                  {errs.valor}
+                </p>
+              )}
             </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" className="h-10 px-4 text-[0.95rem]" onClick={() => setReparando(null)}>
-                Cancelar
-              </Button>
-              <Button type="submit" className="h-10 rounded-full px-5 text-[0.95rem]">
-                Enviar a reparación
-              </Button>
+            <div className="grid gap-1.5">
+              <Label htmlFor="c-fecha">Fecha</Label>
+              <Input
+                id="c-fecha"
+                type="date"
+                value={c.fecha}
+                max={hoyISO()}
+                onChange={(e) => {
+                  setC({ ...c, fecha: e.target.value });
+                  setErrs((x) => ({ ...x, fecha: undefined }));
+                }}
+                aria-invalid={!!errs.fecha}
+              />
+              {errs.fecha && (
+                <p className="text-xs font-medium text-[#c8102e]">
+                  {errs.fecha}
+                </p>
+              )}
             </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="c-prov">
+                {c.origen === "aporte" ? "Aportado por" : "Proveedor"}
+              </Label>
+              <Input
+                id="c-prov"
+                value={c.proveedor}
+                onChange={(e) => setC({ ...c, proveedor: e.target.value })}
+                placeholder={c.origen === "aporte" ? "DOH" : "Ferretería Sur"}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="c-vida">Vida útil (años)</Label>
+              <Input
+                id="c-vida"
+                type="number"
+                min={1}
+                max={80}
+                value={c.vida}
+                onChange={(e) =>
+                  setC({ ...c, vida: Math.max(1, Number(e.target.value) || 1) })
+                }
+              />
+              <p className="text-muted-foreground text-[11px]">
+                Sugerido para esta categoría: {VIDA_SUGERIDA[cat] ?? 5}.
+                Confírmalo con tu contador.
+              </p>
+            </div>
+          </div>
+          {c.origen === "compra" && !c.egreso && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3">
+              <Checkbox
+                checked={crear}
+                onCheckedChange={(v) => setCrear(!!v)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block text-sm font-semibold">
+                  Registrar el egreso en Caja
+                </span>
+                <span className="text-muted-foreground text-xs">
+                  Así la compra aparece en la rendición. Desmárcalo si ya está
+                  registrado y lo vinculas después.
+                </span>
+              </span>
+            </label>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit">Guardar</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

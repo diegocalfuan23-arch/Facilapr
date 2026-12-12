@@ -1,10 +1,11 @@
 /** Lo de Activos fijos que también usa el navegador: tipos, textos y el cálculo de depreciación. */
 
-export type EstadoActivo = "OPERATIVO" | "EN_REPARACION" | "BAJA";
+export type EstadoActivo = "OPERATIVO" | "EN_REPARACION" | "FUERA" | "BAJA";
 
 export const TEXTO_ESTADO_ACTIVO: Record<EstadoActivo, string> = {
   OPERATIVO: "Operativo",
   EN_REPARACION: "En reparación",
+  FUERA: "Fuera de servicio",
   BAJA: "Dado de baja",
 };
 
@@ -19,7 +20,19 @@ export const CATEGORIAS_ACTIVO = [
   { valor: "EQUIPO", texto: "Equipo o herramienta", vida: 5 },
   { valor: "MEDIDORES", texto: "Medidores", vida: 10 },
   { valor: "OTRO", texto: "Otro", vida: 5 },
+  { valor: "CLORACION", texto: "Cloración", vida: 10 },
+  { valor: "SEDE", texto: "Sede u oficina", vida: 40 },
+  { valor: "BODEGA", texto: "Bodega", vida: 20 },
+  { valor: "VALVULA", texto: "Válvula o grifo", vida: 15 },
+  { valor: "COMPUTACION", texto: "Computación", vida: 6 },
 ] as const;
+
+/** Lo que no se mueve y va en el mapa; el resto son equipos, que se guardan en una instalación. */
+export const CATEGORIAS_INSTALACION = ["ESTANQUE", "CAPTACION", "EDIFICIO", "CLORACION", "SEDE", "BODEGA", "VALVULA", "RED", "TERRENO"];
+
+/** Un egreso de la Caja que se puede vincular a la compra de un bien. */
+export type EgresoActivo = { id: string; fecha: string; concepto: string; monto: number; activoId: string | null };
+export type PersonaActivo = { nombre: string; rol: string };
 
 export const textoCategoriaActivo = (valor: string) => CATEGORIAS_ACTIVO.find((c) => c.valor === valor)?.texto ?? "Otro";
 
@@ -52,6 +65,17 @@ export type ActivoFila = {
   reparacionMotivo: string | null;
   /** Los archivos adjuntos (factura de compra, garantía, plano). */
   documentos: DocumentoActivo[];
+  lat: number | null;
+  lng: number | null;
+  guardadoEnId: string | null;
+  origen: "COMPRA" | "APORTE";
+  proveedor: string | null;
+  movimientoId: string | null;
+  bajaMotivo: string | null;
+  bajaFecha: string | null;
+  bajaNota: string | null;
+  bajaVenta: number | null;
+  bajaLibro: number | null;
 };
 
 /** El concepto con que la compra de un bien queda en Caja: así se reconoce que viene de Activos fijos. */

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/apr-session";
 import { puede, type Plan } from "@/lib/planes";
-import { listarActivos } from "@/lib/activos";
+import { egresosDeCaja, listarActivos, personasDelComite } from "@/lib/activos";
 import { ActivosVista } from "@/components/panel/activos-vista";
 import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
@@ -16,11 +16,11 @@ export default async function ActivosPage() {
   // Un plan que no incluye este módulo no lo tiene: no se muestra ni por la dirección directa.
   if (!puede(apr.plan as Plan, "activos")) redirect("/panel");
 
-  const activos = await listarActivos(apr.id);
+  const [activos, egresos, personas] = await Promise.all([listarActivos(apr.id), egresosDeCaja(apr.id), personasDelComite(apr.id)]);
 
   return (
     <ConsultasProvider>
-      <ActivosVista activos={activos} />
+      <ActivosVista inicial={{ activos, egresos, personas }} />
     </ConsultasProvider>
   );
 }

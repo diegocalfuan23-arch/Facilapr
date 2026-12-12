@@ -1,7 +1,9 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { activoDocumentos, activosFijos } from "@/lib/db/schema";
-import type { ActivoFila, DocumentoActivo, EstadoActivo } from "@/lib/activos-comun";
+import { activoDocumentos, activosFijos, movimientos } from "@/lib/db/schema";
+import { user } from "@/lib/db/auth-schema";
+import { ROLES_EQUIPO } from "@/lib/apr-session";
+import type { ActivoFila, DocumentoActivo, EgresoActivo, EstadoActivo, PersonaActivo } from "@/lib/activos-comun";
 
 export * from "@/lib/activos-comun";
 
@@ -23,6 +25,17 @@ function aFila(f: typeof activosFijos.$inferSelect, documentos: DocumentoActivo[
     reparacionDesde: f.reparacionDesde,
     reparacionMotivo: f.reparacionMotivo,
     documentos,
+    lat: f.lat,
+    lng: f.lng,
+    guardadoEnId: f.guardadoEnId,
+    origen: f.origen === "APORTE" ? "APORTE" : "COMPRA",
+    proveedor: f.proveedor,
+    movimientoId: f.movimientoId,
+    bajaMotivo: f.bajaMotivo,
+    bajaFecha: f.bajaFecha,
+    bajaNota: f.bajaNota,
+    bajaVenta: f.bajaVenta,
+    bajaLibro: f.bajaLibro,
   };
 }
 
@@ -73,4 +86,27 @@ export async function activoPorId(aprId: string, id: string): Promise<ActivoFila
     console.error("Activos: no se pudo leer el bien:", e);
     return null;
   }
+}
+
+/** Los egresos de Caja del comité (los últimos 300), con el bien al que ya están vinculados. */
+export async function egresosDeCaja(aprId: string): Promise<EgresoActivo[]> {
+  const filas = await db
+    .select({ id: movimientos.id, fecha: movimientos.fecha, concepto: movimientos.concepto, monto: movimientos.monto, activoId: activosFijos.id })
+    .from(movimientos)
+    .leftJoin(activosFijos, eq(activosFijos.movimientoId, movimientos.id))
+    .where(and(eq(movimientos.aprId, aprId), eq(movimientos.tipo, "EGRESO")))
+    .orderBy(desc(movimientos.fecha))
+    .limit(300);
+  return filas.map((f) => ({ ...f, concepto: f.concepto ?? "Egreso" }));
+}
+
+/** Quienes pueden quedar a cargo de un equipo: las cuentas del comité. */
+export async function personasDelComite(aprId: string): Promise<PersonaActivo[]> {
+  const NOMBRE_ROL: Record<string, string> = { ADMIN: "Directiva", OPERADOR: "Operador", TESORERO: "Tesorería", REVISOR: "Revisor", SECRETARIO: "Secretaría" };
+  const filas = await db
+    .select({ nombre: user.name, rol: user.rol })
+    .from(user)
+    .where(and(eq(user.aprId, aprId), inArray(user.rol, ["ADMIN", ...ROLES_EQUIPO])))
+    .orderBy(asc(user.name));
+  return filas.map((f) => ({ nombre: f.nombre, rol: NOMBRE_ROL[f.rol ?? ""] ?? "Equipo" }));
 }
