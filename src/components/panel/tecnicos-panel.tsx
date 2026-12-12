@@ -133,7 +133,7 @@ export function TecnicosPanel({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl pb-28 sm:pb-12">
+    <div className="w-full pb-28 sm:pb-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] sm:text-[32px]">Equipo</h1>
@@ -170,7 +170,7 @@ export function TecnicosPanel({
                 ))}
               </SelectContent>
             </Select>
-            <div className="relative flex-1">
+            <div className="relative flex-1 sm:ml-auto sm:max-w-md">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o correo" className="h-10 pl-9" aria-label="Buscar persona" />
             </div>
@@ -403,7 +403,7 @@ function Fila({
   accion: React.ReactNode;
 }) {
   return (
-    <li className="flex items-center gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1fr)_170px_minmax(0,210px)_128px] sm:gap-4">
+    <li className="flex items-center gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1.3fr)_190px_minmax(0,1fr)_128px] sm:gap-4 xl:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <Avatar className="size-10 flex-none">
           <AvatarFallback className={cn("text-xs font-bold", tu ? "bg-primary text-white" : activo ? "bg-[#ECE8FD] text-[#2A07A8]" : "bg-muted text-muted-foreground")}>
