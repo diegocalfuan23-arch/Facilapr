@@ -649,6 +649,9 @@ export function LecturaForm({
 
   const ficha = actual && (
     <Card size="sm" className="card">
+      <span className="mb-2 w-fit rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: "#3607f3", background: "#efebff" }}>
+        Lectura · Labor {posicion} de {socios.length}
+      </span>
       <div className="so">
         <AvatarSocio id={actual.id} nombre={actual.nombre} className="size-11 text-sm" />
         <div>
@@ -845,7 +848,10 @@ export function LecturaForm({
                     <span className="nb">{hecho ? <Check className="size-4" aria-label="Listo" /> : t === "sk" ? "–" : i + 1}</span>
                     <span className="n">
                       <b>{s.nombre}</b>
-                      <span>{porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}</span>
+                      <span>
+                        <i style={{ color: "#3607f3", background: "#efebff", fontStyle: "normal", borderRadius: 6, padding: "1px 6px", marginRight: 6 }}>Lectura</i>
+                        {porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}
+                      </span>
                     </span>
                     {t === "cu" && <em>Ahora</em>}
                   </Button>
