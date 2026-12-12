@@ -963,6 +963,26 @@ export const invitacionesRelations = relations(invitaciones, ({ one }) => ({
  * al aprobarse se usa para calcular una Boleta — así una lectura mal
  * tomada nunca llega a cobrarse sin que alguien la revise primero.
  */
+/** Un arranque al que el operador no pudo tomarle la lectura de un mes, con el motivo. La directiva lo ve y el operador lo reintenta. */
+export const lecturasOmitidas = pgTable(
+  "LecturaOmitida",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    socioId: text("socioId")
+      .notNull()
+      .references(() => socios.id, { onDelete: "cascade" }),
+    /** AAAA-MM. */
+    periodo: text("periodo").notNull(),
+    motivo: text("motivo").notNull(),
+    registradaPorId: text("registradaPorId"),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("LecturaOmitida_socioId_periodo_key").on(table.socioId, table.periodo), index("LecturaOmitida_aprId_periodo_idx").on(table.aprId, table.periodo)]
+);
+
 export const lecturas = pgTable(
   "Lectura",
   {

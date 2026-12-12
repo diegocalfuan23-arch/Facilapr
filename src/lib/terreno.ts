@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { lecturas, socios } from "@/lib/db/schema";
+import { lecturas, lecturasOmitidas, socios } from "@/lib/db/schema";
 import { rutasDelComite } from "@/lib/rutas";
 import { anterioresDelComite } from "@/lib/lectura-anterior";
 import { aprobadasPorSocio, promedioDe, type LecturaCalculo } from "@/lib/lecturas-calculos";
@@ -71,8 +71,16 @@ export async function datosTerreno(userId: string, aprId: string, rol: string = 
 
   const rutas = await rutasDelComite(aprId, userId, rol);
 
+  // Los arranques que el operador no pudo leer en estos meses, con el motivo (la tabla puede faltar si aún no se creó).
+  const omitidas = await db
+    .select({ socioId: lecturasOmitidas.socioId, periodo: lecturasOmitidas.periodo, motivo: lecturasOmitidas.motivo })
+    .from(lecturasOmitidas)
+    .where(and(eq(lecturasOmitidas.aprId, aprId), gte(lecturasOmitidas.periodo, desdePeriodo)))
+    .catch(() => []);
+
   return {
     rutas,
+    omitidas,
     esAdmin: rol === "ADMIN",
     leidas: delComite.map((l) => ({ socioId: l.socioId, periodo: l.periodo, estado: l.estado as "PENDIENTE" | "APROBADA" })),
     socios: listaSocios.map((s) => {

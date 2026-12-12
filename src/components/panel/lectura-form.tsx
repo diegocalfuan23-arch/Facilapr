@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
-import { registrarLectura } from "@/app/panel/lecturas/actions";
+import { omitirLectura, registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
 import { ParadaOrden, PARADA, type Tarea } from "@/components/panel/terreno-orden";
 import type { OrdenFila } from "@/lib/ordenes-datos";
@@ -381,6 +381,7 @@ export function LecturaForm({
   esAdmin = false,
   ordenes = [],
   labores = [],
+  omitidas = [],
 }: {
   socios: Socio[];
   /** Las rutas que puede usar quien mira: las aprobadas y las propias por aprobar (el administrador ve todas). */
@@ -390,6 +391,8 @@ export function LecturaForm({
   ordenes?: OrdenFila[];
   /** Las labores del comité en las rutas: cada socio pendiente es una labor más del recorrido. */
   labores?: LaborFila[];
+  /** Los arranques que no se pudieron leer en estos meses, con el motivo. */
+  omitidas?: { socioId: string; periodo: string; motivo: string }[];
   recientes: LecturaReciente[];
   /** Las lecturas de los últimos meses de todo el comité: de ahí sale cuánto lleva leído de la ruta. */
   leidas?: LecturaDelMes[];
@@ -408,7 +411,13 @@ export function LecturaForm({
   }));
   const [periodo, setPeriodo] = useState(periodoActual);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
-  const [saltados, setSaltados] = useState<string[]>([]);
+  const [saltados, setSaltados] = useState<string[]>(() => omitidas.filter((o) => o.periodo === periodoActual()).map((o) => o.socioId));
+  const [saltando, setSaltando] = useState(false);
+  const [motivoSalto, setMotivoSalto] = useState<string | null>(null);
+  const [detalleSalto, setDetalleSalto] = useState("");
+  const [errorSalto, setErrorSalto] = useState<string | null>(null);
+  const [guardandoSalto, iniciarSalto] = useTransition();
+  const [motivosLocales, setMotivosLocales] = useState<Record<string, string>>({});
   const [formKey, setFormKey] = useState(0);
   // Lo que se cargó en esta sesión: cuenta de inmediato en la ruta, sin esperar a recargar.
   const [marcados, setMarcados] = useState<string[]>([]);
@@ -784,7 +793,12 @@ export function LecturaForm({
               yaAprobada={yaLeido === "APROBADA"}
               pendiente={pendiente}
               accion={accion}
-              onSaltar={saltar}
+              onSaltar={() => {
+                setMotivoSalto(null);
+                setDetalleSalto("");
+                setErrorSalto(null);
+                setSaltando(true);
+              }}
             >
               {ficha}
             </FormularioLectura>
@@ -877,7 +891,7 @@ export function LecturaForm({
                       <b>{s.nombre}</b>
                       <span>
                         <i style={{ color: "#3607f3", background: "#efebff", fontStyle: "normal", borderRadius: 6, padding: "1px 6px", marginRight: 6 }}>Lectura</i>
-                        {porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}
+                        {saltados.includes(s.id) && (motivosLocales[s.id] ?? omitidas.find((o) => o.socioId === s.id && o.periodo === periodo)?.motivo) ? `No se pudo: ${motivosLocales[s.id] ?? omitidas.find((o) => o.socioId === s.id && o.periodo === periodo)?.motivo}` : porRepetirMap.has(s.id) ? "Por repetir" : s.anterior ? `Anterior ${miles(s.anterior.valor)} m³` : "Primera lectura"}
                       </span>
                     </span>
                     {t === "cu" && <em>Ahora</em>}
@@ -1019,6 +1033,61 @@ export function LecturaForm({
           </Button>
         ))}
       </nav>
+
+      <Sheet open={saltando} onOpenChange={setSaltando}>
+        <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto rounded-t-2xl">
+          <SheetHeader>
+            <SheetTitle>¿Por qué no pudiste leer?</SheetTitle>
+            <SheetDescription>El comité verá el motivo junto al socio y la lectura queda para reintentar.</SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 px-4">
+            <div className="flex flex-wrap gap-2">
+              {["Nadie en la casa", "Medidor inaccesible", "Medidor enterrado", "No dejaron entrar", "Otro motivo"].map((m) => (
+                <Button key={m} type="button" size="sm" variant={motivoSalto === m ? "default" : "outline"} aria-pressed={motivoSalto === m} className="h-10 rounded-lg" onClick={() => setMotivoSalto(m)}>
+                  {m}
+                </Button>
+              ))}
+            </div>
+            {motivoSalto === "Otro motivo" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="salto-detalle">Cuéntale al comité qué pasó</Label>
+                <Textarea id="salto-detalle" rows={2} maxLength={250} value={detalleSalto} onChange={(e) => setDetalleSalto(e.target.value)} />
+              </div>
+            )}
+            {errorSalto && (
+              <p role="alert" className="text-sm text-destructive">
+                {errorSalto}
+              </p>
+            )}
+          </div>
+          <SheetFooter className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => setSaltando(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="h-11"
+              disabled={!motivoSalto || guardandoSalto}
+              onClick={() => {
+                if (!actual || !motivoSalto) return;
+                const texto = motivoSalto === "Otro motivo" ? detalleSalto.trim() : motivoSalto;
+                if (!texto) return setErrorSalto("Cuéntale al comité qué pasó.");
+                const id = actual.id;
+                iniciarSalto(async () => {
+                  // Sin señal el motivo no puede guardarse: la lectura se salta igual y el operador sigue.
+                  const r = await omitirLectura(id, periodo, texto).catch(() => null);
+                  if (r && !r.ok) return setErrorSalto(r.error);
+                  setMotivosLocales((m) => ({ ...m, [id]: texto }));
+                  setSaltando(false);
+                  saltar();
+                });
+              }}
+            >
+              Guardar motivo
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {verRutas && (
         <RutasPanel

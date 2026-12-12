@@ -6,7 +6,7 @@ import { and, count, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { anteriorDelSocio } from "@/lib/lectura-anterior";
-import { lecturas, socios, boletas, invitaciones } from "@/lib/db/schema";
+import { lecturas, lecturasOmitidas, socios, boletas, invitaciones } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { LIMITE_TECNICOS, NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
 import { requireApr, requireAdmin, esDirectiva } from "@/lib/apr-session";
@@ -53,6 +53,22 @@ function aEntero(valor: FormDataEntryValue | null): number | null {
  * toma en terreno, pero nada impide que el propio administrador la cargue
  * si él mismo hizo la ronda. Las dos vías quedan igual en PENDIENTE.
  */
+/** El operador no pudo leer este medidor: el motivo queda anotado (uno por arranque y mes) para que la directiva lo vea. */
+export async function omitirLectura(socioId: string, periodo: string, motivo: string): Promise<ResultadoAccion> {
+  const { user, apr } = await requireApr({ secretario: true });
+  const texto = motivo.trim().slice(0, 300);
+  if (!texto) return { ok: false, error: "Cuenta por qué no se pudo." };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) return { ok: false, error: "El mes no es válido." };
+  const socio = await db.query.socios.findFirst({ where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)), columns: { id: true } });
+  if (!socio) return { ok: false, error: "No encontramos ese arranque." };
+  await db
+    .insert(lecturasOmitidas)
+    .values({ aprId: apr.id, socioId, periodo, motivo: texto, registradaPorId: user.id })
+    .onConflictDoUpdate({ target: [lecturasOmitidas.socioId, lecturasOmitidas.periodo], set: { motivo: texto, registradaPorId: user.id, createdAt: new Date() } });
+  revalidatePath("/panel/lecturas");
+  return { ok: true };
+}
+
 export async function registrarLectura(
   _prev: ResultadoAccion | null,
   formData: FormData
