@@ -176,6 +176,23 @@ export async function quitarLaborDeRuta(laborId: string, rutaId: string): Promis
  * Marca (o desmarca) que una labor ya se hizo en un socio de una ruta. Lo puede hacer quien recorre la ruta: el
  * administrador o el operador. Una labor ya hecha no se toca, y marcar el primer socio de una labor programada la pasa a En curso.
  */
+/** El operador no pudo hacer la labor en este socio: el motivo queda anotado para que el comité lo vea y la labor sigue pendiente. */
+export async function registrarNoSePudoLabor(laborId: string, paradaId: string, motivo: string): Promise<ResultadoRuta> {
+  const { apr } = await requireApr({ secretario: true });
+  if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
+  const texto = motivo.trim().slice(0, 300);
+  if (!texto) return { ok: false, error: "Cuenta por qué no se pudo." };
+  const [fila] = await db
+    .update(paradaLabores)
+    .set({ nota: texto })
+    .where(and(eq(paradaLabores.aprId, apr.id), eq(paradaLabores.laborId, laborId), eq(paradaLabores.paradaId, paradaId), eq(paradaLabores.hecha, false)))
+    .returning({ id: paradaLabores.id });
+  if (!fila) return { ok: false, error: "Ese socio ya no está pendiente en la labor. Recarga la pantalla." };
+  revalidatePath("/panel/mis-labores");
+  revalidatePath("/panel/labores");
+  return { ok: true };
+}
+
 export async function marcarSocioDeLabor(laborId: string, paradaId: string, hecha: boolean): Promise<ResultadoRuta> {
   const { apr } = await requireApr({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
@@ -189,7 +206,7 @@ export async function marcarSocioDeLabor(laborId: string, paradaId: string, hech
   if (fila.estado === "HECHA") return { ok: false, error: "La labor ya está hecha." };
   try {
     await db.transaction(async (tx) => {
-      await tx.update(paradaLabores).set({ hecha, hechaAt: hecha ? new Date() : null }).where(eq(paradaLabores.id, fila.id));
+      await tx.update(paradaLabores).set({ hecha, hechaAt: hecha ? new Date() : null, ...(hecha ? { nota: null } : {}) }).where(eq(paradaLabores.id, fila.id));
       if (hecha && fila.estado === "PROGRAMADA") await tx.update(labores).set({ estado: "EN_CURSO", updatedAt: new Date() }).where(eq(labores.id, laborId));
     });
   } catch (e) {

@@ -36,7 +36,7 @@ export type MaterialLabor = {
 };
 
 /** Un socio de una ruta donde se hace la labor, con su «hecho». */
-export type SocioDeLabor = { paradaId: string; rutaId: string; socioId: string; nombre: string; numeroCliente: string | null; hecha: boolean };
+export type SocioDeLabor = { paradaId: string; rutaId: string; socioId: string; nombre: string; numeroCliente: string | null; hecha: boolean; /** Por qué el operador no pudo hacerla, si lo anotó. */ nota: string | null };
 
 export type LaborFila = {
   id: string;

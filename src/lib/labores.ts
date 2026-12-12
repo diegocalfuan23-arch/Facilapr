@@ -57,13 +57,14 @@ async function sociosDeLabores(aprId: string): Promise<Map<string, SocioDeLabor[
         nombre: socios.nombre,
         numeroCliente: socios.numeroCliente,
         hecha: paradaLabores.hecha,
+        nota: paradaLabores.nota,
       })
       .from(paradaLabores)
       .innerJoin(rutaParadas, eq(rutaParadas.id, paradaLabores.paradaId))
       .innerJoin(socios, eq(socios.id, rutaParadas.socioId))
       .where(eq(paradaLabores.aprId, aprId))
       .orderBy(asc(rutaParadas.rutaId), asc(rutaParadas.orden));
-    for (const f of filas) porLabor.set(f.laborId, [...(porLabor.get(f.laborId) ?? []), { paradaId: f.paradaId, rutaId: f.rutaId, socioId: f.socioId, nombre: f.nombre, numeroCliente: f.numeroCliente, hecha: f.hecha }]);
+    for (const f of filas) porLabor.set(f.laborId, [...(porLabor.get(f.laborId) ?? []), { paradaId: f.paradaId, rutaId: f.rutaId, socioId: f.socioId, nombre: f.nombre, numeroCliente: f.numeroCliente, hecha: f.hecha, nota: f.nota }]);
   } catch (e) {
     console.error("Labores: no se pudieron leer sus socios:", e);
   }

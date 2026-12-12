@@ -58,6 +58,7 @@ export function SociosDeLaborEnRuta({ laborId, socios, bloqueada, abierto = fals
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate text-[14px] font-medium", s.hecha && "text-[#8B89A0]")}>{s.nombre}</span>
                 {s.numeroCliente ? <span className={cn("block text-xs", GRIS)}>N° {s.numeroCliente}</span> : null}
+                {!s.hecha && s.nota ? <span className="block text-xs font-medium text-[#A32020]">No se pudo: {s.nota}</span> : null}
               </span>
               {s.hecha ? <span className="shrink-0 text-xs font-semibold text-[#075A3C]">Hecho</span> : null}
             </button>

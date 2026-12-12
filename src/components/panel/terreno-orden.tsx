@@ -3,8 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { Camera, Check, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
-import { registrarEjecucion } from "@/app/panel/ordenes/actions";
-import { marcarSocioDeLabor } from "@/app/panel/lecturas/rutas-actions";
+import { registrarEjecucion, registrarNoSePudoOrden } from "@/app/panel/ordenes/actions";
+import { marcarSocioDeLabor, registrarNoSePudoLabor } from "@/app/panel/lecturas/rutas-actions";
 import { comprimir } from "@/components/panel/evidencia-dialog";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { Button } from "@/components/ui/button";
@@ -121,8 +121,15 @@ export function ParadaOrden({ orden, posicion, total, onHecha, onNoSePudo }: { o
     if (resultado === "no") {
       if (!motivo) return setError("Elige por qué no se pudo.");
       if (motivo === "Otro motivo" && !detalle.trim()) return setError("Cuéntale al comité qué pasó.");
-      onNoSePudo(motivo === "Otro motivo" ? detalle.trim() : motivo);
-      setAbierta(false);
+      const texto = motivo === "Otro motivo" ? detalle.trim() : motivo;
+      iniciar(async () => {
+        const r = orden.labor ? await registrarNoSePudoLabor(orden.labor.laborId, orden.labor.paradaId, texto) : await registrarNoSePudoOrden(orden.id, texto);
+        if (r.ok) {
+          toast.success("Motivo guardado. La directiva lo verá.");
+          setAbierta(false);
+          onNoSePudo(texto);
+        } else setError(r.error);
+      });
       return;
     }
     if (esLabor && orden.labor) {

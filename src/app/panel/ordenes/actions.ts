@@ -306,6 +306,21 @@ export async function registrarEjecucion(
   return { ok: true };
 }
 
+/** El operador no pudo hacer la orden: el motivo queda en la orden (que sigue en trámite) para que la directiva lo vea. */
+export async function registrarNoSePudoOrden(ordenId: string, motivo: string): Promise<ResultadoOrden> {
+  const { apr } = await requireApr();
+  const texto = motivo.trim().slice(0, 280);
+  if (!texto) return { ok: false, error: "Cuenta por qué no se pudo." };
+  const [fila] = await db
+    .update(ordenes)
+    .set({ notaEjecucion: `No se pudo: ${texto}`, updatedAt: new Date() })
+    .where(and(eq(ordenes.id, ordenId), eq(ordenes.aprId, apr.id), eq(ordenes.estado, "EN_TRAMITE")))
+    .returning({ id: ordenes.id });
+  if (!fila) return { ok: false, error: "Esa orden ya no está en trámite." };
+  refrescar();
+  return { ok: true };
+}
+
 /** La directiva revisa la evidencia y da de alta la orden: el corte (o la reposición) queda vigente. */
 export async function darDeAlta(ordenId: string): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();

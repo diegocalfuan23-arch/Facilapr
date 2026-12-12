@@ -402,7 +402,10 @@ export function LecturaForm({
   const [pestana, setPestana] = useState<"parada" | "ruta" | "mias">("parada");
   const [ordenElegida, setOrdenElegida] = useState<string | null>(null);
   const [ordenesHechas, setOrdenesHechas] = useState<string[]>([]);
-  const [ordenesSaltadas, setOrdenesSaltadas] = useState<Record<string, string>>({});
+  const [ordenesSaltadas, setOrdenesSaltadas] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(ordenes.filter((o) => o.nota?.startsWith("No se pudo: ")).map((o) => [o.id, o.nota!.slice(12)])),
+    ...Object.fromEntries(labores.flatMap((l) => l.socios.filter((x) => !x.hecha && x.nota).map((x) => [`labor:${l.id}:${x.paradaId}`, x.nota!]))),
+  }));
   const [periodo, setPeriodo] = useState(periodoActual);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [saltados, setSaltados] = useState<string[]>([]);
