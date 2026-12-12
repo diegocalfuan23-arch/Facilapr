@@ -3,9 +3,12 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
+import { AlertTriangle, Check, ClipboardCheck, ClipboardList, CloudOff, Delete, Droplets, Map as IconoMapa, Menu, Search, SkipForward, Users } from "lucide-react";
 import { registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
+import { TerrenoPendientes } from "@/components/panel/terreno-pendientes";
+import type { OrdenFila } from "@/lib/ordenes-datos";
+import type { LaborFila } from "@/lib/labores-comun";
 import { AvatarSocio } from "@/components/panel/avatar-socio";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
 import { CroquisRuta } from "@/components/panel/croquis-ruta";
@@ -367,11 +370,16 @@ export function LecturaForm({
   puedeCargarSocios = false,
   rutas = [],
   esAdmin = false,
+  ordenes = [],
+  labores = [],
 }: {
   socios: Socio[];
   /** Las rutas que puede usar quien mira: las aprobadas y las propias por aprobar (el administrador ve todas). */
   rutas?: RutaVista[];
   esAdmin?: boolean;
+  /** Las órdenes de corte, reposición y reparación que esperan la foto, y las labores en rutas. */
+  ordenes?: OrdenFila[];
+  labores?: LaborFila[];
   recientes: LecturaReciente[];
   /** Las lecturas de los últimos meses de todo el comité: de ahí sale cuánto lleva leído de la ruta. */
   leidas?: LecturaDelMes[];
@@ -381,7 +389,7 @@ export function LecturaForm({
   const router = useRouter();
   const enviandoCola = useRef(false);
   const [enviando, setEnviando] = useState(false);
-  const [pestana, setPestana] = useState<"parada" | "ruta" | "mias">("parada");
+  const [pestana, setPestana] = useState<"parada" | "ruta" | "mias" | "pend">("parada");
   const [periodo, setPeriodo] = useState(periodoActual);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [saltados, setSaltados] = useState<string[]>([]);
@@ -607,9 +615,10 @@ export function LecturaForm({
   const posicion = actual ? socios.findIndex((s) => s.id === actual.id) + 1 : 0;
   const despues = ruta.find((s) => s.id !== actual?.id) ?? null;
   const nombreRuta = rutaActiva ? rutaActiva.nombre : "Todos los socios";
-  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : "Mis lecturas";
+  const nPend = ordenes.length + labores.length;
+  const titulo = pestana === "parada" ? "Parada actual" : pestana === "ruta" ? "Ruta de hoy" : pestana === "pend" ? "Pendientes" : "Mis lecturas";
   const subtitulo =
-    pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length} paradas` : formatearPeriodo(periodo);
+    pestana === "parada" && actual ? `Parada ${posicion} de ${socios.length}` : pestana === "ruta" ? `${nombreRuta} · ${socios.length} paradas` : pestana === "pend" ? `${nPend} por hacer` : formatearPeriodo(periodo);
   const red = (
     <span data-tour="ter-estado" className={cn("net", enLinea ? "on" : "off")}>
       {enLinea ? "En línea" : "Sin señal"}
@@ -674,6 +683,9 @@ export function LecturaForm({
           </button>
           <button type="button" className={cn("btn sec", pestana === "mias" && "sel")} onClick={() => setPestana("mias")}>
             Mis lecturas{nBadge > 0 ? ` · ${nBadge}` : ""}
+          </button>
+          <button type="button" className={cn("btn sec", pestana === "pend" && "sel")} onClick={() => setPestana("pend")}>
+            Pendientes{nPend > 0 ? ` · ${nPend}` : ""}
           </button>
         </aside>
 
@@ -785,6 +797,13 @@ export function LecturaForm({
               })}
             </div>
             <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
+          </div>
+        </section>
+
+        {/* ─── Pendientes: órdenes y labores ─── */}
+        <section aria-label="Pendientes" className={cn("col medio", pestana !== "pend" && "oculta")}>
+          <div className="body">
+            <TerrenoPendientes ordenes={ordenes} labores={labores} />
           </div>
         </section>
 
@@ -909,6 +928,7 @@ export function LecturaForm({
             ["parada", "Parada", Droplets, 0],
             ["ruta", "Ruta", IconoMapa, 0],
             ["mias", "Mis lecturas", ClipboardList, nBadge],
+            ["pend", "Pendientes", ClipboardCheck, nPend],
           ] as const
         ).map(([id, texto, Icono, n]) => (
           <button key={id} type="button" className={pestana === id ? "on" : undefined} aria-current={pestana === id ? "page" : undefined} onClick={() => setPestana(id)}>

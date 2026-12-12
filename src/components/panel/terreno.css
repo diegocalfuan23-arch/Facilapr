@@ -42,7 +42,7 @@
 .terreno .btn.pri{background:linear-gradient(180deg,#4d26ff,var(--brand));color:#fff}
 .terreno .btn.pri.aviso{background:#b86400}
 .terreno .btn.pri:disabled{background:#c9c7da;color:#fff}
-.terreno .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff;border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+.terreno .tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 .terreno .tabs button{font-weight:600;font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;position:relative}
 .terreno .tabs button.on{color:var(--brand)}
 .terreno .bd{position:absolute;top:0;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
