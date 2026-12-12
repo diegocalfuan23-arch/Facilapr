@@ -236,6 +236,12 @@ body {
  * Firefox, que no tiene las -webkit-, usa las estándar (ahí el largo lo decide el navegador).
  */
 @layer base {
+  /* Tailwind 4 pinta con el color del texto un borde que no dice color: así quedan en gris suave, como el resto del tema. */
+  *,
+  ::after,
+  ::before {
+    border-color: var(--border);
+  }
   * {
     --barra: transparent;
   }

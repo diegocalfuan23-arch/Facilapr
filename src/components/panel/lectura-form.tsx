@@ -309,6 +309,7 @@ function FormularioLectura({
           <div className="campo">
             <Input
               autoFocus
+              className="h-auto rounded-none border-0 bg-transparent p-0 text-[32px] font-bold shadow-none focus-visible:border-0 focus-visible:ring-0 md:text-[32px]"
               inputMode="numeric"
               autoComplete="off"
               aria-label="Lectura en metros cúbicos"
@@ -320,7 +321,7 @@ function FormularioLectura({
             <span>m³</span>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 border-t pt-3 text-center text-xs [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:pt-2">
+          <div className="mt-3 grid grid-cols-3 border-t border-border pt-3 text-center text-xs [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:pt-2">
             <div>
               <p className="text-muted-foreground">{cambio ? "Inicial nuevo" : "Anterior"}</p>
               <p className="text-base font-bold">{cambio ? ini : anterior ? miles(anterior.valor) : "—"}</p>
