@@ -264,11 +264,11 @@ function FormularioLectura({
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-muted-foreground">Lectura, m³</p>
             <div className="flex gap-1.5">
-              <Button type="button" variant={obs ? "secondary" : "outline"} size="sm" className="h-7 rounded-full text-xs" onClick={() => setHoja("obs")}>
+              <Button type="button" variant="outline" size="sm" className={cn("h-7 rounded-full text-xs", obs && "border-[#0b7a46] bg-[#e3f6ec] text-[#0b7a46]")} onClick={() => setHoja("obs")}>
                 {obs ? "Observación ✓" : "Observación"}
               </Button>
               {anterior && (
-                <Button type="button" variant={cambio ? "secondary" : "outline"} size="sm" className="h-7 rounded-full text-xs" onClick={() => setHoja("medidor")}>
+                <Button type="button" variant="outline" size="sm" className={cn("h-7 rounded-full text-xs", cambio && "border-[#0b7a46] bg-[#e3f6ec] text-[#0b7a46]")} onClick={() => setHoja("medidor")}>
                   {cambio ? "Medidor nuevo ✓" : "Cambió medidor"}
                 </Button>
               )}
@@ -793,7 +793,7 @@ export function LecturaForm({
     <div className="terreno">
       <header className="bg-white min-[900px]:hidden">
         <div className="flex items-center gap-3 px-4 pt-[calc(8px+env(safe-area-inset-top))] pb-3">
-          <Button type="button" variant="secondary" size="icon" className="size-11 rounded-xl" aria-label="Menú" onClick={toggleSidebar}>
+          <Button type="button" variant="ghost" size="icon" className="size-11 rounded-xl bg-[#f4f3fa] text-foreground hover:bg-[#e9e7f5]" aria-label="Menú" onClick={toggleSidebar}>
             <Menu />
           </Button>
           <div className="min-w-0 flex-1">
@@ -820,10 +820,10 @@ export function LecturaForm({
             </div>
           </Card>
           {red}
-          <Button type="button" variant={pestana !== "mias" ? "secondary" : "outline"} className="h-11 justify-start" onClick={() => setPestana("ruta")}>
+          <Button type="button" variant="outline" className={cn("h-11 justify-start", pestana !== "mias" && "border-primary bg-[#f1edff] text-primary")} onClick={() => setPestana("ruta")}>
             Ruta
           </Button>
-          <Button type="button" variant={pestana === "mias" ? "secondary" : "outline"} className="h-11 justify-start" onClick={() => setPestana("mias")}>
+          <Button type="button" variant="outline" className={cn("h-11 justify-start", pestana === "mias" && "border-primary bg-[#f1edff] text-primary")} onClick={() => setPestana("mias")}>
             Mis lecturas{nBadge > 0 ? ` · ${nBadge}` : ""}
           </Button>
         </aside>
