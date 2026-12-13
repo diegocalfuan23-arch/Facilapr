@@ -504,288 +504,313 @@ export function ActivosVista({ inicial }: { inicial: DatosActivos }) {
         ))}
       </dl>
 
-      <div data-tour="act-buscar" className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-          <TabsList className="h-10 w-full sm:w-auto">
-            <TabsTrigger value="instalaciones" className="flex-1 px-4">
-              <MapPin /> Instalaciones{" "}
-              <span className="text-muted-foreground ml-1">
-                {instAct.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="equipos" className="flex-1 px-4">
-              <Package /> Equipos{" "}
-              <span className="text-muted-foreground ml-1">
-                {equipAct.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="bajas" className="flex-1 px-4">
-              <Archive />
-              <span className="max-sm:hidden">Dados de baja</span>
-              <span className="sm:hidden">Bajas</span>
-              <span className="text-muted-foreground">{nBajas}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <div className="relative sm:ml-auto sm:w-80">
-          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tab === "equipos" ? "Nombre o código" : "Nombre"}
-            className="h-10 bg-white pl-9"
-            aria-label="Buscar"
-          />
+      <section className="mt-6 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
+        <div data-tour="act-buscar" className="flex flex-col gap-3 border-b p-3 sm:px-4 lg:flex-row lg:items-center">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="lg:flex-none">
+            <TabsList className="h-10 w-full lg:w-auto">
+              <TabsTrigger value="instalaciones" className="min-w-0 flex-1 px-1.5 max-sm:gap-1 max-sm:text-[13px] sm:px-4 lg:flex-none max-sm:[&>svg]:hidden">
+                <MapPin /> Instalaciones{" "}
+                <span className="text-muted-foreground ml-1">
+                  {instAct.length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="equipos" className="min-w-0 flex-1 px-1.5 max-sm:gap-1 max-sm:text-[13px] sm:px-4 lg:flex-none max-sm:[&>svg]:hidden">
+                <Package /> Equipos{" "}
+                <span className="text-muted-foreground ml-1">
+                  {equipAct.length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="bajas" className="min-w-0 flex-1 px-1.5 max-sm:gap-1 max-sm:text-[13px] sm:px-4 lg:flex-none max-sm:[&>svg]:hidden">
+                <Archive />
+                <span className="max-sm:hidden">Dados de baja</span>
+                <span className="sm:hidden">Bajas</span>
+                <span className="text-muted-foreground ml-1">{nBajas}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div className="relative lg:ml-auto lg:w-72">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={tab === "equipos" ? "Nombre o código" : "Nombre"}
+              className="h-10 bg-white pl-9"
+              aria-label="Buscar"
+            />
+          </div>
         </div>
-      </div>
 
-      {tab === "instalaciones" ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          {/* Mapa primero en el celular */}
-          <div className="lg:order-2">
-            <div className="sticky top-4 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
-              <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-                <p className="text-sm font-bold">Mapa del comité</p>
-                {placing ? (
-                  <span className="text-primary flex items-center gap-1.5 text-xs font-semibold">
-                    <MapPin className="size-3.5 animate-bounce" /> Toca el mapa
-                    donde está
-                    <button
-                      type="button"
-                      className="text-muted-foreground ml-2 underline"
-                      onClick={() => setPlacing(null)}
-                    >
-                      Cancelar
-                    </button>
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    {instAct.length - sinUbicacion} de {instAct.length} ubicadas
-                  </span>
-                )}
+        {tab === "instalaciones" ? (
+          <div className="grid gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+            {/* Mapa primero en el celular */}
+            <div className="lg:order-2">
+              <div className="sticky top-4 overflow-hidden rounded-xl border bg-white">
+                <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+                  <p className="text-sm font-bold">Mapa del comité</p>
+                  {placing ? (
+                    <span className="text-primary flex items-center gap-1.5 text-xs font-semibold">
+                      <MapPin className="size-3.5 animate-bounce" /> Toca el mapa
+                      donde está
+                      <button
+                        type="button"
+                        className="text-muted-foreground ml-2 underline"
+                        onClick={() => setPlacing(null)}
+                      >
+                        Cancelar
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">
+                      {instAct.length - sinUbicacion} de {instAct.length} ubicadas
+                    </span>
+                  )}
+                </div>
+                <SiteMap
+                  items={instAct}
+                  active={hover ?? sel}
+                  placing={!!placing}
+                  onPick={(id) => setSel(id)}
+                  onPlace={place}
+                  className="aspect-[4/3] max-lg:aspect-[16/10]"
+                />
               </div>
-              <SiteMap
-                items={instAct}
-                active={hover ?? sel}
-                placing={!!placing}
-                onPick={(id) => setSel(id)}
-                onPlace={place}
-                className="aspect-[4/3] max-lg:aspect-[16/10]"
-              />
+            </div>
+
+            <div className="lg:order-1">
+              {sinUbicacion > 0 && (
+                <div className="mb-3 flex items-center gap-3 rounded-2xl border border-[#f3d58a] bg-[#fffaeb] px-4 py-3 text-sm">
+                  <MapPinOff className="size-4 flex-none text-[#8a5a00]" />
+                  <p className="flex-1 text-[#6b4700]">
+                    {sinUbicacion === 1
+                      ? "1 instalación no tiene"
+                      : `${sinUbicacion} instalaciones no tienen`}{" "}
+                    ubicación. El operador puede marcarla cuando pase por ahí.
+                  </p>
+                </div>
+              )}
+              {instList.length === 0 && (
+                <Vacio
+                  icon={MapPin}
+                  titulo={q ? "Ninguna instalación coincide" : "Aún no hay instalaciones"}
+                  texto={q ? "Prueba con otro nombre." : "Agrega el estanque, la caseta de bombas, la oficina o la bodega."}
+                  accion={q ? undefined : { label: "Agregar instalación", onClick: () => setAdding(true) }}
+                />
+              )}
+              <ul className="grid gap-2">
+                {instList.map((i) => {
+                  const C = CAT_I[i.cat];
+                  const nEq = equip.filter((e) => e.guardaEn === i.id).length;
+                  return (
+                    <li key={i.id}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSel(i.id)}
+                        onKeyDown={(e) => e.key === "Enter" && setSel(i.id)}
+                        onMouseEnter={() => setHover(i.id)}
+                        onMouseLeave={() => setHover(null)}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-3 rounded-2xl border bg-white p-3.5 transition-colors outline-none hover:border-[#d9d4fb] focus-visible:ring-[3px] focus-visible:ring-[#3607f3]/30",
+                          (sel === i.id || placing === i.id) && "border-primary",
+                        )}
+                      >
+                        <CatIcon icon={C.icon} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[15px] font-semibold">
+                            {i.nombre}
+                          </p>
+                          <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                            {C.label}
+                            <span aria-hidden className="max-sm:hidden">
+                              ·
+                            </span>
+                            <ValorLibro compra={i.compra} inline className="whitespace-nowrap max-sm:basis-full" />
+                            {nEq > 0 && (
+                              <>
+                                {" "}
+                                · {nEq} {nEq === 1 ? "equipo" : "equipos"}
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1.5">
+                          <EstadoBadge e={i.estado} />
+                          {i.pos ? (
+                            <span className="flex items-center gap-1 text-[11px] font-semibold text-[#0b7a46]">
+                              <Check className="size-3" strokeWidth={3} /> Ubicada
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPlacing(i.id);
+                              }}
+                              className="text-primary flex items-center gap-1 text-[11px] font-semibold hover:underline"
+                            >
+                              <MapPin className="size-3" /> Marcar en el mapa
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           </div>
-
-          <div className="lg:order-1">
-            {sinUbicacion > 0 && (
-              <div className="mb-3 flex items-center gap-3 rounded-2xl border border-[#f3d58a] bg-[#fffaeb] px-4 py-3 text-sm">
-                <MapPinOff className="size-4 flex-none text-[#8a5a00]" />
-                <p className="flex-1 text-[#6b4700]">
-                  {sinUbicacion === 1
-                    ? "1 instalación no tiene"
-                    : `${sinUbicacion} instalaciones no tienen`}{" "}
-                  ubicación. El operador puede marcarla cuando pase por ahí.
-                </p>
-              </div>
-            )}
-            <ul className="grid gap-2">
-              {instList.map((i) => {
-                const C = CAT_I[i.cat];
-                const nEq = equip.filter((e) => e.guardaEn === i.id).length;
-                return (
-                  <li key={i.id}>
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSel(i.id)}
-                      onKeyDown={(e) => e.key === "Enter" && setSel(i.id)}
-                      onMouseEnter={() => setHover(i.id)}
-                      onMouseLeave={() => setHover(null)}
-                      className={cn(
-                        "flex cursor-pointer items-center gap-3 rounded-2xl border bg-white p-3.5 transition-colors outline-none hover:border-[#d9d4fb] focus-visible:ring-[3px] focus-visible:ring-[#3607f3]/30",
-                        (sel === i.id || placing === i.id) && "border-primary",
-                      )}
-                    >
-                      <CatIcon icon={C.icon} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-semibold">
-                          {i.nombre}
-                        </p>
-                        <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 truncate text-[13px]">
-                          {C.label}
-                          {nEq > 0 && (
+        ) : tab === "equipos" ? (
+          <div>
+            {equipList.length === 0 ? (
+              <Vacio
+                icon={Package}
+                titulo={q ? "Ningún equipo coincide con la búsqueda" : "Aún no hay equipos"}
+                texto={q ? "Prueba con otro nombre o código." : "Registra bombas, herramientas, vehículos o computadores y dónde se guardan."}
+                accion={q ? undefined : { label: "Agregar equipo", onClick: () => setAdding(true) }}
+              />
+            ) : (
+              <>
+                <div className="text-muted-foreground bg-muted/40 hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] gap-4 border-b px-5 py-2.5 text-xs font-semibold sm:grid">
+                  <span>Equipo</span>
+                  <span>Se guarda en</span>
+                  <span>A cargo de</span>
+                  <span>Estado</span>
+                  <span className="text-right">Valor libro</span>
+                  <span />
+                </div>
+                <ul className="divide-y">
+                  {equipList.map((e) => {
+                    const C = CAT_E[e.cat];
+                    const lugar = inst.find((i) => i.id === e.guardaEn);
+                    const p = persona(e.aCargo);
+                    return (
+                      <li
+                        key={e.id}
+                        className="flex items-start gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] sm:items-center sm:gap-4 hover:bg-muted/30 cursor-pointer"
+                        onClick={() => setFichaE(e.id)}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <CatIcon
+                            icon={C.icon}
+                            className="bg-muted text-foreground"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-semibold">
+                              {e.nombre}
+                            </p>
+                            <p className="text-muted-foreground text-[13px]">
+                              {e.codigo} · {C.label}
+                            </p>
+                            <div className="text-muted-foreground mt-1.5 grid gap-1 text-[13px] sm:hidden">
+                              <span className="flex items-center gap-1.5">
+                                <Warehouse className="size-3.5" /> {lugar?.nombre}
+                              </span>
+                              {p && (
+                                <span className="flex items-center gap-1.5">
+                                  <Avatar className="size-4">
+                                    <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[8px] font-bold">
+                                      {ini(p.nombre)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  {p.nombre}
+                                </span>
+                              )}
+                              <span className="flex items-center gap-2">
+                                <EstadoBadge e={e.estado} />
+                                <ValorLibro compra={e.compra} inline />
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setTab("instalaciones");
+                            setSel(e.guardaEn);
+                          }}
+                          className="hover:text-primary flex min-w-0 items-center gap-1.5 text-left text-[13px] max-sm:hidden"
+                        >
+                          <Warehouse className="text-muted-foreground size-4 flex-none" />
+                          <span className="truncate">{lugar?.nombre}</span>
+                        </button>
+                        <div className="flex min-w-0 items-center gap-2 text-[13px] max-sm:hidden">
+                          {p ? (
                             <>
-                              {" "}
-                              · {nEq} {nEq === 1 ? "equipo" : "equipos"}
+                              <Avatar className="size-6">
+                                <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[10px] font-bold">
+                                  {ini(p.nombre)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="truncate">{p.nombre}</span>
                             </>
+                          ) : (
+                            <span className="text-muted-foreground">Sin asignar</span>
                           )}
-                        </p>
-                      </div>
-                      <div className="flex flex-col items-end gap-1.5">
-                        <EstadoBadge e={i.estado} />
-                        {i.pos ? (
-                          <span className="flex items-center gap-1 text-[11px] font-semibold text-[#0b7a46]">
-                            <Check className="size-3" strokeWidth={3} /> Ubicada
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPlacing(i.id);
-                            }}
-                            className="text-primary flex items-center gap-1 text-[11px] font-semibold hover:underline"
-                          >
-                            <MapPin className="size-3" /> Marcar en el mapa
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-      ) : tab === "equipos" ? (
-        <div className="mt-4 overflow-hidden rounded-2xl border bg-white shadow-[0_24px_60px_-44px_rgb(29_15_134/.45)]">
-          <div className="text-muted-foreground bg-muted/40 hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] gap-4 border-b px-5 py-2.5 text-xs font-semibold sm:grid">
-            <span>Equipo</span>
-            <span>Se guarda en</span>
-            <span>A cargo de</span>
-            <span>Estado</span>
-            <span className="text-right">Valor libro</span>
-            <span />
-          </div>
-          <ul className="divide-y">
-            {equipList.map((e) => {
-              const C = CAT_E[e.cat];
-              const lugar = inst.find((i) => i.id === e.guardaEn);
-              const p = persona(e.aCargo);
-              return (
-                <li
-                  key={e.id}
-                  className="flex items-start gap-3 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_130px_130px_44px] sm:items-center sm:gap-4 hover:bg-muted/30 cursor-pointer"
-                  onClick={() => setFichaE(e.id)}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <CatIcon
-                      icon={C.icon}
-                      className="bg-muted text-foreground"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-semibold">
-                        {e.nombre}
-                      </p>
-                      <p className="text-muted-foreground text-[13px]">
-                        {e.codigo} · {C.label}
-                      </p>
-                      <div className="text-muted-foreground mt-1.5 grid gap-1 text-[13px] sm:hidden">
-                        <span className="flex items-center gap-1.5">
-                          <Warehouse className="size-3.5" /> {lugar?.nombre}
-                        </span>
-                        {p && (
-                          <span className="flex items-center gap-1.5">
-                            <Avatar className="size-4">
-                              <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[8px] font-bold">
-                                {ini(p.nombre)}
-                              </AvatarFallback>
-                            </Avatar>
-                            {p.nombre}
-                          </span>
-                        )}
-                        <span className="flex items-center gap-2">
+                        </div>
+                        <div className="max-sm:hidden">
                           <EstadoBadge e={e.estado} />
-                          <ValorLibro compra={e.compra} inline />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      setTab("instalaciones");
-                      setSel(e.guardaEn);
-                    }}
-                    className="hover:text-primary flex min-w-0 items-center gap-1.5 text-left text-[13px] max-sm:hidden"
-                  >
-                    <Warehouse className="text-muted-foreground size-4 flex-none" />
-                    <span className="truncate">{lugar?.nombre}</span>
-                  </button>
-                  <div className="flex min-w-0 items-center gap-2 text-[13px] max-sm:hidden">
-                    {p ? (
-                      <>
-                        <Avatar className="size-6">
-                          <AvatarFallback className="bg-[#ECE8FD] text-[#2A07A8] text-[10px] font-bold">
-                            {ini(p.nombre)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="truncate">{p.nombre}</span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">Sin asignar</span>
-                    )}
-                  </div>
-                  <div className="max-sm:hidden">
-                    <EstadoBadge e={e.estado} />
-                  </div>
-                  <ValorLibro compra={e.compra} className="max-sm:hidden" />
-                  <div onClick={(ev) => ev.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9 flex-none" aria-label={`Acciones para ${e.nombre}`} />}>
-                          <MoreHorizontal />
-                        </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52">
-                        <DropdownMenuItem onClick={() => setMoving(e)}>
-                          Mover o asignar
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            correr(
-                              () => cambiarEstadoActivo(e.id, e.estado === "mantencion" ? "OPERATIVO" : "EN_REPARACION"),
-                              e.estado === "mantencion" ? `${e.nombre} vuelve a operar` : `${e.nombre} pasó a mantención`
-                            )
-                          }
-                        >
-                          {e.estado === "mantencion"
-                            ? "Marcar operativo"
-                            : "Enviar a mantención"}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setEditing({ kind: "e", item: e })}
-                        >
-                          <Pencil /> Editar
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => setBajando({ kind: "e", item: e })}
-                        >
-                          <Archive /> Dar de baja
-                        </DropdownMenuItem>
-                        {e.nuevo && (
-                          <DropdownMenuItem
-                            onClick={() => setDeleting({ kind: "e", item: e })}
-                            className="text-[#c8102e] focus:text-[#c8102e]"
-                          >
-                            <Trash2 /> Eliminar
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : (
-        <BajasList
-          inst={inst.filter((i) => i.baja)}
-          equip={equip.filter((e) => e.baja)}
-          onReactivar={reactivar}
-          onEliminar={setDeleting}
-        />
-      )}
+                        </div>
+                        <ValorLibro compra={e.compra} className="max-sm:hidden" />
+                        <div onClick={(ev) => ev.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9 flex-none" aria-label={`Acciones para ${e.nombre}`} />}>
+                                <MoreHorizontal />
+                              </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                              <DropdownMenuItem onClick={() => setMoving(e)}>
+                                Mover o asignar
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  correr(
+                                    () => cambiarEstadoActivo(e.id, e.estado === "mantencion" ? "OPERATIVO" : "EN_REPARACION"),
+                                    e.estado === "mantencion" ? `${e.nombre} vuelve a operar` : `${e.nombre} pasó a mantención`
+                                  )
+                                }
+                              >
+                                {e.estado === "mantencion"
+                                  ? "Marcar operativo"
+                                  : "Enviar a mantención"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => setEditing({ kind: "e", item: e })}
+                              >
+                                <Pencil /> Editar
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setBajando({ kind: "e", item: e })}
+                              >
+                                <Archive /> Dar de baja
+                              </DropdownMenuItem>
+                              {e.nuevo && (
+                                <DropdownMenuItem
+                                  onClick={() => setDeleting({ kind: "e", item: e })}
+                                  className="text-[#c8102e] focus:text-[#c8102e]"
+                                >
+                                  <Trash2 /> Eliminar
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
+        ) : (
+          <BajasList
+            inst={inst.filter((i) => i.baja)}
+            equip={equip.filter((e) => e.baja)}
+            onReactivar={reactivar}
+            onEliminar={setDeleting}
+          />
+        )}
+      </section>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-white/90 p-3 backdrop-blur sm:hidden">
         <Button
@@ -1916,14 +1941,14 @@ function BajasList({
     });
   if (items.length === 0)
     return (
-      <div className="text-muted-foreground mt-4 rounded-2xl border bg-white px-6 py-14 text-center text-sm">
+      <div className="text-muted-foreground px-6 py-14 text-center text-sm">
         <Archive className="mx-auto mb-2 size-6" />
         No hay activos dados de baja. Cuando des de baja uno, queda aquí con su
         motivo.
       </div>
     );
   return (
-    <ul className="mt-4 divide-y overflow-hidden rounded-2xl border bg-white">
+    <ul className="divide-y">
       {items.map((t) => {
         const I =
           t.kind === "i" ? CAT_I[t.item.cat].icon : CAT_E[t.item.cat].icon;
@@ -2001,7 +2026,7 @@ function ValorLibro({
     );
   if (inline)
     return (
-      <span className="text-muted-foreground text-xs">
+      <span className={cn("text-muted-foreground text-xs", className)}>
         Valor libro {clp(d.libro)}
       </span>
     );
@@ -2011,6 +2036,33 @@ function ValorLibro({
       <p className="text-muted-foreground text-[11px]">
         de {clp(compra.valor)}
       </p>
+    </div>
+  );
+}
+
+function Vacio({
+  icon: I,
+  titulo,
+  texto,
+  accion,
+}: {
+  icon: typeof Package;
+  titulo: string;
+  texto: string;
+  accion?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div className="grid place-items-center px-6 py-14 text-center">
+      <span className="grid size-11 place-items-center rounded-2xl bg-[#ECE8FD] text-primary">
+        <I className="size-5" />
+      </span>
+      <p className="mt-3 font-semibold">{titulo}</p>
+      <p className="text-muted-foreground mt-1 max-w-sm text-sm">{texto}</p>
+      {accion && (
+        <Button className="mt-4" onClick={accion.onClick}>
+          <Plus /> {accion.label}
+        </Button>
+      )}
     </div>
   );
 }
