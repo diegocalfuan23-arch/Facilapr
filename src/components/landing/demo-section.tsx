@@ -207,7 +207,7 @@ export function DemoSection() {
               Pide tu demo
             </CardTitle>
             <CardDescription>
-              Son 5 datos. Te escribimos dentro de 1 día hábil.
+              Son 6 datos. Te escribimos dentro de 1 día hábil.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -290,25 +290,35 @@ export function DemoSection() {
                     {...aria("d-c", err("comite"))}
                   />
                 </Field>
-                <Field
-                  id="d-e"
-                  label="Email o teléfono"
-                  error={err("contacto")}
-                >
+                <Field id="d-e" label="Correo" error={err("correo")}>
                   <Input
                     id="d-e"
-                    name="contacto"
+                    name="correo"
+                    type="email"
                     autoComplete="email"
-                    placeholder="+56 9 …"
-                    defaultValue={val("contacto")}
+                    placeholder="nombre@correo.cl"
+                    defaultValue={val("correo")}
                     required
-                    {...aria("d-e", err("contacto"))}
+                    {...aria("d-e", err("correo"))}
+                  />
+                </Field>
+                <Field id="d-t" label="Teléfono" error={err("telefono")}>
+                  <Input
+                    id="d-t"
+                    name="telefono"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="+56 9 …"
+                    defaultValue={val("telefono")}
+                    required
+                    {...aria("d-t", err("telefono"))}
                   />
                 </Field>
                 <Field
                   id="d-s"
                   label="Cantidad de socios"
                   error={err("socios")}
+                  className="sm:col-span-2"
                 >
                   <Input
                     id="d-s"

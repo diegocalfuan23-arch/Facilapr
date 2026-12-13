@@ -16,13 +16,8 @@ export const demoSchema = z.object({
   nombre: z.string().trim().min(2, "Escribe tu nombre.").max(80),
   cargo: z.enum(DEMO_ROLES, { message: "Elige un cargo." }),
   comite: z.string().trim().min(3, "Escribe el nombre del comité.").max(120),
-  contacto: z
-    .string()
-    .trim()
-    .refine(
-      (v) => EMAIL.test(v) || PHONE.test(v),
-      "Escribe un email o un teléfono válido.",
-    ),
+  correo: z.string().trim().max(160).regex(EMAIL, "Escribe un correo válido."),
+  telefono: z.string().trim().max(30).regex(PHONE, "Escribe un teléfono válido."),
   socios: z
     .string()
     .trim()

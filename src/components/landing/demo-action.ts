@@ -9,7 +9,8 @@ export async function requestDemo(_prev: DemoState, form: FormData): Promise<Dem
     nombre: String(form.get("nombre") ?? ""),
     cargo: String(form.get("cargo") ?? ""),
     comite: String(form.get("comite") ?? ""),
-    contacto: String(form.get("contacto") ?? ""),
+    correo: String(form.get("correo") ?? ""),
+    telefono: String(form.get("telefono") ?? ""),
     socios: String(form.get("socios") ?? ""),
     mensaje: String(form.get("mensaje") ?? ""),
   };
@@ -28,7 +29,8 @@ export async function requestDemo(_prev: DemoState, form: FormData): Promise<Dem
   const datos = new FormData();
   datos.set("nombre", d.nombre);
   datos.set("apr", d.comite);
-  datos.set(d.contacto.includes("@") ? "correo" : "telefono", d.contacto);
+  datos.set("correo", d.correo);
+  datos.set("telefono", d.telefono);
   const mensaje = [`Cargo: ${d.cargo}`, d.socios && `Socios: ${d.socios}`, d.mensaje].filter(Boolean).join("\n");
   datos.set("mensaje", mensaje.slice(0, 2000));
   // Campo trampa de la portada: si un bot lo llena, la consulta se descarta sin avisarle.
