@@ -174,6 +174,7 @@ export function LecturaLabor({
       if (donde.closest("input, textarea, [role=dialog]")) return;
       if (/^\d$/.test(e.key)) tecla(e.key);
       else if (e.key === "Backspace") cambiar(valor.slice(0, -1), obs);
+      else if (e.key === "Escape") cambiar("", obs);
       else if (e.key === "Enter" && !donde.closest("button, a")) formulario.current?.requestSubmit();
     };
     window.addEventListener("keydown", alTeclear);
@@ -197,7 +198,7 @@ export function LecturaLabor({
       {/* Sin lectura anterior: puede ser el punto de partida del medidor. La directiva la aprueba sin cobrar nada. */}
       {!anterior && !cambio && <input type="hidden" name="comoInicial" value="on" />}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 [scrollbar-width:none] [@media(max-height:800px)]:gap-1.5 [@media(max-height:800px)]:p-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 [scrollbar-width:none] [@media(max-height:800px)]:gap-1.5 [@media(max-height:800px)]:p-2 lg:pt-4 lg:mx-auto lg:w-full lg:max-w-[640px]">
         {cabecera}
         <section data-tour="ter-medidor" className="rounded-2xl bg-white p-3.5">
           <div className="flex items-center justify-between gap-2">
@@ -293,7 +294,8 @@ export function LecturaLabor({
         </section>
       </div>
 
-      <div className="rounded-t-[28px] bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)]">
+      <div className="rounded-t-[28px] bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)] lg:mb-4 lg:rounded-[28px] lg:p-3 lg:mx-auto lg:w-full lg:max-w-[640px]">
+        <p className="mb-2 hidden text-center text-xs text-muted-foreground lg:block">También puedes escribir con el teclado: Enter registra, Esc borra.</p>
         {!sinAcceso && (
           <div className="grid grid-cols-3 gap-1.5 [@media(max-height:800px)]:gap-1">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (

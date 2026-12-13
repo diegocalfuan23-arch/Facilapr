@@ -129,7 +129,7 @@ export function OrdenLabor({
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 [scrollbar-width:none]">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 [scrollbar-width:none] lg:pt-4 lg:mx-auto lg:w-full lg:max-w-[640px]">
         {cabecera}
         <section data-tour="ter-medidor" className="grid gap-3.5 rounded-2xl bg-white p-3.5">
           {tipo === "CORTE" && (
@@ -217,7 +217,7 @@ export function OrdenLabor({
         </section>
       </div>
 
-      <div className="bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)]" data-tour="ter-botones">
+      <div className="bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)] lg:mb-4 lg:rounded-2xl lg:p-3 lg:mx-auto lg:w-full lg:max-w-[640px]" data-tour="ter-botones">
         {faltan.length > 0 && cerca && <p className="mb-2 text-center text-xs text-muted-foreground">Falta: {faltan.join(", ")}</p>}
         <div className="flex gap-2">
           <Button type="button" variant="ghost" className="h-12 rounded-xl px-3 text-muted-foreground" onClick={onSaltar}>

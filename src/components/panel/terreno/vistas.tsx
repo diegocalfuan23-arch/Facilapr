@@ -251,7 +251,7 @@ export function VistaHistorial({
   const dias = [...new Set([hoy, ...visibles.map((r) => inicioDelDia(r.cuando))])];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none] lg:px-[max(0px,calc((100%-640px)/2))] lg:pt-2">
       <div className="grid flex-none grid-cols-3 gap-2 p-3 pb-0">
         {[
           ["Enviadas hoy", deHoy.filter((r) => r.envio === "enviada").length, "text-[#0b7a46]"],

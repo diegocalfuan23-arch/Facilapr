@@ -165,6 +165,17 @@ export function LecturaForm({
     return () => window.removeEventListener("online", enviar);
   }, []);
 
+  // En el computador se ven a la vez las tareas, la labor y la ruta.
+  const enPC = useSyncExternalStore(
+    (avisar) => {
+      const m = window.matchMedia("(min-width: 1024px)");
+      m.addEventListener("change", avisar);
+      return () => m.removeEventListener("change", avisar);
+    },
+    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => false
+  );
+
   // La ruta que eligió este teléfono: sus socios, en el orden del recorrido. Sin ruta, todos por orden alfabético.
   const elegidaGuardada = useRutaElegida();
   const rutaActiva = rutas.find((r) => r.id === elegidaGuardada) ?? null;
@@ -521,19 +532,170 @@ export function LecturaForm({
     </Cabecera>
   );
 
+  const laborEl = (!actual ? (
+        <Terminado enCola={enCola} onHistorial={() => setVista("historial")} />
+      ) : !enNavegador ? (
+        <div className="flex-1 p-3 lg:mx-auto lg:w-full lg:max-w-[640px]">{cabecera}</div>
+      ) : actual.tipo === "LECTURA" && socio ? (
+        <LecturaLabor
+          key={`${actual.key}-${periodo}-${formKey}`}
+          socio={socio}
+          periodo={periodo}
+          enLinea={enLinea}
+          cerca={cerca}
+          metros={lejos?.metros ?? null}
+          repetir={actual.urgente}
+          bloqueado={estadoPorClave.get(clave(socio.id, periodo)) === "PENDIENTE" || !periodoValido}
+          pendiente={pendiente}
+          accion={accion}
+          sinUbicacion={!socio.ubicacion && !ubicEstado[socio.id]}
+          onMarcarUbicacion={() => setHojaUbic(true)}
+          onSaltar={() => saltar(actual)}
+          onSinLectura={(motivo) => void sinLectura(actual, motivo)}
+          onToast={setToast}
+          cabecera={cabecera}
+        />
+      ) : (
+        <OrdenLabor
+          key={`${actual.key}-${formKey}`}
+          tarea={actual}
+          cerca={cerca}
+          cabecera={cabecera}
+          onToast={setToast}
+          onSaltar={() => saltar(actual)}
+          onHecha={(resultado) => {
+            setHechas((h) => ({ ...h, [actual.key]: { resultado, cuando: Date.now() } }));
+            avanzar(actual.key);
+            setToast(`Listo: ${TIPOS[actual.tipo].label.toLowerCase()} de ${actual.nombre.split(" ")[0]}`);
+            router.refresh();
+          }}
+          onNoSePudo={(motivo) => {
+            setFallidas((f) => ({ ...f, [actual.key]: { resultado: motivo, cuando: Date.now() } }));
+            avanzar(actual.key);
+            setToast(`Anotado: no se pudo con ${actual.nombre.split(" ")[0]}`);
+          }}
+        />)
+  );
+  const tareasEl = <VistaTareas tareas={tareas} actual={actual?.key ?? null} onIr={irA} />;
+  const rutaEl = (
+      <VistaRuta
+        tareas={tareas}
+        actual={actual?.key ?? null}
+        elegida={enMapaTarea}
+        onElegir={setEnMapa}
+        onIr={irA}
+        filtros={
+          <>
+            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setVerRutas(true)}>
+              {nombreRuta} · Cambiar ruta
+            </Button>
+            <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "relative rounded-full")}>
+              <span className="capitalize">{nombreMes(periodo)}</span> · Cambiar mes
+              <input
+                type="month"
+                aria-label="Mes de las lecturas"
+                value={periodo}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  setPeriodo(e.target.value);
+                  setElegida(null);
+                  setCursor(null);
+                  setSaltadas([]);
+                  setHechas({});
+                  setFallidas({});
+                }}
+                // Tocar el campo invisible no siempre abre el calendario: se abre a mano.
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker();
+                  } catch {
+                    /* el navegador lo abre por su cuenta */
+                  }
+                }}
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+              />
+            </label>
+          </>
+        }
+        mapa={
+          <CroquisRuta
+            nombre={nombreRuta}
+            color="#3607f3"
+            seguirme
+            puntos={socios.flatMap((s, i) => {
+              if (!s.ubicacion) return [];
+              const t = tareas.find((x) => x.key === claveLectura(s.id));
+              const estado =
+                t?.estado === "hecha" ? ("hecho" as const) : t?.estado === "no-realizada" ? ("fallido" as const) : actual?.socioId === s.id ? ("actual" as const) : t?.estado === "saltada" ? ("saltado" as const) : ("pendiente" as const);
+              return [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado, urgente: tareas.some((x) => x.socioId === s.id && x.urgente && x.estado === "pendiente") }];
+            })}
+            faltan={socios.filter((s) => !s.ubicacion).length}
+            onElegir={(n) => setEnMapa(claveLectura(socios[n - 1].id))}
+          />
+        }
+        pie={
+          <div className="mt-3">
+            <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
+          </div>
+        }
+      />
+  );
+  const histEl = (
+      <VistaHistorial
+        registros={registros}
+        enLinea={enLinea}
+        porEnviar={enCola}
+        onReintentar={() => void enviarCola()}
+        onRepetir={irA}
+        avisos={
+          rechazadas.length > 0 && (
+            <div className="mx-3 mt-3 flex-none rounded-2xl bg-[#fde8eb] p-3 text-[13px] text-[#7a0c1f]">
+              {rechazadas.map((r) => (
+                <p key={r.lectura.idLocal}>
+                  {r.lectura.socioNombre}: {r.error}
+                </p>
+              ))}
+              <Button type="button" variant="outline" size="sm" className="mt-2 w-full bg-white" onClick={() => setRechazadas([])}>
+                Entendido
+              </Button>
+            </div>
+          )
+        }
+      />
+  );
+
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#f4f3fa] md:relative md:inset-auto md:z-auto md:mx-auto md:h-[calc(100dvh-104px)] md:min-h-[640px] md:w-full md:max-w-[430px] md:overflow-hidden md:rounded-[28px] md:border md:border-border">
+    <div className="fixed inset-0 z-40 md:grid md:place-items-center md:bg-[linear-gradient(180deg,#f6f4ff,#fff)]">
+    <div className="relative flex size-full flex-col overflow-hidden bg-[#f4f3fa] md:h-[860px] md:max-h-[calc(100dvh-48px)] md:max-w-[430px] md:rounded-[32px] md:border md:border-border md:shadow-[0_30px_80px_-40px_rgb(29_15_134/.5)] lg:h-dvh lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
       <header className="flex-none bg-white">
         <div className="flex items-center gap-2.5 px-4 pt-[calc(12px+env(safe-area-inset-top))] pb-3">
           <Button type="button" variant="ghost" size="icon" className="size-11 flex-none rounded-xl bg-[#f4f3fa] hover:bg-[#e9e7f5]" aria-label="Menú" onClick={() => setMenu(true)}>
             <Menu />
           </Button>
           <div className="min-w-0 flex-1">
-            <p className="text-lg leading-tight font-extrabold tracking-tight">{TITULOS[vista]}</p>
+            <p className="text-lg leading-tight font-extrabold tracking-tight">{enPC ? "Modo terreno" : TITULOS[vista]}</p>
             <p className="truncate text-xs text-muted-foreground">
               {listas} de {total} hechas
             </p>
           </div>
+          {enPC && (
+            <div className="flex flex-none rounded-xl bg-muted p-1" role="tablist" aria-label="Vista" data-tour="ter-nav">
+              {(
+                [
+                  ["labor", "Labor actual", Droplet],
+                  ["historial", "Historial", History],
+                ] as const
+              ).map(([id, texto, Icono]) => {
+                const activa = (vista === "historial") === (id === "historial");
+                return (
+                  <button key={id} type="button" role="tab" aria-selected={activa} onClick={() => setVista(id)} className={cn("flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold", activa ? "bg-white text-primary shadow-sm" : "text-muted-foreground")}>
+                    <Icono className="size-4" aria-hidden /> {texto}
+                    {id === "historial" && enCola > 0 && <span className="rounded-full bg-[#e0a100] px-1.5 text-[10px] font-bold text-white">{enCola}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <span
             data-tour="ter-estado"
             role="status"
@@ -548,173 +710,56 @@ export function LecturaForm({
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col">
-        {vista === "labor" &&
-          (!actual ? (
-            <Terminado enCola={enCola} onHistorial={() => setVista("historial")} />
-          ) : !enNavegador ? (
-            <div className="flex-1 p-3">{cabecera}</div>
-          ) : actual.tipo === "LECTURA" && socio ? (
-            <LecturaLabor
-              key={`${actual.key}-${periodo}-${formKey}`}
-              socio={socio}
-              periodo={periodo}
-              enLinea={enLinea}
-              cerca={cerca}
-              metros={lejos?.metros ?? null}
-              repetir={actual.urgente}
-              bloqueado={estadoPorClave.get(clave(socio.id, periodo)) === "PENDIENTE" || !periodoValido}
-              pendiente={pendiente}
-              accion={accion}
-              sinUbicacion={!socio.ubicacion && !ubicEstado[socio.id]}
-              onMarcarUbicacion={() => setHojaUbic(true)}
-              onSaltar={() => saltar(actual)}
-              onSinLectura={(motivo) => void sinLectura(actual, motivo)}
-              onToast={setToast}
-              cabecera={cabecera}
-            />
-          ) : (
-            <OrdenLabor
-              key={`${actual.key}-${formKey}`}
-              tarea={actual}
-              cerca={cerca}
-              cabecera={cabecera}
-              onToast={setToast}
-              onSaltar={() => saltar(actual)}
-              onHecha={(resultado) => {
-                setHechas((h) => ({ ...h, [actual.key]: { resultado, cuando: Date.now() } }));
-                avanzar(actual.key);
-                setToast(`Listo: ${TIPOS[actual.tipo].label.toLowerCase()} de ${actual.nombre.split(" ")[0]}`);
-                router.refresh();
-              }}
-              onNoSePudo={(motivo) => {
-                setFallidas((f) => ({ ...f, [actual.key]: { resultado: motivo, cuando: Date.now() } }));
-                avanzar(actual.key);
-                setToast(`Anotado: no se pudo con ${actual.nombre.split(" ")[0]}`);
-              }}
-            />
+      {enPC ? (
+        <main className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)_360px] xl:grid-cols-[340px_minmax(0,1fr)_420px]">
+          <aside aria-label="Tareas de hoy" className="flex min-h-0 flex-col border-r border-border">
+            {tareasEl}
+          </aside>
+          <div className="flex min-h-0 flex-col">{vista === "historial" ? histEl : laborEl}</div>
+          <aside aria-label="Ruta" data-tour="ter-ruta" className="flex min-h-0 flex-col border-l border-border bg-white">
+            {rutaEl}
+          </aside>
+        </main>
+      ) : (
+        <main className="flex min-h-0 flex-1 flex-col">
+          {vista === "labor" && laborEl}
+          {vista === "tareas" && tareasEl}
+          {vista === "ruta" && rutaEl}
+          {vista === "historial" && histEl}
+        </main>
+      )}
+
+      {!enPC && (
+        <nav aria-label="Modo terreno" data-tour="ter-nav" className="grid flex-none grid-cols-4 border-t border-border bg-white pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-[11px] font-semibold">
+          {(
+            [
+              ["labor", "Labor", Droplet],
+              ["tareas", "Tareas", ListTodo],
+              ["ruta", "Ruta", IconoMapa],
+              ["historial", "Historial", History],
+            ] as const
+          ).map(([id, texto, Icono]) => (
+            <button
+              key={id}
+              type="button"
+              data-tour={id === "ruta" ? "ter-ruta" : undefined}
+              aria-current={vista === id ? "page" : undefined}
+              onClick={() => setVista(id)}
+              className={cn("relative flex flex-col items-center gap-1", vista === id ? "text-primary" : "text-muted-foreground")}
+            >
+              <Icono className="size-5" aria-hidden />
+              {texto}
+              {id === "historial" && enCola > 0 && <span className="absolute -top-1 left-1/2 ml-2 grid min-w-4 place-items-center rounded-full bg-[#e0a100] px-1 text-[10px] font-bold text-white">{enCola}</span>}
+              {id === "tareas" && urgentes && <span className="absolute top-0 left-1/2 ml-2 size-2 rounded-full bg-[#c8102e]" />}
+            </button>
           ))}
-
-        {vista === "tareas" && <VistaTareas tareas={tareas} actual={actual?.key ?? null} onIr={irA} />}
-
-        {vista === "ruta" && (
-          <VistaRuta
-            tareas={tareas}
-            actual={actual?.key ?? null}
-            elegida={enMapaTarea}
-            onElegir={setEnMapa}
-            onIr={irA}
-            filtros={
-              <>
-                <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setVerRutas(true)}>
-                  {nombreRuta} · Cambiar ruta
-                </Button>
-                <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "relative rounded-full")}>
-                  <span className="capitalize">{nombreMes(periodo)}</span> · Cambiar mes
-                  <input
-                    type="month"
-                    aria-label="Mes de las lecturas"
-                    value={periodo}
-                    onChange={(e) => {
-                      if (!e.target.value) return;
-                      setPeriodo(e.target.value);
-                      setElegida(null);
-                      setCursor(null);
-                      setSaltadas([]);
-                      setHechas({});
-                      setFallidas({});
-                    }}
-                    // Tocar el campo invisible no siempre abre el calendario: se abre a mano.
-                    onClick={(e) => {
-                      try {
-                        e.currentTarget.showPicker();
-                      } catch {
-                        /* el navegador lo abre por su cuenta */
-                      }
-                    }}
-                    className="absolute inset-0 size-full cursor-pointer opacity-0"
-                  />
-                </label>
-              </>
-            }
-            mapa={
-              <CroquisRuta
-                nombre={nombreRuta}
-                color="#3607f3"
-                seguirme
-                puntos={socios.flatMap((s, i) => {
-                  if (!s.ubicacion) return [];
-                  const t = tareas.find((x) => x.key === claveLectura(s.id));
-                  const estado =
-                    t?.estado === "hecha" ? ("hecho" as const) : t?.estado === "no-realizada" ? ("fallido" as const) : actual?.socioId === s.id ? ("actual" as const) : t?.estado === "saltada" ? ("saltado" as const) : ("pendiente" as const);
-                  return [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado, urgente: tareas.some((x) => x.socioId === s.id && x.urgente && x.estado === "pendiente") }];
-                })}
-                faltan={socios.filter((s) => !s.ubicacion).length}
-                onElegir={(n) => setEnMapa(claveLectura(socios[n - 1].id))}
-              />
-            }
-            pie={
-              <div className="mt-3">
-                <InstalarApp compacto titulo="Lleva la app a terreno" descripcion="Carga lecturas en terreno, aunque no haya señal." />
-              </div>
-            }
-          />
-        )}
-
-        {vista === "historial" && (
-          <VistaHistorial
-            registros={registros}
-            enLinea={enLinea}
-            porEnviar={enCola}
-            onReintentar={() => void enviarCola()}
-            onRepetir={irA}
-            avisos={
-              rechazadas.length > 0 && (
-                <div className="mx-3 mt-3 flex-none rounded-2xl bg-[#fde8eb] p-3 text-[13px] text-[#7a0c1f]">
-                  {rechazadas.map((r) => (
-                    <p key={r.lectura.idLocal}>
-                      {r.lectura.socioNombre}: {r.error}
-                    </p>
-                  ))}
-                  <Button type="button" variant="outline" size="sm" className="mt-2 w-full bg-white" onClick={() => setRechazadas([])}>
-                    Entendido
-                  </Button>
-                </div>
-              )
-            }
-          />
-        )}
-      </main>
-
-      <nav aria-label="Modo terreno" data-tour="ter-nav" className="grid flex-none grid-cols-4 border-t border-border bg-white pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-[11px] font-semibold">
-        {(
-          [
-            ["labor", "Labor", Droplet],
-            ["tareas", "Tareas", ListTodo],
-            ["ruta", "Ruta", IconoMapa],
-            ["historial", "Historial", History],
-          ] as const
-        ).map(([id, texto, Icono]) => (
-          <button
-            key={id}
-            type="button"
-            data-tour={id === "ruta" ? "ter-ruta" : undefined}
-            aria-current={vista === id ? "page" : undefined}
-            onClick={() => setVista(id)}
-            className={cn("relative flex flex-col items-center gap-1", vista === id ? "text-primary" : "text-muted-foreground")}
-          >
-            <Icono className="size-5" aria-hidden />
-            {texto}
-            {id === "historial" && enCola > 0 && <span className="absolute -top-1 left-1/2 ml-2 grid min-w-4 place-items-center rounded-full bg-[#e0a100] px-1 text-[10px] font-bold text-white">{enCola}</span>}
-            {id === "tareas" && urgentes && <span className="absolute top-0 left-1/2 ml-2 size-2 rounded-full bg-[#c8102e]" />}
-          </button>
-        ))}
-      </nav>
+        </nav>
+      )}
 
       <MenuTerreno abierto={menu} onAbierto={setMenu} usuario={usuario} enCola={enCola} enLinea={enLinea} onEnviar={() => (enLinea ? void enviarCola() : setToast("Sin señal. Se envían solas apenas vuelva"))} />
 
       {toast && (
-        <div role="status" className="animate-in fade-in slide-in-from-top-2 absolute inset-x-4 top-20 z-50 rounded-xl bg-foreground px-4 py-3 text-sm font-medium text-white shadow-lg">
+        <div role="status" className="animate-in fade-in slide-in-from-top-2 absolute inset-x-4 top-20 z-50 rounded-xl lg:inset-x-auto lg:left-1/2 lg:w-[440px] lg:-translate-x-1/2 bg-foreground px-4 py-3 text-sm font-medium text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -735,6 +780,7 @@ export function LecturaForm({
           onCerrar={() => setVerRutas(false)}
         />
       )}
+    </div>
     </div>
   );
 }
