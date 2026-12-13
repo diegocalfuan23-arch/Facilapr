@@ -34,10 +34,14 @@ const SCENE_MS = 7000;
 const LABOR_SCREENS: Screen[] = [
   {
     src: "/landing/img/mt-labor-1.webp",
-    alt: "Pantalla Labor actual del modo terreno: lectura de Marta Huenchumán con la ubicación del arranque guardada",
+    alt: "Pantalla Labor actual del modo terreno: lectura de Carmen Quilaqueo con el operador en el lugar y la ubicación del arranque guardada",
     priority: true,
   },
-  { src: "/landing/img/mt-labor-2.webp", alt: "El operador ingresa la lectura del medidor", enter: "fade" },
+  {
+    src: "/landing/img/mt-labor-2.webp",
+    alt: "El operador ingresa la lectura del medidor y el consumo se valida solo",
+    enter: "fade",
+  },
 ];
 
 const MOCK =
@@ -45,8 +49,18 @@ const MOCK =
 
 const INBOX = [
   { ini: "JT", name: "Jorge T.", msg: "¿Cuánto debo?", tag: "IA respondió" },
-  { ini: "RM", name: "Rosa M.", msg: "El medidor está goteando", tag: "Orden N.º 214" },
-  { ini: "LP", name: "Luis P.", msg: "Comprobante.pdf", tag: "Pago registrado" },
+  {
+    ini: "RM",
+    name: "Rosa M.",
+    msg: "El medidor está goteando",
+    tag: "Orden N.º 214",
+  },
+  {
+    ini: "LP",
+    name: "Luis P.",
+    msg: "Comprobante.pdf",
+    tag: "Pago registrado",
+  },
 ];
 
 /** Una escena de la portada: aparece con un fundido cuando está activa. */
@@ -71,8 +85,17 @@ export function Hero() {
   const [toast1, setToast1] = useState(false);
   const [toast2, setToast2] = useState(false);
   const [labor2, setLabor2] = useState(false);
-  const [laborTap, setLaborTap] = useState<{ x: number; y: number; key: number } | null>(null);
-  const [cobro, setCobro] = useState({ toast: false, registered: false, label: false, paid: false });
+  const [laborTap, setLaborTap] = useState<{
+    x: number;
+    y: number;
+    key: number;
+  } | null>(null);
+  const [cobro, setCobro] = useState({
+    toast: false,
+    registered: false,
+    label: false,
+    paid: false,
+  });
   const [ai, setAi] = useState({ toast: false });
 
   const heroRef = useRef<HTMLElement>(null);
@@ -135,7 +158,9 @@ export function Hero() {
     const run = () => {
       setLabor2(false);
       setToast1(false);
-      timers.push(setTimeout(() => setLaborTap({ x: 50, y: 42, key: Date.now() }), 2100));
+      timers.push(
+        setTimeout(() => setLaborTap({ x: 82, y: 61, key: Date.now() }), 2100),
+      );
       timers.push(setTimeout(() => setLabor2(true), 2600));
       timers.push(setTimeout(() => setToast1(true), 4000));
     };
@@ -158,7 +183,8 @@ export function Hero() {
       const el = t - startRef.current;
       elapsedRef.current = el;
       const bar = barRefs.current[sceneRef.current];
-      if (bar) bar.style.transform = `translateX(-${100 - Math.min(100, (el / SCENE_MS) * 100)}%)`;
+      if (bar)
+        bar.style.transform = `translateX(-${100 - Math.min(100, (el / SCENE_MS) * 100)}%)`;
       if (el > SCENE_MS) goTo((sceneRef.current + 1) % SCENES.length);
       raf = requestAnimationFrame(loop);
     };
@@ -208,8 +234,9 @@ export function Hero() {
               Software para tu APR: cobra el agua de tu comité sin planillas
             </h1>
             <p className="mt-[22px] max-w-[27em] text-[19px] text-[#d9d3ff]">
-              Socios, lecturas, boletas, pagos y caja de tu comité de agua potable rural (APR o SSR) en un solo lugar.
-              Cada socio ve lo que debe desde su celular.
+              Socios, lecturas, boletas, pagos y caja de tu comité de agua
+              potable rural (APR o SSR) en un solo lugar. Cada socio ve lo que
+              debe desde su celular.
             </p>
             <div className="mt-[30px] flex flex-wrap items-center gap-x-5 gap-y-3.5">
               <Button asChild variant="glass" size="pill">
@@ -236,11 +263,17 @@ export function Hero() {
                   <Check className="size-3" strokeWidth={3} />
                 </span>
                 Boleta electrónica del SII
-                <Badge className="bg-cert-bg text-cert rounded-full text-[11px] font-bold">En certificación</Badge>
+                <Badge className="bg-cert-bg text-cert rounded-full text-[11px] font-bold">
+                  En certificación
+                </Badge>
               </li>
             </ul>
             <div className="mt-9 flex items-center gap-[18px] max-[700px]:gap-2.5">
-              <Tabs value={String(scene)} onValueChange={(v) => goTo(Number(v))} className="flex-1">
+              <Tabs
+                value={String(scene)}
+                onValueChange={(v) => goTo(Number(v))}
+                className="flex-1"
+              >
                 <TabsList
                   aria-label="Escenas"
                   className="h-auto w-full gap-[18px] rounded-none bg-transparent p-0 max-[700px]:gap-2.5"
@@ -271,7 +304,11 @@ export function Hero() {
                 aria-label={paused ? "Reproducir" : "Pausar"}
                 className="size-10 rounded-full bg-white/14 backdrop-blur-[10px]"
               >
-                {paused ? <Play className="fill-current" /> : <Pause className="fill-current" />}
+                {paused ? (
+                  <Play className="fill-current" />
+                ) : (
+                  <Pause className="fill-current" />
+                )}
               </Button>
             </div>{" "}
           </div>{" "}
@@ -290,7 +327,11 @@ export function Hero() {
               <div className="absolute top-[10px] right-0 h-[521px] w-[257px] max-[560px]:top-auto max-[560px]:right-[-10px] max-[560px]:bottom-0 max-[560px]:origin-bottom-right max-[560px]:[transform:scale(.85)] [&_.device]:origin-top-left [&_.device]:[transform:scale(.6)]">
                 <Tilt>
                   <PhoneFrame screenClassName="mt">
-                    <ScreenStack screens={LABOR_SCREENS} index={labor2 ? 1 : 0} tap={laborTap} />
+                    <ScreenStack
+                      screens={LABOR_SCREENS}
+                      index={labor2 ? 1 : 0}
+                      tap={laborTap}
+                    />
                   </PhoneFrame>
                 </Tilt>
               </div>
@@ -298,7 +339,7 @@ export function Hero() {
                 on={toast1}
                 icon="ok"
                 title="Lectura registrada"
-                text="Siguiente labor: corte · Hugo Lillo"
+                text="Siguiente labor: corte urgente · Alicia N."
                 className="bottom-[30px] left-10 max-[560px]:bottom-[70px] max-[560px]:left-0"
               />
               <HeroToast
@@ -311,25 +352,40 @@ export function Hero() {
             </Scene>
 
             <Scene on={scene === 1}>
-              <Card className={cn(MOCK, "top-10 left-0 w-[300px] p-5 max-[560px]:top-[30px] max-[560px]:w-[78%]")}>
+              <Card
+                className={cn(
+                  MOCK,
+                  "top-10 left-0 w-[300px] p-5 max-[560px]:top-[30px] max-[560px]:w-[78%]",
+                )}
+              >
                 <div className="mb-2 flex justify-between font-bold">
-                  Boleta N.º 1.204<span className="text-muted-foreground font-medium">Socio N.º 31</span>
+                  Boleta N.º 1.204
+                  <span className="text-muted-foreground font-medium">
+                    Socio N.º 31
+                  </span>
                 </div>
                 {[
                   ["Consumo", "14 m³"],
                   ["Cargo fijo", "$2.100"],
                   ["Vence", "10 dic"],
                 ].map(([k, v]) => (
-                  <div key={k} className="flex justify-between border-b border-dashed py-[7px]">
+                  <div
+                    key={k}
+                    className="flex justify-between border-b border-dashed py-[7px]"
+                  >
                     <span className="text-muted-foreground">{k}</span>
                     <b>{v}</b>
                   </div>
                 ))}
-                <div className="text-brand mt-2.5 text-[38px] font-extrabold tracking-[-0.045em]">$8.400</div>
+                <div className="text-brand mt-2.5 text-[38px] font-extrabold tracking-[-0.045em]">
+                  $8.400
+                </div>
                 <Badge
                   className={cn(
                     "mt-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-colors duration-400",
-                    cobro.paid ? "bg-[#dcf7e9] text-[#0b7a46]" : "bg-[#fff3d6] text-[#8a5a00]",
+                    cobro.paid
+                      ? "bg-[#dcf7e9] text-[#0b7a46]"
+                      : "bg-[#fff3d6] text-[#8a5a00]",
                   )}
                 >
                   Pagada
@@ -347,7 +403,9 @@ export function Hero() {
                   </span>
                   <div>
                     <b>Comprobante.pdf</b>
-                    <span className="text-muted-foreground block text-[12.5px]">Recibido por WhatsApp</span>
+                    <span className="text-muted-foreground block text-[12.5px]">
+                      Recibido por WhatsApp
+                    </span>
                   </div>
                 </div>
                 {[
@@ -384,15 +442,24 @@ export function Hero() {
                   "top-[70px] left-0 w-[calc(100%-275px)] min-w-[230px] p-4 max-[560px]:top-5 max-[560px]:w-[74%]",
                 )}
               >
-                <p className="mb-2 text-[15px] font-semibold">Atendido por el agente de IA</p>
+                <p className="mb-2 text-[15px] font-semibold">
+                  Atendido por el agente de IA
+                </p>
                 {INBOX.map((c) => (
-                  <div key={c.ini} className="flex items-center gap-2.5 border-t border-[#f0eff7] py-[9px]">
+                  <div
+                    key={c.ini}
+                    className="flex items-center gap-2.5 border-t border-[#f0eff7] py-[9px]"
+                  >
                     <Avatar className="size-8">
-                      <AvatarFallback className="text-brand bg-[#efedff] text-[13px] font-bold">{c.ini}</AvatarFallback>
+                      <AvatarFallback className="text-brand bg-[#efedff] text-[13px] font-bold">
+                        {c.ini}
+                      </AvatarFallback>
                     </Avatar>
                     <div className="flex-1">
                       <b className="block text-[13.5px]">{c.name}</b>
-                      <span className="text-muted-foreground text-[12.5px]">{c.msg}</span>
+                      <span className="text-muted-foreground text-[12.5px]">
+                        {c.msg}
+                      </span>
                       <Badge className="mt-1 flex w-fit rounded-full bg-[#dcf7e9] px-2 py-[3px] text-[11px] font-semibold text-[#0b7a46]">
                         {c.tag}
                       </Badge>
@@ -418,7 +485,8 @@ export function Hero() {
                         </em>
                       </div>
                       <div className="m tl gap on">
-                        Hola Jorge. Tienes 1 boleta pendiente: noviembre, por <b>$8.400</b>. Vence el 10 de diciembre.
+                        Hola Jorge. Tienes 1 boleta pendiente: noviembre, por{" "}
+                        <b>$8.400</b>. Vence el 10 de diciembre.
                         <em>21:40</em>
                         <div className="btns">Datos para transferir</div>
                       </div>

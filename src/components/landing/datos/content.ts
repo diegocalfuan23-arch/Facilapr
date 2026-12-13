@@ -3,7 +3,13 @@
 
 export type FaqCategory = { id: string; label: string };
 export type FaqItem = { c: string; q: string; a: string };
-export type ChatMessage = { me: boolean; html: string; time: string; template: boolean; buttons: string[] };
+export type ChatMessage = {
+  me: boolean;
+  html: string;
+  time: string;
+  template: boolean;
+  buttons: string[];
+};
 export type ChatCase = {
   kicker: string;
   title: string;
@@ -79,7 +85,7 @@ export const FAQ: FaqItem[] = [
   {
     c: "c",
     q: "¿Cómo funcionan las rutas y labores del operador?",
-    a: "Cada operador tiene su ruta del día: una lista de labores ordenadas por recorrido, cada una en un arranque cuya ubicación él marcó. Las labores pueden ser lectura, corte, reposición o reparación, y registra lo que hizo aunque no haya señal. Si una labor no se pudo hacer, elige el motivo (casa cerrada, sin acceso, pagó en terreno, falta material u otro) y le llega al comité para que decida. La labor queda pendiente para reintentar.",
+    a: "Cada operador tiene su ruta del día: una lista de labores ordenadas por recorrido, con las urgentes primero y un mapa con cada arranque. Las labores pueden ser lectura, corte, reposición, revisión o cambio de medidor, y registra lo que hizo aunque no haya señal. La foto del medidor solo se activa a menos de 100 metros del arranque. Si una labor no se pudo hacer, elige el motivo (pagó en el momento, sin acceso, el socio se opuso u otro) y le llega al comité para que decida. En su historial ve lo que ya envió y lo que sigue guardado en el teléfono.",
   },
   {
     c: "c",
@@ -114,7 +120,7 @@ export const FAQ: FaqItem[] = [
   {
     c: "c",
     q: "¿Cómo funciona la aplicación del operador?",
-    a: "El operador tiene su propia pantalla de terreno con la ruta de su labor: sabe qué arranques le tocan y dónde están. Al llegar a cada arranque marca su ubicación, que queda guardada, y registra ahí la lectura, el estado del medidor y los cortes.",
+    a: "El operador tiene su propio modo terreno con las tareas del día y la ruta en el mapa: sabe qué arranques le tocan y dónde están. Al llegar a cada arranque marca su ubicación, que queda guardada, y registra ahí la lectura, el estado del medidor, la foto y los cortes. Funciona en celular, tablet y computador.",
   },
   {
     c: "c",
@@ -186,7 +192,8 @@ export const FAQ: FaqItem[] = [
 export const CHAT_CASES: ChatCase[] = [
   {
     kicker: "Sin WhatsApp Business",
-    title: "¿Tu comité no tiene WhatsApp Business? Facilapr envía los avisos por ti",
+    title:
+      "¿Tu comité no tiene WhatsApp Business? Facilapr envía los avisos por ti",
     who: "Facilapr",
     sub: "Cuenta de empresa",
     business: true,
@@ -565,7 +572,8 @@ export const JSON_LD = [
       },
     ],
     featureList: [
-      "Rutas del operador con labores en cada arranque: lectura, corte, reposición y reparación",
+      "Rutas del operador con labores en cada arranque: lectura, corte, reposición, revisión y cambio de medidor",
+      "Foto del medidor que solo se activa a menos de 100 metros del arranque",
       "Motivo obligatorio cuando una labor no se pudo hacer",
       "Boletas con cargo fijo y consumo",
       "Boleta electrónica del SII, afecta y exenta (en certificación)",
@@ -580,7 +588,10 @@ export const JSON_LD = [
       "Órdenes de trabajo",
       "Remuneraciones y asistencia",
     ],
-    audience: { "@type": "Audience", audienceType: "Comités y cooperativas de agua potable rural (APR/SSR)" },
+    audience: {
+      "@type": "Audience",
+      audienceType: "Comités y cooperativas de agua potable rural (APR/SSR)",
+    },
   },
   {
     "@context": "https://schema.org",
@@ -591,7 +602,7 @@ export const JSON_LD = [
         name: "¿Cómo funcionan las rutas y labores del operador?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "Cada operador tiene su ruta del día: una lista de labores ordenadas por recorrido, cada una en un arranque cuya ubicación él marcó. Las labores pueden ser lectura, corte, reposición o reparación, y registra lo que hizo aunque no haya señal. Si una labor no se pudo hacer, elige el motivo (casa cerrada, sin acceso, pagó en terreno, falta material u otro) y le llega al comité para que decida. La labor queda pendiente para reintentar.",
+          text: "Cada operador tiene su ruta del día: una lista de labores ordenadas por recorrido, con las urgentes primero y un mapa con cada arranque. Las labores pueden ser lectura, corte, reposición, revisión o cambio de medidor, y registra lo que hizo aunque no haya señal. La foto del medidor solo se activa a menos de 100 metros del arranque. Si una labor no se pudo hacer, elige el motivo (pagó en el momento, sin acceso, el socio se opuso u otro) y le llega al comité para que decida. En su historial ve lo que ya envió y lo que sigue guardado en el teléfono.",
         },
       },
       {
@@ -693,14 +704,17 @@ export const JSON_LD = [
       {
         "@type": "Question",
         name: "¿Qué pasa si un medidor no tiene lectura ese mes?",
-        acceptedAnswer: { "@type": "Answer", text: "La boleta de ese mes se emite solo con el cargo fijo." },
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "La boleta de ese mes se emite solo con el cargo fijo.",
+        },
       },
       {
         "@type": "Question",
         name: "¿Cómo funciona la aplicación del operador?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "El operador tiene su propia pantalla de terreno con la ruta de su labor: sabe qué arranques le tocan y dónde están. Al llegar a cada arranque marca su ubicación, que queda guardada, y registra ahí la lectura, el estado del medidor y los cortes.",
+          text: "El operador tiene su propio modo terreno con las tareas del día y la ruta en el mapa: sabe qué arranques le tocan y dónde están. Al llegar a cada arranque marca su ubicación, que queda guardada, y registra ahí la lectura, el estado del medidor, la foto y los cortes. Funciona en celular, tablet y computador.",
         },
       },
       {
@@ -786,7 +800,10 @@ export const JSON_LD = [
       {
         "@type": "Question",
         name: "¿El precio incluye IVA?",
-        acceptedAnswer: { "@type": "Answer", text: "No. Los precios se muestran en UF más IVA." },
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "No. Los precios se muestran en UF más IVA.",
+        },
       },
       {
         "@type": "Question",
@@ -799,7 +816,10 @@ export const JSON_LD = [
       {
         "@type": "Question",
         name: "¿Tiene costo de instalación?",
-        acceptedAnswer: { "@type": "Answer", text: "No. Pagas solo la mensualidad de tu plan." },
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "No. Pagas solo la mensualidad de tu plan.",
+        },
       },
     ],
   },

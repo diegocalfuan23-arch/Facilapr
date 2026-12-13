@@ -19,29 +19,32 @@ import { useReducedMotion } from "./use-reduced-motion";
 const STEPS = [
   {
     title: "Sin señal en el sector",
-    text: "Lecturas, cortes y reparaciones quedan guardados en el celular.",
+    text: "Lecturas, cortes y revisiones quedan guardados en el celular.",
   },
-  { title: "Vuelve la conexión", text: "Todo se envía solo, sin tocar nada." },
+  {
+    title: "Vuelve la conexión",
+    text: "Todo se envía solo y en el historial queda marcado como enviado.",
+  },
   {
     title: "El comité revisa",
     text: "Aprueba las lecturas y ve el motivo de cada labor que no se pudo hacer. Los revisores verifican que todo cuadre.",
   },
 ];
-const COUNTS = ["0", "4", "1"];
+const COUNTS = ["0", "3", "1"];
 
 const SYNC_SCREENS: Screen[] = [
   {
     src: "/landing/img/mt-sinsenal.webp",
-    alt: "Mis lecturas sin señal: 2 lecturas esperan señal y se enviarán solas",
+    alt: "Historial sin señal: 2 labores guardadas en el teléfono que se enviarán solas",
   },
   {
     src: "/landing/img/mt-enviado.webp",
-    alt: "Mis lecturas con conexión: todo enviado al comité",
+    alt: "Historial con conexión: todas las labores del día enviadas",
     enter: "fade",
   },
   {
     src: "/landing/img/mt-ruta.webp",
-    alt: "Ruta de hoy con labores: lecturas listas y un corte que no se pudo, con su motivo",
+    alt: "Ruta del día en el mapa: labores hechas, un corte que no se pudo y la labor actual",
     enter: "slide",
   },
 ];
@@ -64,22 +67,22 @@ function queue(step: number) {
   const done = step === 2;
   return [
     {
-      title: "Marta Huenchumán · 18 m³",
+      title: "Carmen Q. · 11 m³",
       detail: "Lectura · Sector oriente",
       status: done ? "Aprobada" : "Por aprobar",
       tone: done ? "ok" : "pending",
       motive: false,
     },
     {
-      title: "Hugo Lillo · Corte no realizado",
-      detail: "Motivo: pagó o mostró comprobante",
+      title: "Alicia N. · Corte",
+      detail: "No se hizo: pagó en el momento",
       status: "Por revisar",
       tone: done ? "alert" : "pending",
       motive: true,
     },
     {
-      title: "Rosa Millán · Reparación",
-      detail: "Cambio de empaquetadura · 1 material",
+      title: "Ana R. · Revisión",
+      detail: "Fuga en el arranque · con foto",
       status: "Cerrada",
       tone: done ? "ok" : "pending",
       motive: false,
@@ -94,9 +97,9 @@ export function SyncSection() {
     null,
   );
 
-  // El operador abre su ruta desde el menú
+  // El operador abre su ruta desde la barra de abajo
   useEffect(() => {
-    if (step === 2) setTap({ x: 9, y: 8, key: Date.now() });
+    if (step === 2) setTap({ x: 62, y: 96, key: Date.now() });
   }, [step]);
 
   useEffect(() => {
@@ -126,10 +129,11 @@ export function SyncSection() {
             data-rv
             style={{ "--rd": "1" } as React.CSSProperties}
           >
-            La ruta es la lista de labores del día en los arranques que el
-            operador marcó: lectura, corte, reposición o reparación. Si una no
-            se pudo hacer, el operador elige el motivo y le llega al comité.
-            Todo se guarda sin señal y se envía solo cuando vuelve la conexión.
+            La ruta es la lista de labores del día: lectura, corte, reposición,
+            revisión o cambio de medidor. La foto del medidor solo se activa a
+            menos de 100 m del arranque. Si una labor no se pudo hacer, el
+            operador elige el motivo y le llega al comité. Todo se guarda sin
+            señal y se envía solo cuando vuelve la conexión.
           </p>{" "}
           <Tabs
             value={String(step)}
@@ -261,7 +265,7 @@ export function SyncSection() {
                       C
                     </AvatarFallback>
                   </Avatar>
-                  Lecturas aprobadas · el tesorero revisa el pago de Hugo
+                  Lecturas aprobadas · el tesorero revisa el pago de Alicia
                 </div>
               </div>
             </div>
