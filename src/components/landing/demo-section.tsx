@@ -193,8 +193,7 @@ export function DemoSection() {
           </ul>
           <p className="mt-[18px] text-[14.5px] text-[#cfc8ff] [&_a]:font-semibold [&_a]:text-white">
             ¿Prefieres escribir directo?{" "}
-            <a href="tel:+56942506724">Teléfono +56 9 4250 6724</a> ·{" "}
-            <a href={WHATSAPP_URL}>WhatsApp</a> ·{" "}
+            <a href={WHATSAPP_URL}>WhatsApp +56 9 4250 6724</a> ·{" "}
             <a href="mailto:contacto@facilapr.cl">contacto@facilapr.cl</a>
           </p>{" "}
         </div>
