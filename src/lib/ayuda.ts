@@ -930,6 +930,50 @@ export const ARTICULOS: Articulo[] = [
     ],
   },
   {
+    slug: "conectar-whatsapp-comite",
+    titulo: "Conectar el número de WhatsApp de tu comité",
+    tituloSeo: "Conectar el WhatsApp de un APR a Facilapr",
+    resumen:
+      "Conecta el número de tu comité para chatear con tus socios desde tu propio WhatsApp, dentro de Facilapr.",
+    categoria: "Portal de socios",
+    para: "Administrador",
+    minutos: 10,
+    pasos: [
+      {
+        titulo: "Ten a mano el número y el acceso",
+        texto:
+          "Necesitas el teléfono del número del comité, para recibir la verificación, y una cuenta de Facebook de quien administra el comité, porque la conexión se hace en una ventana de Meta, la empresa dueña de WhatsApp.",
+        nota: "Está en los planes Estándar y Grande. Hazlo desde un computador y permite las ventanas emergentes.",
+      },
+      {
+        titulo: "Abre Configuración → WhatsApp",
+        texto: "En el menú del panel entra a Configuración y elige WhatsApp. Ahí está «Tu número de WhatsApp».",
+      },
+      {
+        titulo: "Elige según tu número",
+        texto:
+          "Si el comité ya usa ese número en la app WhatsApp Business del celular, pulsa «Ya uso WhatsApp Business»: podrás seguir usando la app. Si es un número que no está en WhatsApp ni en WhatsApp Business, pulsa «Conectar mi WhatsApp».",
+        nota: "Un número que está en el WhatsApp común no sirve tal como está: pásalo primero a WhatsApp Business o usa otro.",
+      },
+      {
+        titulo: "Sigue la ventana de Meta",
+        texto:
+          "Inicia sesión, elige o crea la cuenta del comité, agrega el número y verifícalo como te lo pida Meta. Llega hasta el final sin cerrar la ventana: si la cierras antes, el número no queda conectado.",
+      },
+      {
+        titulo: "Comprueba que quedó conectado",
+        texto:
+          "Al terminar, la sección muestra el número del comité y el botón «Desconectar». Desde ese momento el chat de Conversaciones sale desde tu número.",
+        nota: "Los avisos automáticos siguen saliendo por el número de Facilapr, del cupo de tu plan.",
+      },
+      {
+        titulo: "Si no se pudo terminar",
+        texto:
+          "La sección muestra el motivo y el botón «Reintentar». Si vuelve a fallar, escríbenos con una captura del mensaje.",
+      },
+    ],
+  },
+  {
     slug: "caja-ingresos-egresos-apr",
     titulo: "Llevar la caja del comité: ingresos y egresos",
     resumen: "Anota lo que entra y sale de la plata del comité, y cierra la caja cada día.",
