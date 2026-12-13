@@ -38,6 +38,7 @@ const COLUMNS = [
 ];
 
 const CONTACT = [
+  { href: "tel:+56942506724", label: "Teléfono +56 9 4250 6724" },
   { href: WHATSAPP_URL, label: "WhatsApp +56 9 4250 6724" },
   { href: "mailto:contacto@facilapr.cl", label: "contacto@facilapr.cl" },
   { href: "https://www.instagram.com/facilapr2026", label: "Instagram @facilapr2026" },
