@@ -6,19 +6,23 @@ import { ConsultasProvider } from "@/components/panel/consultas-provider";
 import { estadoConexion, modoMp, mpConfigurado } from "@/lib/mercadopago";
 import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
 import { datosPagos } from "@/lib/pagos-datos";
+import { transferenciasPorRevisar } from "@/lib/transferencias-datos";
+import { TransferenciasPorRevisar } from "@/components/panel/transferencias-por-revisar";
 
 export const metadata: Metadata = {
   title: "Pagos",
 };
 
 export default async function PagosPage({ searchParams }: { searchParams: Promise<{ mp?: string; detalle?: string; registrar?: string }> }) {
-  const { apr } = await requireFinanzas({ lectura: true, secretario: true });
+  const { user, apr } = await requireFinanzas({ lectura: true, secretario: true });
   const { mp, detalle, registrar } = await searchParams;
   const conexionMp = apr.mercadoPagoHabilitado ? await estadoConexion(apr.id) : null;
   const datos = await datosPagos(apr);
+  const porRevisar = await transferenciasPorRevisar(apr.id);
 
   return (
     <ConsultasProvider>
+      <TransferenciasPorRevisar filas={porRevisar} puedeRevisar={user.rol !== "REVISOR"} />
       <PagosTabla
         datos={datos}
         registrarDe={registrar?.slice(0, 64) || null}

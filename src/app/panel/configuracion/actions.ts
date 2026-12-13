@@ -134,6 +134,19 @@ export async function guardarFacturacion(
   if (infoPago && infoPago.length > 600) {
     return { ok: false, error: "«Cómo y dónde pagar» no puede superar 600 caracteres." };
   }
+  const campo = (n: string) => String(formData.get(n) ?? "").trim().slice(0, 80);
+  const cuenta = {
+    banco: campo("cuentaBanco"),
+    tipo: campo("cuentaTipo"),
+    numero: campo("cuentaNumero"),
+    rut: campo("cuentaRut"),
+    nombre: campo("cuentaNombre"),
+    correo: campo("cuentaCorreo"),
+  };
+  const hayCuenta = Object.values(cuenta).some(Boolean);
+  if (hayCuenta && !(cuenta.banco && cuenta.numero && cuenta.rut)) {
+    return { ok: false, error: "De la cuenta para transferencias completa al menos banco, número y RUT." };
+  }
   const notaSocios = aTexto(formData.get("notaSocios"));
   if (notaSocios && notaSocios.length > 200) {
     return { ok: false, error: "La nota para los socios no puede superar 200 caracteres." };
@@ -155,6 +168,7 @@ export async function guardarFacturacion(
       // Sin cuenta en línea en el plan no hay QR que mostrar: se deja como estaba.
       ...(puede(apr.plan as Plan, "chat") ? { qrEnBoleta: formData.get("qrEnBoleta") === "on" } : {}),
       infoPago,
+      cuentaTransferencia: hayCuenta ? cuenta : null,
       notaSocios,
       updatedAt: new Date(),
     })

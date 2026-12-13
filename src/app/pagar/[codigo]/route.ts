@@ -10,8 +10,8 @@ import { crearLinkPago, pagoEnLineaActivo } from "@/lib/mercadopago-pagos";
  * Botón "Ver y pagar mi cuenta" del WhatsApp de la boleta. El enlace lleva el
  * mismo código firmado del recibo y no necesita sesión. Se crea el link de
  * Mercado Pago en este momento, con lo que falta pagar hoy, y se manda al socio
- * directo a pagar. Si el comité no tiene pago en línea, o algo falla, va a su
- * cuenta en línea: nunca se queda en una página en blanco.
+ * directo a pagar. Si el comité no tiene pago en línea, va a la página de pago
+ * por transferencia (si cargó su cuenta) o a la cuenta en línea del socio.
  */
 export async function GET(
   _req: NextRequest,
@@ -28,6 +28,7 @@ export async function GET(
       slug: aprs.slug,
       mercadoPagoHabilitado: aprs.mercadoPagoHabilitado,
       estado: boletas.estado,
+      cuenta: aprs.cuentaTransferencia,
     })
     .from(boletas)
     .innerJoin(socios, eq(boletas.socioId, socios.id))
@@ -45,7 +46,8 @@ export async function GET(
     console.info(
       `Pago desde WhatsApp sin pago en línea: interruptor=${fila.mercadoPagoHabilitado}, servidor=${mpConfigurado()}, slug=${Boolean(fila.slug)}`
     );
-    return ir(cuenta);
+    // Sin pago en línea: si el comité tiene su cuenta cargada, se paga por transferencia, sin clave.
+    return ir(fila.cuenta?.numero ? `${BASE_SITIO()}/pagar/${encodeURIComponent(codigo)}/transferencia` : cuenta);
   }
 
   try {

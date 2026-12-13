@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, inArray, like } from "drizzle-orm";
 import { UTApi, UTFile } from "uploadthing/server";
 import { db } from "@/lib/db";
-import { mensajesSocio } from "@/lib/db/schema";
+import { avisosTransferencia, mensajesSocio } from "@/lib/db/schema";
 import { ADJUNTO_MAX_BYTES, type Adjunto } from "@/lib/adjuntos-comun";
 import { urlRecibo } from "@/lib/recibo-enlace";
 import { urlComprobante } from "@/lib/comprobante-enlace";
@@ -108,7 +108,11 @@ export async function clavesDeSocios(ids: string[]): Promise<string[]> {
       .select({ clave: mensajesSocio.adjuntoClave })
       .from(mensajesSocio)
       .where(and(inArray(mensajesSocio.socioId, ids), like(mensajesSocio.adjuntoClave, "ut:%")));
-    return filas.flatMap((f) => (f.clave ? [f.clave] : []));
+    const comprobantes = await db
+      .select({ clave: avisosTransferencia.archivoClave })
+      .from(avisosTransferencia)
+      .where(inArray(avisosTransferencia.socioId, ids));
+    return [...filas, ...comprobantes].flatMap((f) => (f.clave ? [f.clave] : []));
   } catch (e) {
     console.error("Adjuntos: no se pudieron listar los archivos:", e instanceof Error ? e.message : "error");
     return [];

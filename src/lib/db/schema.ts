@@ -41,6 +41,15 @@ export const estadoLecturaEnum = pgEnum("EstadoLectura", [
   "RECHAZADA",
 ]);
 
+export type CuentaTransferencia = {
+  banco: string;
+  tipo: string;
+  numero: string;
+  rut: string;
+  nombre: string;
+  correo: string;
+};
+
 /**
  * Un APR/SSR: el comité dueño de los datos. Todo lo demás cuelga de aquí,
  * de modo que un comité nunca vea los socios ni boletas de otro.
@@ -77,6 +86,8 @@ export const aprs = pgTable(
     tarifaMetroCubicoComercial: integer("tarifaMetroCubicoComercial"),
     /** Dónde y cómo pagar, en texto libre: varía mucho entre comités. */
     infoPago: text("infoPago"),
+    /** La cuenta del comité, por campos: la muestra la página de pago por transferencia. */
+    cuentaTransferencia: jsonb("cuentaTransferencia").$type<CuentaTransferencia>(),
     /** Aviso del comité que sale en todas las hojas de cobro (asamblea, corte programado…). */
     notaSocios: text("notaSocios"),
     /**
@@ -594,6 +605,45 @@ export const mercadoPagoConexiones = pgTable("MercadoPagoConexion", {
   createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
   updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
 });
+
+/**
+ * Comprobante que un socio sube desde la página de pago por transferencia. No es un pago: el comité lo revisa y, al
+ * aprobarlo, se registra el Pago y queda enlazado en `pagoId`.
+ */
+export const avisosTransferencia = pgTable(
+  "AvisoTransferencia",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    boletaId: text("boletaId")
+      .notNull()
+      .references(() => boletas.id, { onDelete: "cascade" }),
+    socioId: text("socioId")
+      .notNull()
+      .references(() => socios.id, { onDelete: "cascade" }),
+    archivoClave: text("archivoClave").notNull(),
+    archivoNombre: text("archivoNombre").notNull(),
+    archivoTipo: text("archivoTipo").notNull(),
+    /** Lo que la IA leyó de la foto. Solo orienta al tesorero; null si no se pudo leer (o es un PDF). */
+    montoLeido: integer("montoLeido"),
+    fechaLeida: text("fechaLeida"),
+    referenciaLeida: text("referenciaLeida"),
+    /** PENDIENTE · APROBADO · RECHAZADO. */
+    estado: text("estado").notNull().default("PENDIENTE"),
+    motivo: text("motivo"),
+    pagoId: text("pagoId").references(() => pagos.id, { onDelete: "set null" }),
+    revisadoPorId: text("revisadoPorId"),
+    revisadoAt: timestamp("revisadoAt", { precision: 3 }),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("AvisoTransferencia_aprId_estado_idx").on(table.aprId, table.estado),
+    index("AvisoTransferencia_boletaId_idx").on(table.boletaId),
+    index("AvisoTransferencia_socioId_idx").on(table.socioId),
+  ]
+);
 
 /** CONECTADA: el comité puede enviar por su número. ERROR: algún paso de la conexión falló (ver ultimoError). */
 export type EstadoConexionWhatsapp = "CONECTADA" | "ERROR";

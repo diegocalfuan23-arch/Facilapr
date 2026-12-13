@@ -37,6 +37,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { UsoComite, type DatosUso } from "@/components/panel/uso-comite";
+import type { CuentaTransferencia } from "@/lib/db/schema";
 import { AjusteBuscador, AjustesWhatsapp } from "@/components/panel/ajustes-comite";
 import { LogoComite } from "@/components/panel/logo-comite";
 import type { ConexionWhatsapp } from "@/components/panel/conectar-whatsapp";
@@ -49,6 +50,7 @@ export type DatosConfiguracion = {
   iaChatInstrucciones: string | null;
   /** Cómo y dónde pagar: sale en cada recibo. */
   infoPago: string | null;
+  cuentaTransferencia: CuentaTransferencia | null;
   notaSocios: string | null;
   /** La dirección del comité: la de su portal de socios. */
   slug: string | null;
@@ -629,6 +631,23 @@ export function ConfiguracionForm({
               defaultValue={datos.infoPago ?? ""}
             />
           </Campo>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["cuentaBanco", "Banco", "banco"],
+                ["cuentaTipo", "Tipo de cuenta", "tipo"],
+                ["cuentaNumero", "Número de cuenta", "numero"],
+                ["cuentaRut", "RUT de la cuenta", "rut"],
+                ["cuentaNombre", "Nombre del titular", "nombre"],
+                ["cuentaCorreo", "Correo para el aviso", "correo"],
+              ] as const
+            ).map(([id, label, clave]) => (
+              <Campo key={id} id={id} label={label}>
+                <Input id={id} name={id} maxLength={80} defaultValue={datos.cuentaTransferencia?.[clave] ?? ""} />
+              </Campo>
+            ))}
+          </div>
 
           <Campo id="notaSocios" label="Nota para los socios">
             <Textarea
