@@ -553,6 +553,7 @@ export function LecturaForm({
           onSinLectura={(motivo) => void sinLectura(actual, motivo)}
           onToast={setToast}
           cabecera={cabecera}
+          tecladoAPedido={enPC}
         />
       ) : (
         <OrdenLabor
@@ -668,9 +669,12 @@ export function LecturaForm({
     <div ref={medirAncho} className="relative flex size-full flex-col overflow-hidden bg-[#f4f3fa] md:h-[calc(100dvh-104px)] md:min-h-[640px] md:max-w-[430px] md:rounded-[28px] md:border md:border-border lg:h-full lg:min-h-0 lg:max-w-none lg:rounded-none lg:border-0">
       <header className="flex-none bg-white">
         <div className="flex items-center gap-2.5 px-4 pt-[calc(12px+env(safe-area-inset-top))] pb-3">
-          <Button type="button" variant="ghost" size="icon" className="size-11 flex-none rounded-xl bg-[#f4f3fa] hover:bg-[#e9e7f5]" aria-label="Menú" onClick={() => setMenu(true)}>
-            <Menu />
-          </Button>
+          {/* En el computador el menú ya está en la barra del panel. */}
+          {!enPC && (
+            <Button type="button" variant="ghost" size="icon" className="size-11 flex-none rounded-xl bg-[#f4f3fa] hover:bg-[#e9e7f5]" aria-label="Menú" onClick={() => setMenu(true)}>
+              <Menu />
+            </Button>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-lg leading-tight font-extrabold tracking-tight">{enPC ? "Modo terreno" : TITULOS[vista]}</p>
             <p className="truncate text-xs text-muted-foreground">
@@ -710,7 +714,7 @@ export function LecturaForm({
       </header>
 
       {enPC ? (
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(240px,27%)_minmax(0,1fr)_minmax(270px,31%)]">
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(230px,26%)_minmax(0,1fr)_minmax(340px,35%)]">
           <aside aria-label="Tareas de hoy" className="flex min-h-0 flex-col border-r border-border">
             {tareasEl}
           </aside>

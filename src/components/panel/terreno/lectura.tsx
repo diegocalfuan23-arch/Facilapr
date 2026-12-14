@@ -66,6 +66,7 @@ export function LecturaLabor({
   onSinLectura,
   onToast,
   cabecera,
+  tecladoAPedido,
 }: {
   socio: SocioTerreno;
   periodo: string;
@@ -87,6 +88,8 @@ export function LecturaLabor({
   onSinLectura: (motivo: string) => void;
   onToast: (m: string) => void;
   cabecera: React.ReactNode;
+  /** En el computador el teclado de la pantalla se abre al tocar el número; en el teléfono está siempre. */
+  tecladoAPedido: boolean;
 }) {
   const borrador = useMemo(() => leerBorrador(socio.id, periodo), [socio.id, periodo]);
   const [valor, setValor] = useState(borrador?.valor ?? "");
@@ -104,6 +107,7 @@ export function LecturaLabor({
   const [inicialNuevo, setInicialNuevo] = useState("0");
   const [motivoCambio, setMotivoCambio] = useState<string | null>(null);
   const [hoja, setHoja] = useState<"obs" | "medidor" | null>(null);
+  const [teclado, setTeclado] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
 
   const anterior = socio.anterior;
@@ -220,7 +224,14 @@ export function LecturaLabor({
           </div>
 
           <div className={cn("mt-3 flex justify-center", sinAcceso && "opacity-40")} role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
-            <div className="flex gap-1.5 rounded-2xl bg-[#ECE8FD]/70 p-1.5 ring-1 ring-[#e2ddfb]">
+            <button
+              type="button"
+              disabled={!tecladoAPedido || sinAcceso}
+              aria-expanded={tecladoAPedido ? teclado : undefined}
+              aria-label={teclado ? "Ocultar teclado" : "Mostrar teclado"}
+              onClick={() => setTeclado((t) => !t)}
+              className="flex gap-1.5 rounded-2xl bg-[#ECE8FD]/70 p-1.5 ring-1 ring-[#e2ddfb] enabled:cursor-pointer enabled:hover:ring-primary"
+            >
               {Array.from({ length: largo }, (_, i) => {
                 const c = valor.padStart(largo, " ")[i];
                 const ultimo = i === largo - 1 && valor.length > 0;
@@ -238,7 +249,7 @@ export function LecturaLabor({
                   </span>
                 );
               })}
-            </div>
+            </button>
           </div>
 
           <div className="mt-2.5 grid grid-cols-3 border-t border-border pt-2.5 text-center text-xs">
@@ -295,8 +306,8 @@ export function LecturaLabor({
       </div>
 
       <div className="rounded-t-[28px] bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)] lg:mb-4 lg:rounded-[28px] lg:p-3 lg:mx-auto lg:w-full lg:max-w-[640px]">
-        <p className="mb-2 hidden text-center text-xs text-muted-foreground lg:block">También puedes escribir con el teclado: Enter registra, Esc borra.</p>
-        {!sinAcceso && (
+        <p className="mb-2 hidden text-center text-xs text-muted-foreground lg:block">Escribe con tu teclado o toca el número. Enter registra, Esc borra.</p>
+        {!sinAcceso && (!tecladoAPedido || teclado) && (
           <div className="grid grid-cols-3 gap-1.5 [@media(max-height:800px)]:gap-1">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
               <Tecla key={n} onClick={() => tecla(n)}>
