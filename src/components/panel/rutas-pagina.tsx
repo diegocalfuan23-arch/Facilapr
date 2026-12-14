@@ -1,30 +1,32 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, Users, X, Loader2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Ellipsis, Flag, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, TriangleAlert, Users, X, Loader2 } from "lucide-react";
 import { aprobarRuta, archivarRuta, asignarLaborARuta, consultarRutas, eliminarRuta, guardarRuta, quitarLaborDeRuta, type DatosRutas, type ResultadoRuta } from "@/app/panel/lecturas/rutas-actions";
-import { CroquisRuta } from "@/components/panel/croquis-ruta";
 import { Editor, guardarRutaElegida, type SocioRuta } from "@/components/panel/rutas-panel";
 import { LaborDialog } from "@/components/panel/labor-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useConfirmar } from "@/components/ui/confirmar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { MedidasRuta, RutaDelMapa } from "@/components/panel/mapa-rutas";
+import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
 
-const MapaRutas = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaRutas), {
+const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
   ssr: false,
-  loading: () => <div className="h-[360px] animate-pulse rounded-xl bg-[#ECEAF4]" />,
+  loading: () => <div className="size-full animate-pulse bg-[#ECEAF4]" />,
 });
 
 const GRIS = "text-[#5B5970]";
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
+const TARJETA = "rounded-2xl border border-border/70 bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04),0_8px_24px_-12px_rgb(29_15_134/0.12)]";
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 type LaborAsignable = { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: EstadoLabor };
@@ -53,15 +55,6 @@ function Avance({ hechos, total, color }: { hechos: number; total: number; color
   );
 }
 
-/** El recorrido de la ruta dibujado con las ubicaciones marcadas de sus socios. */
-function Croquis({ ruta, porId }: { ruta: RutaVista; porId: Map<string, SocioRuta> }) {
-  const puntos = ruta.socioIds.flatMap((id, i) => {
-    const s = porId.get(id);
-    return s?.lat != null && s.lng != null ? [{ n: i + 1, lat: s.lat, lng: s.lng }] : [];
-  });
-  return <CroquisRuta nombre={ruta.nombre} color={colorRuta(ruta.id)} puntos={puntos} faltan={ruta.socioIds.length - puntos.length} />;
-}
-
 export function RutasPagina({
   socios,
   rutas: rutasIniciales,
@@ -86,6 +79,9 @@ export function RutasPagina({
   const [q, setQ] = useState("");
   const [selId, setSelId] = useState<string | null>(null);
   const [hoja, setHoja] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const [medidas, setMedidas] = useState<Record<string, MedidasRuta>>({});
+  const alMedir = useCallback((m: Record<string, MedidasRuta>) => setMedidas(m), []);
   const { confirmar, dialogo } = useConfirmar();
   const [editando, setEditando] = useState<{ id: string | null; nombre: string; ids: string[]; operadorId?: string | null } | null>(null);
   const [agregando, setAgregando] = useState<RutaVista | null>(null);
@@ -140,34 +136,37 @@ export function RutasPagina({
   // Resumen
   const cubiertos = new Set(activas.flatMap((r) => r.socioIds.filter((id) => porId.has(id))));
   const sinRuta = socios.length - cubiertos.size;
-  const entradas = activas.flatMap((r) => laboresPorRuta[r.id] ?? []);
-  const enCurso = entradas.filter((l) => l.estado === "EN_CURSO");
-  const cursoIds = new Set(enCurso.map((l) => l.id));
-  const cursoHechas = enCurso.reduce((t, l) => t + l.hechas, 0);
-  const cursoParadas = enCurso.reduce((t, l) => t + l.paradas, 0);
-  const programadas = [...new Map(entradas.filter((l) => l.estado === "PROGRAMADA").map((l) => [l.id, l])).values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const sinLabor = activas.filter((r) => !(laboresPorRuta[r.id] ?? []).some((l) => l.estado !== "HECHA")).length;
+  const sueltos = socios.filter((x) => !cubiertos.has(x.id)).map((x) => x.id);
+  const cobertura = socios.length ? Math.round((cubiertos.size / socios.length) * 100) : 0;
 
   const buscado = sinTildes(q.trim());
   const lista = (pestana === "activas" ? activas : pestana === "porAprobar" ? porAprobar : archivadas).filter((r) => !buscado || sinTildes(r.nombre).includes(buscado));
   const sel = lista.find((r) => r.id === selId) ?? lista[0] ?? null;
 
-  // Las rutas activas sobre un mismo mapa, con los socios que tienen ubicación.
-  const enMapa = activas
-    .map((r) => ({
-      id: r.id,
-      color: colorRuta(r.id),
-      puntos: r.socioIds.flatMap((id) => {
-        const s = porId.get(id);
-        return s?.lat != null && s.lng != null ? [{ lat: s.lat, lng: s.lng }] : [];
-      }),
-    }))
-    .filter((r) => r.puntos.length > 0);
+  // Al mapa van las activas y, si se está mirando una por aprobar o archivada, también esa.
+  const enMapa: RutaDelMapa[] = [...activas, ...(sel && !activas.some((r) => r.id === sel.id) ? [sel] : [])].map((r) => ({
+    id: r.id,
+    nombre: r.nombre,
+    color: colorRuta(r.id),
+    total: r.socioIds.length,
+    paradas: r.socioIds.flatMap((id, i) => {
+      const x = porId.get(id);
+      return x?.lat != null && x.lng != null ? [{ id, n: i + 1, nombre: x.nombre, lat: x.lat, lng: x.lng, porConfirmar: ubicacionPorConfirmar(x) }] : [];
+    }),
+  }));
 
   function elegirEnMapa(id: string) {
-    setPestana("activas");
     setQ("");
     setSelId(id);
+    const r = rutas.find((x) => x.id === id);
+    if (r) setPestana(r.archivada ? "archivadas" : r.aprobada ? "activas" : "porAprobar");
+  }
+
+  /** Kilómetros y tiempo de una ruta: por los caminos cuando ya se calcularon; mientras tanto, en línea recta. */
+  function medir(r: RutaVista) {
+    const recta = medirRuta(r.socioIds, porId);
+    const km = medidas[r.id] ? medidas[r.id].metros / 1000 : recta.km;
+    return { km, minutos: Math.round(r.socioIds.length * 6 + km * 4), sinUbicacion: recta.sinUbicacion };
   }
 
   function abrir(r: RutaVista) {
@@ -222,6 +221,10 @@ export function RutasPagina({
       key={r.id}
       ruta={r}
       porId={porId}
+      medida={medir(r)}
+      tramos={medidas[r.id]?.tramos}
+      hover={hover}
+      onHover={setHover}
       labores={laboresPorRuta[r.id] ?? []}
       conLabores={conLabores}
       trabajando={trabajando}
@@ -250,76 +253,58 @@ export function RutasPagina({
     />
   );
 
+  const nuevaRuta = (ids: string[] = []) => setEditando({ id: null, nombre: "", ids });
+  const editar = (r: RutaVista) => setEditando({ id: r.id, nombre: r.nombre, ids: r.socioIds, operadorId: r.operadorId });
+
   return (
-    <div className="mx-auto w-full max-w-[1240px]">
+    <div className="@container mx-auto w-full max-w-[1680px]">
       {dialogo}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[28px]">Rutas</h1>
-          <p className={`mt-0.5 text-[15px] ${GRIS}`}>El recorrido de los socios en terreno. Las usa quien toma las lecturas, también sin señal.</p>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">Rutas</h1>
+          <p className="mt-1 text-[14px] text-muted-foreground">El recorrido de los socios en terreno. Lo usa quien toma las lecturas, también sin señal.</p>
         </div>
-        <Button onClick={() => setEditando({ id: null, nombre: "", ids: [] })} className="h-10 rounded-lg px-4 font-semibold">
+        <dl className="flex items-center divide-x rounded-xl border bg-white/80 text-[13px] shadow-sm max-md:w-full">
+          <div className="px-4 py-2 max-md:flex-1">
+            <dt className="text-muted-foreground">Rutas activas</dt>
+            <dd className="text-[17px] font-bold">{activas.length}</dd>
+          </div>
+          <div className="px-4 py-2 max-md:flex-1">
+            <dt className="text-muted-foreground">Socios con ruta</dt>
+            <dd className="flex items-center gap-2 text-[17px] font-bold">
+              {cubiertos.size}
+              <span className="text-[13px] font-medium text-muted-foreground">de {socios.length}</span>
+              <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#efeafe]">
+                <span className="block h-full rounded-full bg-primary" style={{ width: `${cobertura}%` }} />
+              </span>
+            </dd>
+          </div>
+        </dl>
+        <Button className="h-10 rounded-xl px-4" onClick={() => nuevaRuta()}>
           <Plus className="size-4" />
           Nueva ruta
         </Button>
-      </div>
+      </header>
 
-      <div className={`mt-5 grid grid-cols-2 overflow-hidden rounded-2xl bg-white ${conLabores ? "lg:grid-cols-4" : ""} ${SOMBRA}`}>
-        <div className="p-4 sm:p-5">
-          <p className={`text-[13px] ${GRIS}`}>Rutas activas</p>
-          <p className="mt-0.5 text-[24px] leading-tight font-semibold tabular-nums">{activas.length}</p>
-          {conLabores ? <p className={`mt-0.5 text-xs ${GRIS}`}>{sinLabor ? `${sinLabor} sin labor pendiente` : "Todas con labor"}</p> : null}
-        </div>
-        <div className="border-l border-[#F0EEF6] p-4 sm:p-5">
-          <p className={`text-[13px] ${GRIS}`}>Socios con ruta</p>
-          <p className="mt-0.5 text-[24px] leading-tight font-semibold tabular-nums">
-            {cubiertos.size}
-            <span className={`text-[15px] font-normal ${GRIS}`}> de {socios.length}</span>
+      {sinRuta > 0 && activas.length > 0 ? (
+        <div role="note" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#f1dca8] bg-[#fffaf0] py-2 pr-2 pl-3 text-[13.5px]">
+          <span className="grid size-7 flex-none place-items-center rounded-lg bg-[#fff1d6] text-[#8a5a00]">
+            <TriangleAlert className="size-4" />
+          </span>
+          <p className="min-w-[220px] flex-1 text-[#5c3b00]">
+            <b>{sinRuta} {sinRuta === 1 ? "socio no está" : "socios no están"} en ninguna ruta.</b> <span className="text-[#7a5a1c]">No aparecen en las labores de las rutas hasta que los agregues.</span>
           </p>
-          {sinRuta > 0 ? <p className="mt-0.5 text-xs font-medium text-[#8A4B00]">{sinRuta} sin ruta</p> : <p className="mt-0.5 text-xs text-[#075A3C]">Todos cubiertos</p>}
-        </div>
-        {conLabores ? (
-          <>
-            <div className="border-t border-[#F0EEF6] p-4 sm:p-5 lg:border-t-0 lg:border-l">
-              <p className={`text-[13px] ${GRIS}`}>Labores en curso</p>
-              <p className="mt-0.5 text-[24px] leading-tight font-semibold tabular-nums">
-                {cursoIds.size}
-                <span className={`text-[13px] font-normal ${GRIS}`}> · {cursoHechas} de {cursoParadas} socios</span>
-              </p>
-              <div className="mt-2">
-                <Avance hechos={cursoHechas} total={cursoParadas} color="#3A0CE3" />
-              </div>
-            </div>
-            <div className="border-t border-l border-[#F0EEF6] p-4 sm:p-5 lg:border-t-0">
-              <p className={`text-[13px] ${GRIS}`}>Programadas</p>
-              <p className="mt-0.5 text-[24px] leading-tight font-semibold tabular-nums">{programadas.length}</p>
-              <p className={`mt-0.5 truncate text-xs ${GRIS}`}>{programadas[0] ? `${programadas[0].titulo} · ${fechaCorta(programadas[0].fecha)}` : "Nada programado"}</p>
-            </div>
-          </>
-        ) : null}
-      </div>
-
-      {activas.length > 0 ? (
-        <div className={`mt-4 rounded-2xl bg-white p-3 ${SOMBRA}`}>
-          {enMapa.length > 0 ? <MapaRutas rutas={enMapa} sel={sel?.id ?? null} onElegir={elegirEnMapa} /> : <p className={`py-6 text-center text-sm ${GRIS}`}>Aún no hay socios ubicados en las rutas.</p>}
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {activas.map((r) => (
-              <li key={r.id}>
-                <button type="button" aria-pressed={sel?.id === r.id} onClick={() => elegirEnMapa(r.id)} className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] ${sel?.id === r.id ? "border-[#3A0CE3] bg-[#F8F6FF]" : "border-[#E4E1F0]"}`}>
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorRuta(r.id) }} />
-                  <span className="font-semibold">{r.nombre}</span>
-                  <span className={GRIS}>{r.operadorNombre ?? "Sin operador"}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <Button variant="outline" size="sm" className="h-8 rounded-lg border-[#ecd49a] bg-white text-[#5c3b00] hover:bg-[#fff6e3]" onClick={() => nuevaRuta(sueltos)}>
+            Crear ruta con ellos
+            <ChevronRight className="size-4" />
+          </Button>
         </div>
       ) : null}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <div className={`min-w-0 overflow-hidden rounded-2xl bg-white ${SOMBRA}`}>
-          <div className="flex flex-col gap-3 border-b border-[#F0EEF6] p-4 sm:flex-row sm:items-center sm:px-5">
-            <div role="tablist" className="grid grid-cols-3 gap-1 rounded-lg bg-[#F4F3F9] p-1 sm:w-[380px]">
+      <div className="mt-4 grid gap-4 @4xl:h-[calc(100dvh-270px)] @4xl:min-h-[640px] @4xl:grid-cols-[280px_minmax(0,1fr)_340px] @6xl:grid-cols-[320px_minmax(0,1fr)_380px]">
+        <section aria-label="Rutas" className={cn(TARJETA, "flex min-h-0 flex-col overflow-hidden")}>
+          <div className="space-y-2.5 border-b p-3">
+            <div role="tablist" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
               {(
                 [
                   ["activas", "Activas", activas.length],
@@ -327,127 +312,60 @@ export function RutasPagina({
                   ["archivadas", "Archivadas", archivadas.length],
                 ] as const
               ).map(([k, t, n]) => (
-                <button key={k} role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)} className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-[13px] font-semibold ${pestana === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS}`}>
+                <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)} className={cn("flex h-7 items-center justify-center gap-1 rounded-md text-[12.5px] font-medium", pestana === k ? "bg-white shadow-sm" : "text-muted-foreground")}>
                   {t}
-                  {n ? <span className={`rounded-full px-1.5 text-[11px] leading-4 ${k === "porAprobar" ? "bg-[#F5A524] text-white" : pestana === k ? "bg-[#ECE8FD]" : "bg-white/70"}`}>{n}</span> : null}
+                  {n ? <span className="rounded-full bg-[#efeafe] px-1.5 text-[11px] font-bold text-primary">{n}</span> : null}
                 </button>
               ))}
             </div>
-            <div className="relative sm:ml-auto sm:w-[200px]">
-              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8B89A0]" />
-              <Input aria-label="Buscar ruta" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ruta" className="h-10 rounded-lg border-[#E4E1F0] pl-9 shadow-none" />
+            <div className="relative">
+              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ruta" aria-label="Buscar ruta" className="h-9 rounded-lg pl-9" />
             </div>
           </div>
-
-          <div className={`hidden grid-cols-[minmax(0,1fr)_140px_190px_20px] gap-4 border-b border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid ${GRIS}`}>
-            <span>Ruta</span>
-            <span>Operador habitual</span>
-            <span>{pestana === "activas" ? "Labor actual" : pestana === "porAprobar" ? "Propuesta" : "Creada"}</span>
-            <span />
-          </div>
-
-          <ul className="divide-y divide-[#F3F1F8]">
-            {lista.map((r) => {
-              const color = colorRuta(r.id);
-              const { km, minutos, sinUbicacion } = medirRuta(r.socioIds, porId);
-              const act = conLabores ? laborActual(laboresPorRuta[r.id] ?? []) : null;
-              // Sin nada pendiente, la última que se terminó.
-              const hecha = conLabores && !act ? (laboresPorRuta[r.id] ?? []).filter((l) => l.estado === "HECHA").sort((a, b) => b.fecha.localeCompare(a.fecha))[0] ?? null : null;
-              const activo = sel?.id === r.id;
-              return (
-                <li key={r.id}>
-                  <button onClick={() => abrir(r)} aria-current={activo ? "true" : undefined} className={`relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 text-left md:grid-cols-[minmax(0,1fr)_140px_190px_20px] md:px-5 ${activo ? "bg-[#F7F5FF]" : "hover:bg-[#FAFAFD]"}`}>
-                    {activo ? <span aria-hidden className="absolute inset-y-2 left-0 hidden w-[3px] rounded-r-full bg-[#3A0CE3] lg:block" /> : null}
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${color}14`, color }}>
-                        <Route className="size-[18px]" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold">{r.nombre}</span>
-                        <span className={`block truncate text-[13px] ${GRIS}`}>
-                          {r.socioIds.length} {r.socioIds.length === 1 ? "socio" : "socios"}
-                          {km > 0 ? ` · ${textoKm(km)} · ${textoMinutos(minutos)}` : ""}
-                          {sinUbicacion > 0 ? <span className="font-medium text-[#8A4B00]"> · {sinUbicacion} sin ubicación</span> : null}
-                          {r.socioIds.filter((id) => ubicacionPorConfirmar(porId.get(id))).length > 0 ? <span className="font-medium text-[#8A4B00]"> · {r.socioIds.filter((id) => ubicacionPorConfirmar(porId.get(id))).length} por confirmar</span> : null}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="hidden min-w-0 items-center gap-2 md:flex">
-                      {r.operadorNombre ? (
-                        <>
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#ECE8FD] text-[11px] font-bold text-[#2A07A8]">{iniciales(r.operadorNombre)}</span>
-                          <span className="truncate text-[13px]">{r.operadorNombre.split(" ")[0]}</span>
-                        </>
-                      ) : (
-                        <span className={`text-[13px] ${GRIS}`}>—</span>
-                      )}
-                    </span>
-                    <span className="min-w-0 text-right md:text-left">
-                      {pestana === "activas" ? (
-                        act ? (
-                          <span className="flex flex-col items-end gap-1 md:items-stretch">
-                            <span className="flex items-center justify-end gap-1.5 text-[13px] md:justify-start">
-                              <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#ECE8FD] text-[#3A0CE3]">
-                                <IconoLabor tipo={act.l.tipo} className="size-3" />
-                              </span>
-                              <span className="hidden truncate font-medium md:inline">{act.l.titulo}</span>
-                              <span className={`shrink-0 tabular-nums md:ml-auto ${GRIS}`}>{act.programada ? fechaCorta(act.l.fecha) : `${act.l.hechas}/${act.l.paradas}`}</span>
-                            </span>
-                            {!act.programada ? (
-                              <span className="hidden w-full md:block">
-                                <Avance hechos={act.l.hechas} total={act.l.paradas} color={color} />
-                              </span>
-                            ) : (
-                              <span className={`hidden text-[11px] md:block ${GRIS}`}>Programada</span>
-                            )}
-                          </span>
-                        ) : hecha ? (
-                          <span className="flex flex-col items-end md:items-start">
-                            <span className="hidden max-w-full truncate text-[13px] font-medium md:block">{hecha.titulo}</span>
-                            <span className="text-[11px] font-semibold text-[#075A3C]">Hecha</span>
-                          </span>
-                        ) : (
-                          <span className={`text-[13px] ${GRIS}`}>{conLabores ? "Sin labor" : "—"}</span>
-                        )
-                      ) : pestana === "porAprobar" ? (
-                        <span className="rounded-full bg-[#FFF3E0] px-2 py-0.5 text-[12px] font-semibold text-[#8A4B00]">Por aprobar</span>
-                      ) : (
-                        <span className={`text-[13px] ${GRIS}`}>{fechaCorta(r.creada)}</span>
-                      )}
-                    </span>
-                    <ChevronRight className="hidden size-4 text-[#A19FB2] md:block" aria-hidden />
-                  </button>
-                </li>
-              );
-            })}
+          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+            {lista.map((r) => (
+              <FilaRuta
+                key={r.id}
+                ruta={r}
+                on={sel?.id === r.id}
+                porId={porId}
+                medida={medir(r)}
+                labor={conLabores ? laborActual(laboresPorRuta[r.id] ?? []) : null}
+                conLabores={conLabores}
+                trabajando={trabajando}
+                onElegir={() => abrir(r)}
+                onEditar={() => editar(r)}
+                onDuplicar={() => duplicar(r)}
+                onArchivar={() => archivar(r, true)}
+                onRestaurar={() => archivar(r, false)}
+                onAprobar={() => aprobar(r)}
+                onBorrar={() => borrar(r)}
+              />
+            ))}
             {lista.length === 0 ? (
-              <li className="px-6 py-14 text-center">
-                <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#ECE8FD] text-[#3A0CE3]">
-                  <Route className="size-6" aria-hidden />
+              <li className="flex flex-col items-center px-6 py-12 text-center">
+                <span className="grid size-11 place-items-center rounded-xl bg-[#efeafe] text-primary">
+                  <Route className="size-5" />
                 </span>
-                <p className="mt-3 text-sm font-semibold">{q ? "Ninguna ruta coincide" : pestana === "porAprobar" ? "No hay rutas por aprobar" : pestana === "archivadas" ? "No hay rutas archivadas" : "Aún no hay rutas"}</p>
-                <p className={`mx-auto mt-1 max-w-[340px] text-xs ${GRIS}`}>Crea un recorrido con los socios de un sector. Sin ruta, se recorren todos por orden alfabético.</p>
-                {pestana === "activas" && !q ? (
-                  <Button onClick={() => setEditando({ id: null, nombre: "", ids: [] })} className="mt-4 h-10 rounded-lg font-semibold">
-                    <Plus className="size-4" />
-                    Nueva ruta
-                  </Button>
-                ) : null}
+                <p className="mt-3 text-[14px] font-semibold">{q ? "Sin resultados" : pestana === "porAprobar" ? "Nada por aprobar" : pestana === "archivadas" ? "Sin rutas archivadas" : "Aún no hay rutas"}</p>
+                <p className="mt-1 text-[13px] text-muted-foreground">
+                  {q ? "Ninguna ruta coincide con la búsqueda." : pestana === "porAprobar" ? "Las rutas que proponga un operador llegan aquí para que las revises." : pestana === "archivadas" ? "Las rutas que archives quedan aquí y puedes reactivarlas." : "Crea un recorrido con los socios de un sector."}
+                </p>
               </li>
             ) : null}
           </ul>
+          <p className="border-t px-4 py-2.5 text-[12px] text-muted-foreground">Se sincronizan con el modo terreno al abrir la app.</p>
+        </section>
 
-          {pestana === "activas" && sinRuta > 0 && activas.length > 0 ? (
-            <button onClick={() => setEditando({ id: null, nombre: "", ids: [] })} className="flex w-full items-center gap-2 border-t border-[#F0EEF6] bg-[#FFFBF3] px-5 py-2.5 text-left text-xs text-[#7A4A00] hover:bg-[#FFF6E8]">
-              <MapPin className="size-3.5 shrink-0" aria-hidden />
-              <span className="flex-1">{sinRuta} {sinRuta === 1 ? "socio no está" : "socios no están"} en ninguna ruta.</span>
-              <span className="shrink-0 font-semibold underline">Crear ruta</span>
-            </button>
-          ) : null}
-        </div>
+        <section aria-label="Mapa" className={cn(TARJETA, "relative min-h-[400px] overflow-hidden bg-[#eef1e8]")}>
+          <div className="absolute inset-0">
+            <MapaRutas rutas={enMapa} selId={sel?.id ?? null} hover={hover} onHover={setHover} onElegir={elegirEnMapa} onMedidas={alMedir} />
+          </div>
+        </section>
 
-        <aside className={`sticky top-4 hidden h-[calc(100vh-32px)] max-h-[860px] min-h-[560px] overflow-hidden rounded-2xl bg-white lg:block ${SOMBRA}`}>
-          {sel ? detalle(sel, false) : <div className={`flex h-full items-center justify-center p-8 text-center text-sm ${GRIS}`}>Elige una ruta para ver su recorrido.</div>}
+        <aside className={cn(TARJETA, "hidden min-h-0 overflow-hidden lg:block @max-4xl:h-[640px]")}>
+          {sel ? detalle(sel, false) : <div className="flex h-full items-center justify-center p-8 text-center text-sm text-muted-foreground">Elige una ruta para ver su recorrido.</div>}
         </aside>
       </div>
 
@@ -527,9 +445,152 @@ export function RutasPagina({
   );
 }
 
+type Medida = { km: number; minutos: number; sinUbicacion: number };
+
+function FilaRuta({
+  ruta: r,
+  on,
+  porId,
+  medida,
+  labor,
+  conLabores,
+  trabajando,
+  onElegir,
+  onEditar,
+  onDuplicar,
+  onArchivar,
+  onRestaurar,
+  onAprobar,
+  onBorrar,
+}: {
+  ruta: RutaVista;
+  on: boolean;
+  porId: Map<string, SocioRuta>;
+  medida: Medida;
+  labor: { l: LaborEnRuta; programada: boolean } | null;
+  conLabores: boolean;
+  trabajando: boolean;
+  onElegir: () => void;
+  onEditar: () => void;
+  onDuplicar: () => void;
+  onArchivar: () => void;
+  onRestaurar: () => void;
+  onAprobar: () => void;
+  onBorrar: () => void;
+}) {
+  const color = colorRuta(r.id);
+  const total = r.socioIds.length;
+  const ubicados = total - medida.sinUbicacion;
+  const conf = r.socioIds.filter((id) => ubicacionPorConfirmar(porId.get(id))).length;
+  const chip = "flex h-5 items-center gap-1 rounded-full px-2 text-[11px] font-semibold";
+  return (
+    <li className={cn("group relative rounded-xl border transition-colors", on ? "border-primary/25 bg-[#f8f6ff]" : "border-transparent hover:bg-muted/50")}>
+      {on ? <span aria-hidden className="absolute top-3 bottom-3 -left-px w-[3px] rounded-r" style={{ background: color }} /> : null}
+      <button type="button" onClick={onElegir} aria-current={on ? "true" : undefined} className="w-full rounded-xl p-3 pr-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+        <span className="flex items-center gap-2.5">
+          <span aria-hidden className="grid size-9 flex-none place-items-center rounded-lg" style={{ background: `${color}18`, color }}>
+            <Route className="size-[18px]" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14.5px] font-semibold">{r.nombre}</span>
+            <span className="block text-[12.5px] text-muted-foreground">
+              {total} {total === 1 ? "socio" : "socios"}
+              {medida.km > 0 ? ` · ${textoKm(medida.km)} · ${textoMinutos(medida.minutos)}` : ""}
+            </span>
+          </span>
+        </span>
+        <span className="mt-3 flex items-center justify-between text-[11.5px] text-muted-foreground">
+          <span>Ubicados con GPS</span>
+          <span className="font-semibold text-foreground">
+            {ubicados}/{total}
+          </span>
+        </span>
+        <span aria-hidden className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted">
+          <span className="h-full" style={{ width: `${total ? ((ubicados - conf) / total) * 100 : 0}%`, background: color }} />
+          <span className="h-full bg-[#e0a100]" style={{ width: `${total ? (conf / total) * 100 : 0}%` }} />
+        </span>
+        <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {medida.sinUbicacion > 0 ? (
+            <span className={cn(chip, "bg-[#fff1d6] text-[#8a5a00]")}>
+              <MapPinOff className="size-3" />
+              {medida.sinUbicacion} sin ubicación
+            </span>
+          ) : null}
+          {conf > 0 ? <span className={cn(chip, "bg-[#fff1d6] text-[#8a5a00]")}>{conf} por confirmar</span> : null}
+          {!r.aprobada ? (
+            <span className={cn(chip, "ml-auto bg-[#fff1d6] text-[#8a5a00]")}>Por aprobar</span>
+          ) : r.archivada || !conLabores ? null : labor && !labor.programada ? (
+            <span className={cn(chip, "ml-auto max-w-full bg-[#e3f9ee] text-[#0b7a46]")}>
+              <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#1faa63]" />
+              <span className="truncate">
+                {textoTipoLabor(labor.l.tipo)} {labor.l.hechas}/{labor.l.paradas}
+              </span>
+            </span>
+          ) : (
+            <span className="ml-auto text-[11.5px] text-muted-foreground">{labor ? `Programada ${fechaCorta(labor.l.fecha)}` : "Sin labor"}</span>
+          )}
+        </span>
+      </button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button type="button" aria-label={`Más acciones de ${r.nombre}`} disabled={trabajando} className="absolute top-3 right-2 grid size-7 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 lg:data-[popup-open]:opacity-100">
+              <Ellipsis className="size-4" />
+            </button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-44">
+          {r.archivada ? (
+            <>
+              <DropdownMenuItem onClick={onRestaurar}>
+                <RotateCcw className="size-4" /> Restaurar
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={onBorrar}>
+                <Trash2 className="size-4" /> Eliminar
+              </DropdownMenuItem>
+            </>
+          ) : !r.aprobada ? (
+            <>
+              <DropdownMenuItem onClick={onAprobar}>
+                <Check className="size-4" /> Aprobar
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onEditar}>
+                <Pencil className="size-4" /> Ajustar
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={onBorrar}>
+                <Trash2 className="size-4" /> Rechazar
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={onEditar}>
+                <Pencil className="size-4" /> Editar ruta
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onDuplicar}>
+                <Copy className="size-4" /> Duplicar
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onArchivar}>
+                <Archive className="size-4" /> Archivar
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
 function Detalle({
   ruta,
   porId,
+  medida,
+  tramos,
+  hover,
+  onHover,
   labores,
   conLabores,
   trabajando,
@@ -549,6 +610,11 @@ function Detalle({
 }: {
   ruta: RutaVista;
   porId: Map<string, SocioRuta>;
+  medida: Medida;
+  /** Metros por los caminos hasta cada socio desde el anterior. */
+  tramos?: Record<string, number>;
+  hover: string | null;
+  onHover: (id: string | null) => void;
   labores: LaborEnRuta[];
   conLabores: boolean;
   trabajando: boolean;
@@ -566,259 +632,248 @@ function Detalle({
   onTomar: () => void;
   onQuitarLabor: (laborId: string) => void;
 }) {
-  const [ver, setVer] = useState<"recorrido" | "labores">("recorrido");
+  const [avance, setAvance] = useState(false);
   const color = colorRuta(ruta.id);
-  const { km, minutos } = medirRuta(ruta.socioIds, porId);
-  const act = conLabores && ruta.aprobada && !ruta.archivada ? laborActual(labores) : null;
+  const conLabor = conLabores && ruta.aprobada && !ruta.archivada;
+  const act = conLabor ? laborActual(labores) : null;
   const editable = !ruta.archivada;
-  const dudosas = ruta.socioIds.filter((id) => ubicacionPorConfirmar(porId.get(id))).length;
   const ids = ruta.socioIds;
+  const dudosas = ids.filter((id) => ubicacionPorConfirmar(porId.get(id))).length;
+  const primero = ids.find((id) => porId.get(id)?.lat != null);
+  const accion = "grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-start gap-3 px-5 pt-5 pb-4">
-        <span aria-hidden className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: color }}>
+      <div className="flex items-start gap-3 border-b p-4">
+        <span aria-hidden className="grid size-11 flex-none place-items-center rounded-xl text-white shadow-sm" style={{ background: color }}>
           <Route className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[18px] leading-tight font-semibold">{ruta.nombre}</h2>
-          <p className={`mt-0.5 text-[13px] ${GRIS}`}>{ruta.archivada ? "Archivada" : !ruta.aprobada ? "Propuesta desde terreno" : ruta.operadorNombre ? `Operador habitual: ${ruta.operadorNombre}` : "Sin operador habitual"}</p>
+          <h2 className="truncate text-[17px] leading-snug font-bold">{ruta.nombre}</h2>
+          <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            {ruta.operadorNombre && ruta.aprobada && !ruta.archivada ? <span className="grid size-[18px] flex-none place-items-center rounded-full bg-[#efeafe] text-[9.5px] font-bold text-primary">{iniciales(ruta.operadorNombre)}</span> : null}
+            <span className="truncate">
+              {ruta.archivada ? "Archivada" : !ruta.aprobada ? "Propuesta desde terreno" : (ruta.operadorNombre ?? "Sin operador")} · creada {fechaCorta(ruta.creada)}
+            </span>
+          </p>
         </div>
         {enHoja ? (
-          <Button type="button" variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9 text-[#5B5970]">
+          <Button type="button" variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9">
             <X className="size-[18px]" />
           </Button>
         ) : null}
       </div>
-      {!ruta.aprobada ? (
-        <p className="mx-5 mb-4 rounded-xl bg-[#FFF6E8] p-3.5 text-[13px] text-[#6B4300]">Revisa el recorrido: al aprobarla queda lista para usar.</p>
-      ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-        <Croquis ruta={ruta} porId={porId} />
-        <dl className="mt-3 grid grid-cols-3 divide-x divide-[#F0EEF6] rounded-xl ring-1 ring-[#F0EEF6]">
-          {[
-            [Users, "Socios", String(ids.length)],
-            [Navigation, "Distancia", km > 0 ? textoKm(km) : "—"],
-            [Clock, "Tiempo est.", textoMinutos(minutos)],
-          ].map(([I, l, v]) => {
-            const Ico = I as typeof Users;
-            return (
-              <div key={l as string} className="px-3 py-2.5">
-                <dt className={`flex items-center gap-1 text-[11px] ${GRIS}`}>
-                  <Ico className="size-3" aria-hidden />
-                  {l as string}
-                </dt>
-                <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{v as string}</dd>
-              </div>
-            );
-          })}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <dl className="grid grid-cols-3 overflow-hidden rounded-xl border">
+          {(
+            [
+              [Users, "Socios", String(ids.length)],
+              [Navigation, "Distancia", medida.km > 0 ? textoKm(medida.km) : "—"],
+              [Clock, "Tiempo est.", textoMinutos(medida.minutos)],
+            ] as const
+          ).map(([Icono, l, v], k) => (
+            <div key={l} className={cn("p-3", k > 0 && "border-l")}>
+              <dt className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                <Icono className="size-3.5" aria-hidden />
+                {l}
+              </dt>
+              <dd className="mt-1 text-[15px] font-bold">{v}</dd>
+            </div>
+          ))}
         </dl>
 
-        {act ? (
-          <div className="mt-3 rounded-xl bg-[#FAFAFD] p-3.5 ring-1 ring-[#F0EEF6]">
-            <button type="button" onClick={() => setVer("labores")} className="flex w-full items-center gap-3 text-left">
-              <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#ECE8FD] text-[#3A0CE3]">
-                <IconoLabor tipo={act.l.tipo} className="size-4" />
+        {conLabor ? (
+          <div className="mt-3 rounded-xl border p-3">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className={cn("grid size-9 flex-none place-items-center rounded-lg", act ? "bg-[#e3f9ee] text-[#0b7a46]" : "bg-muted text-muted-foreground")}>
+                <ClipboardList className="size-[18px]" />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-2 text-[13px]">
-                  <span className="truncate font-semibold">
-                    {act.programada ? "Próxima" : "En curso"}: {act.l.titulo}
+              <div className="min-w-0 flex-1">
+                <p className="text-[11.5px] text-muted-foreground">Labor actual</p>
+                <p className="truncate text-[14px] font-semibold">{act ? act.l.titulo : "Sin labor asignada"}</p>
+              </div>
+              {labores.length > 0 ? (
+                <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" aria-expanded={avance} onClick={() => setAvance((v) => !v)}>
+                  Ver avance
+                </Button>
+              ) : (
+                <Button type="button" size="sm" className="h-8 rounded-lg" disabled={trabajando} onClick={onAsignar}>
+                  Asignar labor
+                </Button>
+              )}
+            </div>
+            {act && !act.programada ? (
+              <div className="mt-3">
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-muted-foreground">Avance</span>
+                  <span className="font-semibold">
+                    {act.l.hechas} de {act.l.paradas}
                   </span>
-                  {act.programada ? (
-                    <span className={`shrink-0 ${GRIS}`}>{fechaCorta(act.l.fecha)}</span>
-                  ) : (
-                    <span className="shrink-0 tabular-nums">
-                      <b>{act.l.hechas}</b>
-                      <span className={GRIS}> de {act.l.paradas}</span>
-                    </span>
-                  )}
-                </span>
-                {!act.programada ? (
-                  <span className="mt-1.5 block">
-                    <Avance hechos={act.l.hechas} total={act.l.paradas} color={color} />
-                  </span>
-                ) : null}
-              </span>
-            </button>
-            {act.l.tipo === "LECTURA" && !act.programada ? (
-              <Button type="button" onClick={onTomar} className="mt-3 h-10 w-full rounded-lg font-semibold">
-                <Gauge className="size-4" />
-                Tomar lecturas
-              </Button>
+                </div>
+                <div className="mt-1">
+                  <Avance hechos={act.l.hechas} total={act.l.paradas} color="#1faa63" />
+                </div>
+              </div>
+            ) : null}
+            {avance && labores.length > 0 ? (
+              <div className="mt-3 border-t pt-2">
+                <ul>
+                  {labores.map((l) => (
+                    <li key={l.id} className="flex items-center gap-2 py-1">
+                      <IconoLabor tipo={l.tipo} className="size-4 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold">
+                          L-{l.numero} · {l.titulo}
+                        </span>
+                        <span className="block text-[11.5px] text-muted-foreground">
+                          {TEXTO_ESTADO_LABOR[l.estado]} · {fechaCorta(l.fecha)} · {l.hechas}/{l.paradas}
+                        </span>
+                      </span>
+                      <button type="button" aria-label={`Quitar ${l.titulo} de la ruta`} disabled={trabajando} onClick={() => onQuitarLabor(l.id)} className={accion}>
+                        <X className="size-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 flex gap-2">
+                  <Button type="button" variant="outline" size="sm" className="h-8 flex-1 rounded-lg" disabled={trabajando} onClick={onAsignar}>
+                    Asignar otra
+                  </Button>
+                  {act && !act.programada && act.l.tipo === "LECTURA" ? (
+                    <Button type="button" size="sm" className="h-8 flex-1 rounded-lg" onClick={onTomar}>
+                      Tomar lecturas
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
             ) : null}
           </div>
         ) : null}
 
-        {dudosas > 0 ? (
-          <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FFF6E8] p-3 text-[13px] text-[#6B4300]">
-            <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              {dudosas} {dudosas === 1 ? "ubicación quedó" : "ubicaciones quedaron"} con poca precisión. El técnico las repite con «Volver a marcar» cuando pase por ahí.
-            </span>
-          </p>
-        ) : null}
-
-        {ruta.aprobada && !ruta.archivada && conLabores && ruta.operadorNombre && labores.length === 0 ? (
-          <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FFF6E8] p-3 text-[13px] text-[#6B4300]">
-            <ClipboardList className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>Sin labores: {ruta.operadorNombre.split(" ")[0]} no verá trabajo en esta ruta.</span>
-          </p>
-        ) : null}
-
-        {ruta.aprobada && !ruta.archivada && conLabores ? (
-          <div role="tablist" className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-[#F4F3F9] p-1">
-            {(
-              [
-                ["recorrido", `Recorrido (${ids.length})`],
-                ["labores", `Labores (${labores.length})`],
-              ] as const
-            ).map(([k, t]) => (
-              <button key={k} role="tab" aria-selected={ver === k} onClick={() => setVer(k)} className={`h-8 rounded-md text-[13px] font-semibold ${ver === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS}`}>
-                {t}
-              </button>
-            ))}
+        {medida.sinUbicacion > 0 || dudosas > 0 ? (
+          <div className="mt-3 flex gap-2.5 rounded-xl border border-[#f1dca8] bg-[#fffaf0] p-3 text-[12.5px] text-[#6b4a0d]">
+            <MapPinOff className="mt-0.5 size-4 flex-none text-[#8a5a00]" />
+            <div>
+              {medida.sinUbicacion > 0 ? (
+                <>
+                  <p className="font-semibold text-[#5c3b00]">
+                    {medida.sinUbicacion} {medida.sinUbicacion === 1 ? "socio aún sin ubicación" : "socios aún sin ubicación"}
+                  </p>
+                  <p className="mt-0.5">No salen en el mapa. Se marcan con GPS la próxima vez que el operador pase por su casa.</p>
+                </>
+              ) : null}
+              {dudosas > 0 ? <p className="mt-0.5">{dudosas === 1 ? "1 ubicación quedó imprecisa" : `${dudosas} ubicaciones quedaron imprecisas`} y conviene marcarla de nuevo.</p> : null}
+            </div>
           </div>
-        ) : (
-          <p className="mt-4 text-[13px] font-semibold">Recorrido ({ids.length})</p>
-        )}
+        ) : null}
 
-        {ver === "recorrido" || !ruta.aprobada || ruta.archivada || !conLabores ? (
-          <>
-            {editable ? <button type="button" onClick={onAgregar} disabled={trabajando} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9BCFB] text-[13px] font-semibold text-[#2A07A8] hover:bg-[#FAF8FF] disabled:opacity-50">
-              <Plus className="size-4" aria-hidden />
+        <div className="mt-5 flex items-center justify-between">
+          <h3 className="text-[13.5px] font-bold">
+            Recorrido <span className="font-medium text-muted-foreground">· {ids.length} paradas</span>
+          </h3>
+          {editable ? (
+            <Button type="button" variant="ghost" size="sm" className="h-8 rounded-lg px-2 text-primary hover:text-primary" disabled={trabajando} onClick={onAgregar}>
+              <Plus className="size-4" />
               Agregar socio
-            </button> : null}
-            <ol className="mt-3">
-              {ids.map((id, i) => {
-                const s = porId.get(id);
-                const mover = (d: number) => {
-                  const c = [...ids];
-                  [c[i], c[i + d]] = [c[i + d], c[i]];
-                  onMover(c);
-                };
-                return (
-                  <li key={id} className="group/p relative flex gap-3 pb-3 last:pb-0">
-                    {i < ids.length - 1 ? <span aria-hidden className="absolute top-7 left-[13px] h-[calc(100%-22px)] w-px bg-[#E6E3F1]" /> : null}
-                    <span className="relative flex size-[27px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: color }}>
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1 pt-0.5">
-                      <p className="flex items-center gap-2 text-[14px] font-semibold">
-                        <span className="truncate">{s?.nombre ?? "Socio"}</span>
-                        {s?.numeroCliente ? <span className={`shrink-0 text-xs font-normal ${GRIS}`}>N° {s.numeroCliente}</span> : null}
+            </Button>
+          ) : null}
+        </div>
+
+        <ol className="mt-1">
+          {ids.map((id, i) => {
+            const s = porId.get(id);
+            const ubicado = s?.lat != null;
+            const metros = tramos?.[id];
+            const mover = (d: number) => {
+              const c = [...ids];
+              [c[i], c[i + d]] = [c[i + d], c[i]];
+              onMover(c);
+            };
+            return (
+              <li key={id}>
+                {metros !== undefined ? <p className="ml-[13px] border-l-2 border-dotted border-[#d5d0ea] py-0.5 pl-[22px] text-[11px] text-muted-foreground">{textoKm(metros / 1000)}</p> : null}
+                <div onMouseEnter={() => ubicado && onHover(id)} onMouseLeave={() => onHover(null)} className={cn("group/p -mx-1.5 flex items-center gap-3 rounded-lg px-1.5 py-1.5", hover === id && "bg-[#f6f3ff]")}>
+                  <span className={cn("grid size-7 flex-none place-items-center rounded-full text-[12px] font-bold", ubicado ? "text-white shadow-sm" : "border-2 border-dashed border-[#d9c28a] bg-white text-[#8a5a00]")} style={ubicado ? { background: color } : undefined}>
+                    {id === primero && i === 0 ? <Flag className="size-3.5" /> : i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-semibold">
+                      {s?.nombre ?? "Socio"}
+                      {s?.numeroCliente ? <span className="ml-1.5 text-[11.5px] font-normal text-muted-foreground">N.º {s.numeroCliente}</span> : null}
+                    </p>
+                    {!ubicado ? (
+                      <p className="flex items-center gap-1 text-[11.5px] text-[#8a5a00]">
+                        <MapPinOff className="size-3" />
+                        Sin ubicación
                       </p>
-                      {s?.lat != null ? (
-                        ubicacionPorConfirmar(s) ? (
-                          <p className="flex items-center gap-1 truncate text-xs font-medium text-[#8A4B00]">
-                            <MapPin className="size-3 shrink-0" aria-hidden />
-                            Por confirmar · error de {s.precision} m
-                          </p>
-                        ) : null
-                      ) : (
-                        <p className="flex items-center gap-1 truncate text-xs font-medium text-[#8A4B00]">
-                          <MapPinOff className="size-3 shrink-0" aria-hidden />
-                          Sin ubicación · se marca en terreno
-                        </p>
-                      )}
-                    </div>
-                    {editable ? <span className="flex shrink-0 items-start opacity-100 lg:opacity-0 lg:group-focus-within/p:opacity-100 lg:group-hover/p:opacity-100">
-                      <button type="button" aria-label={`Subir a ${s?.nombre ?? "socio"}`} disabled={i === 0 || trabajando} onClick={() => mover(-1)} className="flex size-7 items-center justify-center rounded-md text-[#5B5970] hover:bg-[#F4F3F9] disabled:opacity-30">
+                    ) : ubicacionPorConfirmar(s) ? (
+                      <p className="flex items-center gap-1 text-[11.5px] text-[#8a5a00]">
+                        <MapPin className="size-3" />
+                        Por confirmar · ±{s?.precision} m
+                      </p>
+                    ) : (
+                      <p className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                        <MapPin className="size-3" />
+                        {i === 0 ? "Inicio del recorrido" : "Ubicación confirmada"}
+                      </p>
+                    )}
+                  </div>
+                  {editable ? (
+                    <span className="flex shrink-0 lg:hidden lg:group-focus-within/p:flex lg:group-hover/p:flex">
+                      <button type="button" aria-label={`Subir a ${s?.nombre ?? "socio"}`} disabled={i === 0 || trabajando} onClick={() => mover(-1)} className={accion}>
                         <ArrowUp className="size-3.5" />
                       </button>
-                      <button type="button" aria-label={`Bajar a ${s?.nombre ?? "socio"}`} disabled={i === ids.length - 1 || trabajando} onClick={() => mover(1)} className="flex size-7 items-center justify-center rounded-md text-[#5B5970] hover:bg-[#F4F3F9] disabled:opacity-30">
+                      <button type="button" aria-label={`Bajar a ${s?.nombre ?? "socio"}`} disabled={i === ids.length - 1 || trabajando} onClick={() => mover(1)} className={accion}>
                         <ArrowDown className="size-3.5" />
                       </button>
-                      <button type="button" aria-label={`Quitar a ${s?.nombre ?? "socio"}`} disabled={ids.length === 1 || trabajando} onClick={() => onMover(ids.filter((x) => x !== id))} className="flex size-7 items-center justify-center rounded-md text-[#5B5970] hover:bg-[#FDF3F3] hover:text-[#A32020] disabled:opacity-30">
+                      <button type="button" aria-label={`Quitar a ${s?.nombre ?? "socio"}`} disabled={ids.length === 1 || trabajando} onClick={() => onMover(ids.filter((x) => x !== id))} className={accion}>
                         <X className="size-3.5" />
                       </button>
-                    </span> : null}
-                  </li>
-                );
-              })}
-            </ol>
-          </>
-        ) : labores.length ? (
-          <ul className="mt-3 space-y-2">
-            {labores.map((l) => (
-              <li key={l.id} className="flex items-center gap-3 rounded-xl p-3 ring-1 ring-[#F0EEF6]">
-                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#ECE8FD] text-[#3A0CE3]">
-                  <IconoLabor tipo={l.tipo} className="size-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-semibold">
-                    L-{l.numero} · {l.titulo}
-                  </p>
-                  <p className={`truncate text-xs ${GRIS}`}>
-                    {TEXTO_ESTADO_LABOR[l.estado]} · {fechaCorta(l.fecha)}
-                  </p>
-                  {l.estado !== "PROGRAMADA" ? (
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <div className="flex-1">
-                        <Avance hechos={l.hechas} total={l.paradas} color={color} />
-                      </div>
-                      <span className={`text-[11px] tabular-nums ${GRIS}`}>
-                        {l.hechas}/{l.paradas}
-                      </span>
-                    </div>
+                    </span>
                   ) : null}
                 </div>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Quitar ${l.titulo} de la ruta`} disabled={trabajando} onClick={() => onQuitarLabor(l.id)} className="size-8 shrink-0 text-[#A32020]">
-                  <X className="size-4" />
-                </Button>
               </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="mt-3 rounded-xl border border-dashed border-[#D9D4F0] px-4 py-6 text-center">
-            <p className="text-sm font-semibold">Sin labores asignadas</p>
-            <p className={`mt-1 text-xs ${GRIS}`}>Asígnala a una labor para que se haga en cada socio del recorrido.</p>
-          </div>
-        )}
+            );
+          })}
+        </ol>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-[#F0EEF6] bg-[#FAFAFD] px-5 py-3">
+      <div className="flex items-center gap-1 border-t p-3">
         {ruta.archivada ? (
           <>
-            <Button type="button" variant="outline" onClick={onBorrar} disabled={trabajando} className="h-10 rounded-lg border-[#F3D1D1] bg-white font-semibold text-[#A32020] hover:bg-[#FDF3F3]">
+            <Button type="button" variant="outline" onClick={onBorrar} disabled={trabajando} className="h-9 rounded-lg text-[#A32020]">
               <Trash2 className="size-4" />
               Eliminar
             </Button>
-            <Button type="button" onClick={onRestaurar} disabled={trabajando} className="ml-auto h-10 rounded-lg px-4 font-semibold">
+            <Button type="button" onClick={onRestaurar} disabled={trabajando} className="ml-auto h-9 rounded-lg">
               <RotateCcw className="size-4" />
               Restaurar
             </Button>
           </>
         ) : ruta.aprobada ? (
           <>
-            <Button type="button" variant="ghost" size="icon" aria-label="Duplicar ruta" title="Duplicar" disabled={trabajando} onClick={onDuplicar} className="size-10 shrink-0 rounded-lg text-[#46435C]">
+            <Button type="button" variant="ghost" size="icon" aria-label="Duplicar ruta" title="Duplicar ruta" disabled={trabajando} onClick={onDuplicar} className="size-9 rounded-lg">
               <Copy className="size-4" />
             </Button>
-            <Button type="button" variant="ghost" size="icon" aria-label="Archivar ruta" title="Archivar" disabled={trabajando} onClick={onArchivar} className="size-10 shrink-0 rounded-lg text-[#46435C]">
+            <Button type="button" variant="ghost" size="icon" aria-label="Archivar ruta" title="Archivar ruta" disabled={trabajando} onClick={onArchivar} className="size-9 rounded-lg">
               <Archive className="size-4" />
             </Button>
-            <Button type="button" variant="outline" onClick={onEditar} disabled={trabajando} className="ml-auto h-10 rounded-lg border-[#E4E1F0] bg-white font-semibold">
+            <Button type="button" variant="outline" className="ml-auto h-9 rounded-lg" disabled={trabajando} onClick={onEditar}>
               <Pencil className="size-4" />
-              Editar
+              Editar ruta
             </Button>
-            {conLabores ? (
-              <Button type="button" onClick={onAsignar} disabled={trabajando} className="h-10 rounded-lg px-4 font-semibold">
-                <ClipboardList className="size-4" />
-                Asignar labor
-              </Button>
-            ) : null}
           </>
         ) : (
           <>
-            <Button type="button" variant="ghost" onClick={onEditar} disabled={trabajando} className="h-10 rounded-lg font-semibold text-[#46435C]">
+            <Button type="button" variant="ghost" onClick={onEditar} disabled={trabajando} className="h-9 rounded-lg">
               <Pencil className="size-4" />
               Ajustar
             </Button>
-            <Button type="button" variant="outline" onClick={onBorrar} disabled={trabajando} className="ml-auto h-10 rounded-lg border-[#F3D1D1] bg-white font-semibold text-[#A32020] hover:bg-[#FDF3F3]">
+            <Button type="button" variant="outline" onClick={onBorrar} disabled={trabajando} className="ml-auto h-9 rounded-lg text-[#A32020]">
               Rechazar
             </Button>
-            <Button type="button" onClick={onAprobar} disabled={trabajando} className="h-10 rounded-lg px-4 font-semibold">
+            <Button type="button" onClick={onAprobar} disabled={trabajando} className="h-9 rounded-lg">
               {trabajando ? <Loader2 className="animate-spin" /> : <Check className="size-4" />}
               Aprobar
             </Button>

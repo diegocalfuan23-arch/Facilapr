@@ -236,7 +236,7 @@ export function trazarRecorrido(red: RedDeCaminos, paradas: PuntoGeo[]) {
   const enganches = paradas.map((p) => engancharEn(red, p));
   const linea: [number, number][] = [];
   const par = (p: PuntoGeo): [number, number] => [p.lat, p.lng];
-  let largo = 0;
+  const tramos: number[] = [];
   let sinCamino = 0;
   for (let k = 1; k < paradas.length; k++) {
     const [a, b] = [enganches[k - 1], enganches[k]];
@@ -246,14 +246,14 @@ export function trazarRecorrido(red: RedDeCaminos, paradas: PuntoGeo[]) {
       const tramo: [number, number][] = [];
       for (let n = b; n !== -1; n = antes[n]) tramo.push(par(red.nodos[n]));
       linea.push(...tramo.reverse());
-      largo += dist[b] + metros(paradas[k - 1], red.nodos[a]) + metros(paradas[k], red.nodos[b]);
+      tramos.push(dist[b] + metros(paradas[k - 1], red.nodos[a]) + metros(paradas[k], red.nodos[b]));
     } else {
       sinCamino++;
-      largo += metros(paradas[k - 1], paradas[k]);
+      tramos.push(metros(paradas[k - 1], paradas[k]));
     }
     linea.push(par(paradas[k]));
   }
-  return { linea, metros: largo, sinCamino };
+  return { linea, metros: tramos.reduce((s, m) => s + m, 0), tramos, sinCamino };
 }
 
 /**
