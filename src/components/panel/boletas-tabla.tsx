@@ -322,6 +322,8 @@ export function BoletasTabla({
 
   // Boletas cuyo mensaje se está mandando por la API en este momento.
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
+  const [enLote, setEnLote] = useState(false);
+  const detenerLote = useRef(false);
 
   function marcarEnviada(id: string) {
     setEnviadas((prev) => {
@@ -372,13 +374,21 @@ export function BoletasTabla({
     );
     let salieron = 0;
     let sinCupo = false;
+    detenerLote.current = false;
+    setEnLote(true);
     for (const b of pendientes) {
+      if (detenerLote.current) break;
       const r = await enviarPorApi(b, false);
       if (r === "sinCupo") {
         sinCupo = true;
         break;
       }
       if (r) salieron++;
+    }
+    setEnLote(false);
+    if (detenerLote.current) {
+      toast.info(`Envío detenido: ${salieron} enviadas`);
+      return;
     }
     const fallaron = pendientes.length - salieron;
     if (sinCupo) toast.info(`${salieron} enviadas. Se acabaron los mensajes automáticos de este mes: el resto se envía a mano, una por una.`);
@@ -922,7 +932,12 @@ export function BoletasTabla({
 
       <EnviarWhatsAppDialog
         abierto={paraEnviar !== null}
-        onAbiertoChange={(v) => !v && setParaEnviar(null)}
+        onAbiertoChange={(v) => {
+          if (v) return;
+          // Cerrar la ventana también corta el envío en lote.
+          detenerLote.current = true;
+          setParaEnviar(null);
+        }}
         boletas={paraEnviar ?? []}
         enviadas={enviadas}
         onEnviar={enviarPorWhatsApp}
@@ -934,6 +949,10 @@ export function BoletasTabla({
         vencidaActiva={vencidaActiva}
         enviando={enviando}
         onEnviarTodas={enviarTodas}
+        enLote={enLote}
+        onDetener={() => {
+          detenerLote.current = true;
+        }}
       />
 
       <Dialog
@@ -1255,6 +1274,8 @@ function EnviarWhatsAppDialog({
   vencidaActiva,
   enviando,
   onEnviarTodas,
+  enLote,
+  onDetener,
 }: {
   abierto: boolean;
   onAbiertoChange: (v: boolean) => void;
@@ -1270,6 +1291,8 @@ function EnviarWhatsAppDialog({
   vencidaActiva: boolean;
   enviando: Set<string>;
   onEnviarTodas: (lista: BoletaFila[]) => void;
+  enLote: boolean;
+  onDetener: () => void;
 }) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [editarMensaje, setEditarMensaje] = useState(false);
@@ -1459,9 +1482,14 @@ function EnviarWhatsAppDialog({
           <Button variant="outline" onClick={() => onAbiertoChange(false)}>
             Cerrar
           </Button>
+          {enLote && (
+            <Button variant="destructive" onClick={onDetener}>
+              Detener
+            </Button>
+          )}
           {automatico && !unica && porEnviar > 0 && (
             <Button
-              disabled={enviando.size > 0}
+              disabled={enLote || enviando.size > 0}
               onClick={() => onEnviarTodas(conTelefono)}
             >
               {enviando.size > 0 ? <Loader2 className="animate-spin" /> : <MessageCircle />}
