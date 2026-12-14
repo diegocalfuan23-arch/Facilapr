@@ -70,7 +70,7 @@ type Anotado = { resultado: string; cuando: number };
 
 type Vista = "labor" | "tareas" | "ruta" | "historial";
 
-const TITULOS: Record<Vista, string> = { labor: "Labor actual", tareas: "Tareas de hoy", ruta: "Ruta", historial: "Historial" };
+const TITULOS: Record<Vista, string> = { labor: "Tarea actual", tareas: "Tareas de hoy", ruta: "Ruta", historial: "Historial" };
 
 const clave = (socioId: string, periodo: string) => `${socioId}|${periodo}`;
 const claveLectura = (socioId: string) => `lec:${socioId}`;
@@ -698,7 +698,7 @@ export function LecturaForm({
             <div className="flex flex-none rounded-xl bg-muted p-1" role="tablist" aria-label="Vista" data-tour="ter-nav">
               {(
                 [
-                  ["labor", "Labor actual", Droplet],
+                  ["labor", "Tarea actual", Droplet],
                   ["historial", "Historial", History],
                 ] as const
               ).map(([id, texto, Icono]) => {
@@ -749,7 +749,7 @@ export function LecturaForm({
         <nav aria-label="Modo terreno" data-tour="ter-nav" className="grid flex-none grid-cols-4 border-t border-border bg-white pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-[11px] font-semibold">
           {(
             [
-              ["labor", "Labor", Droplet],
+              ["labor", "Actual", Droplet],
               ["tareas", "Tareas", ListTodo],
               ["ruta", "Ruta", IconoMapa],
               ["historial", "Historial", History],

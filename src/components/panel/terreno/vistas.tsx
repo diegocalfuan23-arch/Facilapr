@@ -132,7 +132,7 @@ export function VistaRuta({
                 {tipo.label} · {t.direccion}
               </p>
               <p className={cn("mt-1 text-xs font-semibold", t.estado === "hecha" ? "text-[#0b7a46]" : t.estado === "no-realizada" ? "text-[#b3122e]" : t.estado === "saltada" ? "text-[#8a5a00]" : t.key === actual ? "text-primary" : "text-muted-foreground")}>
-                {t.resultado ?? (t.estado === "hecha" ? "Hecha" : t.estado === "saltada" ? "La saltaste. Sigue pendiente" : t.key === actual ? "Es tu labor actual" : (t.contexto ?? "Pendiente"))}
+                {t.resultado ?? (t.estado === "hecha" ? "Hecha" : t.estado === "saltada" ? "La saltaste. Sigue pendiente" : t.key === actual ? "Es tu tarea actual" : (t.contexto ?? "Pendiente"))}
               </p>
             </div>
           </div>
