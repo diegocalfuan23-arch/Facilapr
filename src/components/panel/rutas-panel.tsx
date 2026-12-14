@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { useConfirmar } from "@/components/ui/confirmar";
 import { ordenarPorCercania, type RutaVista } from "@/lib/rutas-comun";
+import { ordenPorCaminos, redDeCaminos } from "@/lib/caminos";
 
 const GRIS = "text-[#5B5970]";
 
@@ -282,6 +283,29 @@ export function Editor({
 
   const hayUbicacion = socios.some((s) => s.lat != null);
 
+  const [ordenando, setOrdenando] = useState(false);
+  /** Ordena por los caminos del sector; si no se pueden bajar, en línea recta. */
+  async function acortarRecorrido() {
+    const ubicados = ids.flatMap((id) => {
+      const s = porId.get(id);
+      return s?.lat != null && s.lng != null ? [{ id, lat: s.lat, lng: s.lng }] : [];
+    });
+    if (ubicados.length < 2) return;
+    setOrdenando(true);
+    try {
+      const red = await redDeCaminos(ubicados);
+      const orden = ordenPorCaminos(red, ubicados).map((i) => ubicados[i].id);
+      // Los que no tienen ubicación quedan al final, en su orden.
+      setIds((l) => [...orden.filter((id) => l.includes(id)), ...l.filter((id) => !orden.includes(id))]);
+      toast.success("Ordenada por los caminos del sector");
+    } catch {
+      setIds((l) => ordenarPorCercania(l, socios));
+      toast.message("Sin los caminos del sector: quedó ordenada en línea recta.");
+    } finally {
+      setOrdenando(false);
+    }
+  }
+
   function guardar() {
     iniciar(async () => {
       const r = await guardarRuta(inicial.id, nombre, ids, operadores ? operadorId || null : undefined);
@@ -342,9 +366,9 @@ export function Editor({
         </div>
 
         {hayUbicacion && ids.length > 1 ? (
-          <button type="button" onClick={() => setIds((l) => ordenarPorCercania(l, socios))} className="-mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline">
+          <button type="button" disabled={ordenando} onClick={() => void acortarRecorrido()} className="-mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A07A8] hover:underline disabled:opacity-60">
             <MapPin className="size-3.5" aria-hidden />
-            Ordenar por cercanía
+            {ordenando ? "Ordenando…" : "Acortar recorrido"}
           </button>
         ) : null}
 

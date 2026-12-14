@@ -16,6 +16,8 @@ const CACHE = "facilapr-terreno-v1";
 // Los cuadritos del mapa que ya se vieron (o se guardaron con «Guardar mapa»): son públicos y no cambian a menudo, así
 // que sobreviven al cierre de sesión. Se limitan para no llenar el teléfono.
 const CACHE_MAPA = "facilapr-mapa-v1";
+// Los caminos del sector de cada ruta (ver lib/caminos.ts).
+const CACHE_CAMINOS = "facilapr-caminos-v1";
 const MAX_TESELAS = 1500;
 const SERVIDORES_MAPA = ["tile.openstreetmap.org", "server.arcgisonline.com"];
 
@@ -33,7 +35,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((claves) =>
-        Promise.all(claves.filter((c) => c !== CACHE && c !== CACHE_MAPA).map((c) => caches.delete(c)))
+        Promise.all(claves.filter((c) => c !== CACHE && c !== CACHE_MAPA && c !== CACHE_CAMINOS).map((c) => caches.delete(c)))
       )
       .then(() => self.clients.claim())
   );

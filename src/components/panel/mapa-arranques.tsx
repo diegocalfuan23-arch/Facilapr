@@ -11,6 +11,7 @@ import "leaflet/dist/leaflet.css";
 import { Download, Layers, LocateFixed } from "lucide-react";
 import type { Punto } from "@/lib/arranques-comun";
 import { guardarTeselas, teselasDeLimites } from "@/lib/mapa-offline";
+import { redDeCaminos, trazarRecorrido } from "@/lib/caminos";
 
 export type ArranqueMapa = { id: string; nombre: string; lat: number | null; lng: number | null; titular: string | null };
 
@@ -273,21 +274,50 @@ export function MapaRuta({ puntos, onElegir, alto = 220 }: { puntos: PuntoRuta[]
     return () => navigator.geolocation.clearWatch(id);
   }, []);
   const centro = puntos[0] ?? CENTRO_POR_DEFECTO;
+
+  // La línea por los caminos se calcula aparte; mientras tanto, o si no se puede, va de casa en casa en recto.
+  const clave = clavePuntos(puntos);
+  const [trazo, setTrazo] = useState<({ clave: string } & ReturnType<typeof trazarRecorrido>) | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    const paradas = clave.split("|").map((t) => {
+      const [lat, lng] = t.split(",").map(Number);
+      return { lat, lng };
+    });
+    if (paradas.length < 2) return;
+    redDeCaminos(paradas)
+      .then((red) => vigente && setTrazo({ clave, ...trazarRecorrido(red, paradas) }))
+      .catch((e) => console.warn("Ruta por caminos:", e));
+    return () => {
+      vigente = false;
+    };
+  }, [clave]);
+  const porCaminos = trazo?.clave === clave ? trazo : null;
+
   return (
     <div className="relative isolate overflow-hidden rounded-xl border border-[#ECEAF4]" style={{ height: alto }}>
       <MapContainer center={[centro.lat, centro.lng]} zoom={16} scrollWheelZoom className="size-full" style={{ background: "#EEF0F4" }}>
         {/* En el campo el satélite no siempre tiene el último nivel: se agranda el anterior en vez de quedar en blanco. */}
-        <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} maxNativeZoom={17} maxZoom={19} />
+        <TileLayer key={capa} url={CAPAS[capa].url} attribution={`${CAPAS[capa].attr} · Caminos: OpenFreeMap, &copy; OpenStreetMap`} maxNativeZoom={17} maxZoom={19} />
         <SinPrefijo />
-        <Polyline positions={puntos.map((p) => [p.lat, p.lng] as [number, number])} pathOptions={{ color: "#3A0CE3", weight: 3, dashArray: "6 8" }} />
+        {porCaminos ? (
+          <Polyline positions={porCaminos.linea} pathOptions={{ color: "#3A0CE3", weight: 4 }} />
+        ) : (
+          <Polyline positions={puntos.map((p) => [p.lat, p.lng] as [number, number])} pathOptions={{ color: "#3A0CE3", weight: 3, dashArray: "6 8" }} />
+        )}
         {puntos.map((p) => (
           <Marker key={p.n} position={[p.lat, p.lng]} icon={numero(p)} eventHandlers={{ click: () => onElegir(p.n) }} />
         ))}
         {yo ? <CircleMarker center={[yo.lat, yo.lng]} radius={7} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2F6BFF", fillOpacity: 1 }} /> : null}
         {/* Se encuadra en la ruta, no en quien mira: desde la oficina puede estar muy lejos. */}
-        <EncuadrarUnaVez clave={clavePuntos(puntos)} puntos={puntos} />
+        <EncuadrarUnaVez clave={clave} puntos={puntos} />
       </MapContainer>
       <SelectorCapa capa={capa} onCambio={setCapa} />
+      {porCaminos ? (
+        <span className="absolute bottom-5 left-2 z-[500] rounded-lg bg-white/95 px-2.5 py-1 text-xs font-semibold text-[#15132B] shadow-md">
+          {(porCaminos.metros / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} km{porCaminos.sinCamino > 0 ? " aprox." : " por camino"}
+        </span>
+      ) : null}
     </div>
   );
 }

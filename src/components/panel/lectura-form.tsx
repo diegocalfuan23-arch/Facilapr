@@ -678,8 +678,8 @@ export function LecturaForm({
   );
 
   return (
-    <div className="fixed inset-0 z-40 md:relative md:inset-auto md:z-auto md:grid md:place-items-center lg:-m-6 lg:-mb-28 lg:h-[calc(100dvh-56px)]">
-    <div ref={medirAncho} className="relative flex size-full flex-col overflow-hidden bg-[#f4f3fa] md:h-[calc(100dvh-104px)] md:min-h-[640px] md:max-w-[430px] md:rounded-[28px] md:border md:border-border lg:h-full lg:min-h-0 lg:max-w-none lg:rounded-none lg:border-0">
+    <div className="fixed inset-0 z-40 md:relative md:inset-auto md:z-auto md:grid md:place-items-center lg:-m-6 lg:-mb-28 lg:block lg:h-[calc(100dvh-56px)] lg:overflow-hidden">
+    <div ref={medirAncho} className="relative flex size-full min-w-0 flex-col overflow-hidden bg-[#f4f3fa] md:h-[calc(100dvh-104px)] md:min-h-[640px] md:max-w-[430px] md:rounded-[28px] md:border md:border-border lg:h-full lg:min-h-0 lg:max-w-none lg:rounded-none lg:border-0">
       <header className="flex-none bg-white">
         <div className="flex items-center gap-2.5 px-4 pt-[calc(12px+env(safe-area-inset-top))] pb-3">
           {/* En el computador el menú ya está en la barra del panel. */}
