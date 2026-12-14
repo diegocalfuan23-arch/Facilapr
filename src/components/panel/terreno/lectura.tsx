@@ -108,6 +108,11 @@ export function LecturaLabor({
   const [motivoCambio, setMotivoCambio] = useState<string | null>(null);
   const [hoja, setHoja] = useState<"obs" | "medidor" | null>(null);
   const [teclado, setTeclado] = useState(false);
+  const zonaNumero = useRef<HTMLDivElement>(null);
+  // Al abrir el teclado queda menos alto: se corre la ficha para que no se esconda lo que se está anotando.
+  useEffect(() => {
+    if (teclado) zonaNumero.current?.scrollIntoView({ block: "nearest" });
+  }, [teclado]);
   const formulario = useRef<HTMLFormElement>(null);
 
   const anterior = socio.anterior;
@@ -186,6 +191,7 @@ export function LecturaLabor({
   });
 
   const largo = Math.max(5, valor.length);
+  const baja = tecladoAPedido ? "h-10 text-xl" : undefined;
 
   return (
     <form ref={formulario} action={accion} onSubmit={alEnviar} className="flex min-h-0 flex-1 flex-col">
@@ -223,53 +229,56 @@ export function LecturaLabor({
             </div>
           </div>
 
-          <div className={cn("mt-3 flex justify-center", sinAcceso && "opacity-40")} role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
-            <button
-              type="button"
-              disabled={!tecladoAPedido || sinAcceso}
-              aria-expanded={tecladoAPedido ? teclado : undefined}
-              aria-label={teclado ? "Ocultar teclado" : "Mostrar teclado"}
-              onClick={() => setTeclado((t) => !t)}
-              className="flex gap-1.5 rounded-2xl bg-[#ECE8FD]/70 p-1.5 ring-1 ring-[#e2ddfb] enabled:cursor-pointer enabled:hover:ring-primary"
-            >
-              {Array.from({ length: largo }, (_, i) => {
-                const c = valor.padStart(largo, " ")[i];
-                const ultimo = i === largo - 1 && valor.length > 0;
-                return (
-                  <span
-                    key={i}
-                    aria-hidden
-                    className={cn(
-                      "grid h-[clamp(38px,5.4dvh,46px)] place-items-center rounded-xl text-2xl font-extrabold tabular-nums",
-                      largo > 5 ? "w-8" : "w-10",
-                      c === " " ? "bg-white/70 text-[#cfc9f3]" : ultimo ? "bg-primary text-white" : "bg-white"
-                    )}
-                  >
-                    {c === " " ? "0" : c}
-                  </span>
-                );
-              })}
-            </button>
+          {/* Lo anterior va arriba del número: al abrir el teclado se ven juntos. */}
+          <div ref={zonaNumero}>
+            <div className="mt-2.5 grid grid-cols-3 border-y border-border py-2 text-center text-xs">
+              <div>
+                <p className="text-muted-foreground">{cambio ? "Inicial nuevo" : "Anterior"}</p>
+                <p className="text-base font-bold">{cambio ? ini : anterior ? miles(anterior.valor) : "—"}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Consumo</p>
+                <p className={cn("flex items-center justify-center gap-1 text-base font-bold", tono === "ok" && "text-[#0b7a46]", tono === "warn" && "text-[#a86a00]", tono === "bad" && "text-[#b3122e]")}>
+                  {consumo === null || consumo < 0 ? "—" : `${miles(consumo)} m³`}
+                  {tono === "ok" && <Check className="size-4" strokeWidth={3} aria-hidden />}
+                  {(tono === "warn" || tono === "bad") && <AlertTriangle className="size-4" aria-hidden />}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Promedio</p>
+                <p className="text-base font-bold">{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</p>
+              </div>
+            </div>
+            <div className={cn("mt-3 flex justify-center", sinAcceso && "opacity-40")} role="status" aria-label={`Lectura ${valor || "sin escribir"}`}>
+              <button
+                type="button"
+                disabled={!tecladoAPedido || sinAcceso}
+                aria-expanded={tecladoAPedido ? teclado : undefined}
+                aria-label={teclado ? "Ocultar teclado" : "Mostrar teclado"}
+                onClick={() => setTeclado((t) => !t)}
+                className="flex gap-1.5 rounded-2xl bg-[#ECE8FD]/70 p-1.5 ring-1 ring-[#e2ddfb] enabled:cursor-pointer enabled:hover:ring-primary"
+              >
+                {Array.from({ length: largo }, (_, i) => {
+                  const c = valor.padStart(largo, " ")[i];
+                  const ultimo = i === largo - 1 && valor.length > 0;
+                  return (
+                    <span
+                      key={i}
+                      aria-hidden
+                      className={cn(
+                        "grid h-[clamp(38px,5.4dvh,46px)] place-items-center rounded-xl text-2xl font-extrabold tabular-nums",
+                        largo > 5 ? "w-8" : "w-10",
+                        c === " " ? "bg-white/70 text-[#cfc9f3]" : ultimo ? "bg-primary text-white" : "bg-white"
+                      )}
+                    >
+                      {c === " " ? "0" : c}
+                    </span>
+                  );
+                })}
+              </button>
+            </div>
           </div>
 
-          <div className="mt-2.5 grid grid-cols-3 border-t border-border pt-2.5 text-center text-xs">
-            <div>
-              <p className="text-muted-foreground">{cambio ? "Inicial nuevo" : "Anterior"}</p>
-              <p className="text-base font-bold">{cambio ? ini : anterior ? miles(anterior.valor) : "—"}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Consumo</p>
-              <p className={cn("flex items-center justify-center gap-1 text-base font-bold", tono === "ok" && "text-[#0b7a46]", tono === "warn" && "text-[#a86a00]", tono === "bad" && "text-[#b3122e]")}>
-                {consumo === null || consumo < 0 ? "—" : `${miles(consumo)} m³`}
-                {tono === "ok" && <Check className="size-4" strokeWidth={3} aria-hidden />}
-                {(tono === "warn" || tono === "bad") && <AlertTriangle className="size-4" aria-hidden />}
-              </p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Promedio</p>
-              <p className="text-base font-bold">{socio.promedio != null ? `${miles(socio.promedio)} m³` : "—"}</p>
-            </div>
-          </div>
           {bloqueado && <p className="mt-1.5 text-center text-xs font-medium text-[#b3122e]">Ya tiene una lectura por revisar en {formatearPeriodo(periodo)}.</p>}
           {tono === "bad" && <p className="mt-1.5 text-center text-xs font-medium text-[#b3122e]">Es menor que la lectura anterior. Revisa el número.</p>}
           {tono === "warn" && <p className="mt-1.5 text-center text-xs font-medium text-[#8a5a00]">Consumo alto: más del doble de su promedio.{foto ? "" : " Toma una foto."}</p>}
@@ -306,19 +315,19 @@ export function LecturaLabor({
       </div>
 
       <div className="rounded-t-[28px] bg-white px-3 pt-2.5 pb-2 shadow-[0_-14px_34px_-26px_rgb(29_15_134/.55)] lg:mb-4 lg:rounded-[28px] lg:p-3 lg:mx-auto lg:w-full lg:max-w-[640px]">
-        <p className="mb-2 hidden text-center text-xs text-muted-foreground lg:block">Escribe con tu teclado o toca el número. Enter registra, Esc borra.</p>
+        <p className={cn("mb-2 hidden text-center text-xs text-muted-foreground", !teclado && "lg:block")}>Escribe con tu teclado o toca el número. Enter registra, Esc borra.</p>
         {!sinAcceso && (!tecladoAPedido || teclado) && (
           <div className="grid grid-cols-3 gap-1.5 [@media(max-height:800px)]:gap-1">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => (
-              <Tecla key={n} onClick={() => tecla(n)}>
+              <Tecla key={n} className={baja} onClick={() => tecla(n)}>
                 {n}
               </Tecla>
             ))}
-            <Tecla onClick={() => cambiar("", obs)} aria-label="Borrar todo" className="bg-transparent text-base font-semibold text-muted-foreground">
+            <Tecla onClick={() => cambiar("", obs)} aria-label="Borrar todo" className={cn("bg-transparent text-base font-semibold text-muted-foreground", baja)}>
               Borrar
             </Tecla>
-            <Tecla onClick={() => tecla("0")}>0</Tecla>
-            <Tecla onClick={() => cambiar(valor.slice(0, -1), obs)} aria-label="Borrar último dígito" className="bg-transparent text-muted-foreground">
+            <Tecla className={baja} onClick={() => tecla("0")}>0</Tecla>
+            <Tecla onClick={() => cambiar(valor.slice(0, -1), obs)} aria-label="Borrar último dígito" className={cn("bg-transparent text-muted-foreground", baja)}>
               <Delete className="size-6" strokeWidth={1.8} />
             </Tecla>
           </div>
