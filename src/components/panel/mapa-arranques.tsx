@@ -144,6 +144,32 @@ export function MapaArranque({ punto, editable, onElegir, alto = 180 }: { punto?
   );
 }
 
+/** Para marcar un punto a mano: se toca el mapa; `ir` lo lleva hasta un resultado de la búsqueda. */
+export function MapaUbicar({ punto, ir, cerca, onElegir }: { punto?: Punto; ir?: Punto; cerca?: Punto; onElegir: (p: Punto) => void }) {
+  const [capa, setCapa] = useState<keyof typeof CAPAS>("satelite");
+  const centro = punto ?? cerca ?? CENTRO_POR_DEFECTO;
+  return (
+    <div className="relative isolate h-80 shrink-0 cursor-crosshair overflow-hidden rounded-xl border border-[#ECEAF4]">
+      <MapContainer center={[centro.lat, centro.lng]} zoom={punto ? 17 : 14} className="size-full" style={{ background: "#EEF0F4" }}>
+        <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} />
+        <SinPrefijo />
+        {punto ? <Marker position={[punto.lat, punto.lng]} icon={pin()} /> : null}
+        <IrA punto={ir} />
+        <AlTocar onTocar={onElegir} />
+      </MapContainer>
+      <SelectorCapa capa={capa} onCambio={setCapa} />
+    </div>
+  );
+}
+
+function IrA({ punto }: { punto?: Punto }) {
+  const map = useMap();
+  useEffect(() => {
+    if (punto) map.setView([punto.lat, punto.lng], 17);
+  }, [map, punto]);
+  return null;
+}
+
 /**
  * El mapa de quien sale a terreno: su posición en vivo (punto azul con el margen de error del GPS) y, si el socio tiene
  * ubicación, su casa y una línea hasta ella. Se acerca a los dos al abrirse, pero no se mueve solo después: no le

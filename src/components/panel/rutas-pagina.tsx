@@ -9,6 +9,7 @@ import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock,
 import { aprobarRuta, archivarRuta, asignarLaborARuta, consultarRutas, eliminarRuta, guardarRuta, quitarLaborDeRuta, type DatosRutas, type ResultadoRuta } from "@/app/panel/lecturas/rutas-actions";
 import { Editor, guardarRutaElegida, type SocioRuta } from "@/components/panel/rutas-panel";
 import { LaborDialog } from "@/components/panel/labor-dialog";
+import { UbicarDialog } from "@/components/panel/ubicar-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -127,7 +128,10 @@ export function RutasPagina({
   }
   const conRuta = (id: string, f: (r: RutaVista) => RutaVista) => (d: DatosRutas) => ({ ...d, rutas: d.rutas.map((r) => (r.id === id ? f(r) : r)) });
 
-  const porId = useMemo(() => new Map(socios.map((s) => [s.id, s])), [socios]);
+  // Lo recién marcado se ve al instante, sin esperar a que la página vuelva del servidor.
+  const [marcadas, setMarcadas] = useState<Record<string, { lat: number; lng: number; precision: number }>>({});
+  const [ubicando, setUbicando] = useState<string | null>(null);
+  const porId = useMemo(() => new Map(socios.map((s) => [s.id, { ...s, ...marcadas[s.id] }])), [socios, marcadas]);
   const opciones: RutaOpcion[] = rutas.filter((r) => r.aprobada && !r.archivada).map((r) => ({ id: r.id, nombre: r.nombre }));
   const activas = rutas.filter((r) => r.aprobada && !r.archivada);
   const porAprobar = rutas.filter((r) => !r.aprobada);
@@ -168,6 +172,11 @@ export function RutasPagina({
     const km = medidas[r.id] ? medidas[r.id].metros / 1000 : recta.km;
     return { km, minutos: Math.round(r.socioIds.length * 6 + km * 4), sinUbicacion: recta.sinUbicacion };
   }
+
+  const puntoDe = (id: string) => {
+    const s = porId.get(id);
+    return s?.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
+  };
 
   function abrir(r: RutaVista) {
     setSelId(r.id);
@@ -231,6 +240,10 @@ export function RutasPagina({
       enHoja={enHoja}
       onCerrar={() => setHoja(false)}
       onMover={(ids) => cambiarSocios(r, ids)}
+      onUbicar={(id) => {
+        setHoja(false);
+        setUbicando(id);
+      }}
       onAgregar={() => {
         setHoja(false);
         setAgregando(r);
@@ -396,6 +409,19 @@ export function RutasPagina({
             }} />
           </DialogContent>
         </Dialog>
+      ) : null}
+
+      {ubicando && porId.get(ubicando) ? (
+        <UbicarDialog
+          socio={{ id: ubicando, nombre: porId.get(ubicando)!.nombre, punto: puntoDe(ubicando) }}
+          cerca={(sel?.socioIds ?? []).map(puntoDe).find(Boolean)}
+          onCerrar={() => setUbicando(null)}
+          onGuardada={(p) => {
+            setMarcadas((m) => ({ ...m, [ubicando]: p }));
+            setUbicando(null);
+            router.refresh();
+          }}
+        />
       ) : null}
 
       {agregando ? (
@@ -597,6 +623,7 @@ function Detalle({
   enHoja,
   onCerrar,
   onMover,
+  onUbicar,
   onAgregar,
   onEditar,
   onArchivar,
@@ -621,6 +648,7 @@ function Detalle({
   enHoja: boolean;
   onCerrar: () => void;
   onMover: (ids: string[]) => void;
+  onUbicar: (socioId: string) => void;
   onAgregar: () => void;
   onEditar: () => void;
   onArchivar: () => void;
@@ -760,7 +788,7 @@ function Detalle({
                   <p className="font-semibold text-[#5c3b00]">
                     {medida.sinUbicacion} {medida.sinUbicacion === 1 ? "socio aún sin ubicación" : "socios aún sin ubicación"}
                   </p>
-                  <p className="mt-0.5">No salen en el mapa. Se marcan con GPS la próxima vez que el operador pase por su casa.</p>
+                  <p className="mt-0.5">No salen en el mapa.</p>
                 </>
               ) : null}
               {dudosas > 0 ? <p className="mt-0.5">{dudosas === 1 ? "1 ubicación quedó imprecisa" : `${dudosas} ubicaciones quedaron imprecisas`} y conviene marcarla de nuevo.</p> : null}
@@ -803,15 +831,15 @@ function Detalle({
                       {s?.numeroCliente ? <span className="ml-1.5 text-[11.5px] font-normal text-muted-foreground">N.º {s.numeroCliente}</span> : null}
                     </p>
                     {!ubicado ? (
-                      <p className="flex items-center gap-1 text-[11.5px] text-[#8a5a00]">
+                      <button type="button" onClick={() => onUbicar(id)} className="flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline">
                         <MapPinOff className="size-3" />
-                        Sin ubicación
-                      </p>
+                        Marcar ubicación
+                      </button>
                     ) : ubicacionPorConfirmar(s) ? (
-                      <p className="flex items-center gap-1 text-[11.5px] text-[#8a5a00]">
+                      <button type="button" onClick={() => onUbicar(id)} className="flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline">
                         <MapPin className="size-3" />
-                        Por confirmar · ±{s?.precision} m
-                      </p>
+                        Corregir · ±{s?.precision} m
+                      </button>
                     ) : (
                       <p className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
                         <MapPin className="size-3" />
