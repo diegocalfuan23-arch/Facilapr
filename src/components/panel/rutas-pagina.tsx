@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, Users, X, Loader2 } from "lucide-react";
@@ -16,6 +17,11 @@ import { useConfirmar } from "@/components/ui/confirmar";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
+
+const MapaRutas = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaRutas), {
+  ssr: false,
+  loading: () => <div className="h-[360px] animate-pulse rounded-xl bg-[#ECEAF4]" />,
+});
 
 const GRIS = "text-[#5B5970]";
 const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
@@ -146,6 +152,24 @@ export function RutasPagina({
   const lista = (pestana === "activas" ? activas : pestana === "porAprobar" ? porAprobar : archivadas).filter((r) => !buscado || sinTildes(r.nombre).includes(buscado));
   const sel = lista.find((r) => r.id === selId) ?? lista[0] ?? null;
 
+  // Las rutas activas sobre un mismo mapa, con los socios que tienen ubicación.
+  const enMapa = activas
+    .map((r) => ({
+      id: r.id,
+      color: colorRuta(r.id),
+      puntos: r.socioIds.flatMap((id) => {
+        const s = porId.get(id);
+        return s?.lat != null && s.lng != null ? [{ lat: s.lat, lng: s.lng }] : [];
+      }),
+    }))
+    .filter((r) => r.puntos.length > 0);
+
+  function elegirEnMapa(id: string) {
+    setPestana("activas");
+    setQ("");
+    setSelId(id);
+  }
+
   function abrir(r: RutaVista) {
     setSelId(r.id);
     if (window.matchMedia("(max-width: 1023px)").matches) setHoja(true);
@@ -274,6 +298,23 @@ export function RutasPagina({
           </>
         ) : null}
       </div>
+
+      {activas.length > 0 ? (
+        <div className={`mt-4 rounded-2xl bg-white p-3 ${SOMBRA}`}>
+          {enMapa.length > 0 ? <MapaRutas rutas={enMapa} sel={sel?.id ?? null} onElegir={elegirEnMapa} /> : <p className={`py-6 text-center text-sm ${GRIS}`}>Aún no hay socios ubicados en las rutas.</p>}
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {activas.map((r) => (
+              <li key={r.id}>
+                <button type="button" aria-pressed={sel?.id === r.id} onClick={() => elegirEnMapa(r.id)} className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] ${sel?.id === r.id ? "border-[#3A0CE3] bg-[#F8F6FF]" : "border-[#E4E1F0]"}`}>
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorRuta(r.id) }} />
+                  <span className="font-semibold">{r.nombre}</span>
+                  <span className={GRIS}>{r.operadorNombre ?? "Sin operador"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className={`min-w-0 overflow-hidden rounded-2xl bg-white ${SOMBRA}`}>

@@ -321,3 +321,58 @@ export function MapaRuta({ puntos, onElegir, alto = 220 }: { puntos: PuntoRuta[]
     </div>
   );
 }
+
+export type RutaEnMapa = { id: string; color: string; puntos: Punto[] };
+
+/** Todas las rutas a la vez, cada una de su color y siguiendo los caminos; la elegida, más gruesa. */
+export function MapaRutas({ rutas, sel, onElegir, alto = 360 }: { rutas: RutaEnMapa[]; sel: string | null; onElegir: (id: string) => void; alto?: number }) {
+  const [capa, setCapa] = useState<keyof typeof CAPAS>("mapa");
+  const todos = rutas.flatMap((r) => r.puntos);
+  const clave = rutas.map((r) => `${r.id}:${clavePuntos(r.puntos)}`).join(";");
+  const [lineas, setLineas] = useState<{ clave: string; porRuta: Record<string, [number, number][]> } | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    const datos = clave
+      .split(";")
+      .filter(Boolean)
+      .map((t) => {
+        const [id, puntos] = t.split(":");
+        return { id, puntos: puntos.split("|").map((p) => ({ lat: Number(p.split(",")[0]), lng: Number(p.split(",")[1]) })) };
+      });
+    const juntos = datos.flatMap((d) => d.puntos);
+    if (juntos.length < 2) return;
+    redDeCaminos(juntos)
+      .then((red) => vigente && setLineas({ clave, porRuta: Object.fromEntries(datos.map((d) => [d.id, trazarRecorrido(red, d.puntos).linea])) }))
+      .catch((e) => console.warn("Rutas por caminos:", e));
+    return () => {
+      vigente = false;
+    };
+  }, [clave]);
+  const centro = todos[0] ?? CENTRO_POR_DEFECTO;
+  return (
+    <div className="relative isolate overflow-hidden rounded-xl border border-[#ECEAF4]" style={{ height: alto }}>
+      <MapContainer center={[centro.lat, centro.lng]} zoom={14} scrollWheelZoom={false} className="size-full" style={{ background: "#EEF0F4" }}>
+        <TileLayer key={capa} url={CAPAS[capa].url} attribution={`${CAPAS[capa].attr} · Caminos: OpenFreeMap, &copy; OpenStreetMap`} maxNativeZoom={17} maxZoom={19} />
+        <SinPrefijo />
+        {rutas.map((r) => {
+          const porCaminos = lineas?.clave === clave ? lineas.porRuta[r.id] : undefined;
+          return (
+            <Polyline
+              key={r.id}
+              positions={porCaminos?.length ? porCaminos : r.puntos.map((p) => [p.lat, p.lng] as [number, number])}
+              pathOptions={{ color: r.color, weight: r.id === sel ? 6 : 3, opacity: r.id === sel ? 1 : 0.75 }}
+              eventHandlers={{ click: () => onElegir(r.id) }}
+            />
+          );
+        })}
+        {rutas.flatMap((r) =>
+          r.puntos.map((p, i) => (
+            <CircleMarker key={`${r.id}-${i}`} center={[p.lat, p.lng]} radius={r.id === sel ? 7 : 5} pathOptions={{ color: "#fff", weight: 2, fillColor: r.color, fillOpacity: 1 }} eventHandlers={{ click: () => onElegir(r.id) }} />
+          ))
+        )}
+        <EncuadrarUnaVez clave={clavePuntos(todos)} puntos={todos} />
+      </MapContainer>
+      <SelectorCapa capa={capa} onCambio={setCapa} />
+    </div>
+  );
+}
