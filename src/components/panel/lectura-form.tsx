@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CloudOff, Droplet, History, ListTodo, Loader2, Map as IconoMapa, Menu, Users } from "lucide-react";
@@ -165,16 +165,15 @@ export function LecturaForm({
     return () => window.removeEventListener("online", enviar);
   }, []);
 
-  // En el computador se ven a la vez las tareas, la labor y la ruta.
-  const enPC = useSyncExternalStore(
-    (avisar) => {
-      const m = window.matchMedia("(min-width: 1024px)");
-      m.addEventListener("change", avisar);
-      return () => m.removeEventListener("change", avisar);
-    },
-    () => window.matchMedia("(min-width: 1024px)").matches,
-    () => false
-  );
+  // Con espacio suficiente se ven a la vez las tareas, la labor y la ruta. Se mide el hueco que deja el
+  // menú lateral del panel, no la ventana: con el menú abierto queda menos que con él recogido.
+  const [enPC, setEnPC] = useState(false);
+  const medirAncho = useCallback((nodo: HTMLDivElement | null) => {
+    if (!nodo) return;
+    const observador = new ResizeObserver(([e]) => setEnPC(e.contentRect.width >= 900));
+    observador.observe(nodo);
+    return () => observador.disconnect();
+  }, []);
 
   // La ruta que eligió este teléfono: sus socios, en el orden del recorrido. Sin ruta, todos por orden alfabético.
   const elegidaGuardada = useRutaElegida();
@@ -665,8 +664,8 @@ export function LecturaForm({
   );
 
   return (
-    <div className="fixed inset-0 z-40 md:grid md:place-items-center md:bg-[linear-gradient(180deg,#f6f4ff,#fff)]">
-    <div className="relative flex size-full flex-col overflow-hidden bg-[#f4f3fa] md:h-[860px] md:max-h-[calc(100dvh-48px)] md:max-w-[430px] md:rounded-[32px] md:border md:border-border md:shadow-[0_30px_80px_-40px_rgb(29_15_134/.5)] lg:h-dvh lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
+    <div className="fixed inset-0 z-40 md:relative md:inset-auto md:z-auto md:grid md:place-items-center lg:-m-6 lg:-mb-28 lg:h-[calc(100dvh-56px)]">
+    <div ref={medirAncho} className="relative flex size-full flex-col overflow-hidden bg-[#f4f3fa] md:h-[calc(100dvh-104px)] md:min-h-[640px] md:max-w-[430px] md:rounded-[28px] md:border md:border-border lg:h-full lg:min-h-0 lg:max-w-none lg:rounded-none lg:border-0">
       <header className="flex-none bg-white">
         <div className="flex items-center gap-2.5 px-4 pt-[calc(12px+env(safe-area-inset-top))] pb-3">
           <Button type="button" variant="ghost" size="icon" className="size-11 flex-none rounded-xl bg-[#f4f3fa] hover:bg-[#e9e7f5]" aria-label="Menú" onClick={() => setMenu(true)}>
@@ -711,7 +710,7 @@ export function LecturaForm({
       </header>
 
       {enPC ? (
-        <main className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)_360px] xl:grid-cols-[340px_minmax(0,1fr)_420px]">
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(240px,27%)_minmax(0,1fr)_minmax(270px,31%)]">
           <aside aria-label="Tareas de hoy" className="flex min-h-0 flex-col border-r border-border">
             {tareasEl}
           </aside>
