@@ -1,4 +1,5 @@
-import { and, desc, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { aprs, avisosTransferencia, boletas, socios } from "@/lib/db/schema";
 import { formatearPeriodo, saldo } from "@/lib/boletas";
@@ -52,11 +53,11 @@ export async function datosTransferencia(codigo: string) {
 }
 
 /**
- * Lee el monto, la fecha y el número de operación de la foto del comprobante. Es solo una ayuda para el tesorero:
- * lo que dice la foto nunca registra un pago. Solo en los planes con IA; si falla, el aviso queda sin leer.
+ * Lee el monto, la fecha y el número de operación de la foto de un comprobante. Es solo una ayuda para el tesorero:
+ * lo que dice la foto nunca registra un pago. Null si el plan no tiene IA o no se pudo leer.
  */
-export async function leerComprobanteConIa(avisoId: string, aprId: string, plan: Plan, imagen: ImagenIa) {
-  if (!puede(plan, "iaChat")) return;
+async function leerImagen(aprId: string, plan: Plan, imagen: ImagenIa) {
+  if (!puede(plan, "iaChat")) return null;
   try {
     const { stream, proveedor } = await responder({
       system:
@@ -70,19 +71,80 @@ export async function leerComprobanteConIa(avisoId: string, aprId: string, plan:
       aprId,
       origen: "comprobante-transferencia",
     });
-    if (proveedor === "enlatada") return;
+    if (proveedor === "enlatada") return null;
     const json = (await new Response(stream).text()).match(/\{[\s\S]*\}/)?.[0];
-    if (!json) return;
+    if (!json) return null;
     const d = JSON.parse(json) as { monto?: unknown; fecha?: unknown; operacion?: unknown };
-    await db
-      .update(avisosTransferencia)
-      .set({
-        montoLeido: typeof d.monto === "number" && d.monto > 0 && d.monto < 100_000_000 ? Math.round(d.monto) : null,
-        fechaLeida: typeof d.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : null,
-        referenciaLeida: typeof d.operacion === "string" || typeof d.operacion === "number" ? String(d.operacion).slice(0, 40) : null,
-      })
-      .where(eq(avisosTransferencia.id, avisoId));
+    return {
+      montoLeido: typeof d.monto === "number" && d.monto > 0 && d.monto < 100_000_000 ? Math.round(d.monto) : null,
+      fechaLeida: typeof d.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : null,
+      referenciaLeida: typeof d.operacion === "string" || typeof d.operacion === "number" ? String(d.operacion).slice(0, 40) : null,
+    };
   } catch (e) {
     console.error("Transferencia: no se pudo leer el comprobante:", e instanceof Error ? e.message : "error");
+    return null;
+  }
+}
+
+/** Anota en un aviso lo que se lee de su foto; si no se puede, el aviso queda sin leer. */
+export async function leerComprobanteConIa(avisoId: string, aprId: string, plan: Plan, imagen: ImagenIa) {
+  const leido = await leerImagen(aprId, plan, imagen);
+  if (leido) await db.update(avisosTransferencia).set(leido).where(eq(avisosTransferencia.id, avisoId));
+}
+
+/**
+ * Un archivo que el socio mandó por WhatsApp: si parece un comprobante y tiene deuda, queda «por revisar» en Pagos.
+ * De una foto se exige que la IA lea un monto, para no llenar la bandeja con cualquier foto; un PDF no se puede leer
+ * y entra igual. Nunca lanza: el mensaje ya quedó guardado en el chat.
+ */
+export async function comprobanteDesdeChat(d: {
+  aprId: string;
+  socioId: string;
+  archivo: { clave: string; nombre: string; tipo: string };
+  bytes: Buffer;
+}) {
+  try {
+    const { tipo } = d.archivo;
+    const esImagen = tipo === "image/jpeg" || tipo === "image/png" || tipo === "image/webp";
+    if (!esImagen && tipo !== "application/pdf") return;
+
+    const pendientes = (
+      await db
+        .select({ id: boletas.id, montoTotal: boletas.montoTotal, montoPagado: boletas.montoPagado, estado: boletas.estado })
+        .from(boletas)
+        .where(eq(boletas.socioId, d.socioId))
+        .orderBy(asc(boletas.fechaVencimiento))
+    ).filter((b) => b.estado !== "ANULADA" && saldo(b.montoTotal, b.montoPagado) > 0);
+    if (pendientes.length === 0) return;
+
+    let leido = null;
+    if (esImagen) {
+      const [apr] = await db.select({ plan: aprs.plan }).from(aprs).where(eq(aprs.id, d.aprId)).limit(1);
+      leido = apr ? await leerImagen(d.aprId, apr.plan as Plan, { tipo, base64: d.bytes.toString("base64") }) : null;
+      if (!leido?.montoLeido) return;
+    }
+
+    // La boleta que calza con el monto; si ninguna, la más antigua.
+    const boleta = pendientes.find((b) => saldo(b.montoTotal, b.montoPagado) === leido?.montoLeido) ?? pendientes[0];
+    const esperando = await db
+      .select({ montoLeido: avisosTransferencia.montoLeido, referenciaLeida: avisosTransferencia.referenciaLeida })
+      .from(avisosTransferencia)
+      .where(and(eq(avisosTransferencia.boletaId, boleta.id), eq(avisosTransferencia.estado, "PENDIENTE")));
+    // Tope por boleta, y el mismo comprobante mandado dos veces no se repite.
+    if (esperando.length >= 3) return;
+    if (leido?.referenciaLeida && esperando.some((a) => a.referenciaLeida === leido.referenciaLeida && a.montoLeido === leido.montoLeido)) return;
+
+    await db.insert(avisosTransferencia).values({
+      aprId: d.aprId,
+      boletaId: boleta.id,
+      socioId: d.socioId,
+      archivoClave: d.archivo.clave,
+      archivoNombre: d.archivo.nombre,
+      archivoTipo: tipo,
+      ...leido,
+    });
+    revalidatePath("/panel/pagos");
+  } catch (e) {
+    console.error("Transferencia: no se pudo anotar el comprobante del chat:", e instanceof Error ? e.message : "error");
   }
 }

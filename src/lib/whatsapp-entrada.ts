@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { and, asc, desc, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { aprs, mensajesSocio, mensajesWhatsapp, socios, whatsappConexiones } from "@/lib/db/schema";
@@ -8,6 +9,7 @@ import { credencialesDelComite } from "@/lib/whatsapp-conexion";
 import { reenviarLoQueNoLlego } from "@/lib/whatsapp-salida";
 import { almacenamientoListo, borrarArchivo, guardarEntrante, type ArchivoGuardado } from "@/lib/adjuntos";
 import { textoDeAdjunto } from "@/lib/adjuntos-comun";
+import { comprobanteDesdeChat } from "@/lib/transferencia";
 
 type MensajeMeta = {
   id?: string;
@@ -25,7 +27,7 @@ type MensajeMeta = {
 type Archivo = { id?: string; caption?: string; filename?: string };
 
 /** El archivo de un mensaje entrante, ya guardado, con el texto que lo acompaña. Null si no trae uno o no se pudo guardar. */
-async function archivoDe(m: MensajeMeta, aprId: string, deFacilapr: boolean): Promise<{ archivo: ArchivoGuardado; texto: string } | null> {
+async function archivoDe(m: MensajeMeta, aprId: string, deFacilapr: boolean): Promise<{ archivo: ArchivoGuardado; texto: string; bytes: Buffer } | null> {
   const clase = m.type === "image" || m.type === "audio" || m.type === "video" || m.type === "document" ? m.type : null;
   const dato = clase ? m[clase] : undefined;
   if (!clase || !dato?.id || !almacenamientoListo()) return null;
@@ -35,7 +37,7 @@ async function archivoDe(m: MensajeMeta, aprId: string, deFacilapr: boolean): Pr
   if (!bajado) return null;
   const porDefecto = { image: "Foto", audio: "Audio", video: "Video", document: "Documento" }[clase];
   const archivo = await guardarEntrante(bajado.bytes, bajado.tipo, dato.filename, porDefecto);
-  return archivo ? { archivo, texto: dato.caption?.slice(0, 1000) || textoDeAdjunto(archivo.nombre) } : null;
+  return archivo ? { archivo, texto: dato.caption?.slice(0, 1000) || textoDeAdjunto(archivo.nombre), bytes: bajado.bytes } : null;
 }
 
 /** El texto que se guarda de un mensaje entrante sin archivo (o cuyo archivo no se pudo guardar: queda anotado). */
@@ -138,6 +140,11 @@ export async function registrarMensajesEntrantes(cuerpo: string): Promise<string
           try {
             await enviarMensajeChat({ socioId: socio.id, remitente: "SOCIO", autorId: null, contenido: conArchivo?.texto ?? textoDe(m), canal: "WHATSAPP", metaId: m.id, archivo: conArchivo?.archivo });
             aResponder.add(socio.id);
+            // Si es un comprobante de transferencia, queda además por revisar en Pagos. Se lee después de responderle a Meta.
+            if (conArchivo) {
+              const comprobante = { aprId, socioId: socio.id, archivo: conArchivo.archivo, bytes: conArchivo.bytes };
+              after(() => comprobanteDesdeChat(comprobante));
+            }
             // Con la ventana abierta de nuevo, le llega lo que se le escribió y no salió.
             await reenviarLoQueNoLlego(socio.id);
           } catch (e) {
