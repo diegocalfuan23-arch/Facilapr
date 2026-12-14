@@ -5,7 +5,7 @@ import { MapPinOff } from "lucide-react";
 import type { Punto } from "@/lib/ubicacion";
 
 const GRIS = "text-[#5B5970]";
-const COLOR_ESTADO = { actual: "#3607f3", hecho: "#1faa63", pendiente: "#9a94b8", saltado: "#e0a100", fallido: "#c8102e" } as const;
+export const COLOR_ESTADO = { actual: "#3607f3", hecho: "#1faa63", pendiente: "#9a94b8", saltado: "#e0a100", fallido: "#c8102e" } as const;
 
 export type PuntoCroquis = {
   /** Su lugar en el recorrido. */

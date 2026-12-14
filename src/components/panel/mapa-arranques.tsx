@@ -245,3 +245,49 @@ export function MapaRed({ arranques, sel, onElegir, alto = 460, extra = [], chil
     </div>
   );
 }
+
+export type PuntoRuta = { n: number; lat: number; lng: number; color: string; actual?: boolean; urgente?: boolean };
+
+/** El número del recorrido en un círculo del color de su estado; el actual, más grande. */
+const numero = (p: PuntoRuta) => {
+  const lado = p.actual ? 30 : 24;
+  return L.divIcon({
+    className: "",
+    iconSize: [lado, lado],
+    iconAnchor: [lado / 2, lado / 2],
+    html: `<div style="width:${lado}px;height:${lado}px;display:grid;place-items:center;border-radius:99px;border:2px solid ${p.urgente ? "#c8102e" : "#fff"};background:${p.color};color:#fff;font:700 12px system-ui;box-shadow:0 2px 6px rgba(21,19,43,.4)">${Number(p.n)}</div>`,
+  });
+};
+
+/** El recorrido de la ruta sobre el mapa real: satélite de entrada, que es donde se ven los caminos y las casas. */
+export function MapaRuta({ puntos, onElegir, alto = 220 }: { puntos: PuntoRuta[]; onElegir: (n: number) => void; alto?: number }) {
+  const [capa, setCapa] = useState<keyof typeof CAPAS>("satelite");
+  const [yo, setYo] = useState<Punto | null>(null);
+  useEffect(() => {
+    if (!("geolocation" in navigator)) return;
+    const id = navigator.geolocation.watchPosition(
+      (p) => setYo({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+  const centro = puntos[0] ?? CENTRO_POR_DEFECTO;
+  return (
+    <div className="relative isolate overflow-hidden rounded-xl border border-[#ECEAF4]" style={{ height: alto }}>
+      <MapContainer center={[centro.lat, centro.lng]} zoom={16} scrollWheelZoom className="size-full" style={{ background: "#EEF0F4" }}>
+        {/* En el campo el satélite no siempre tiene el último nivel: se agranda el anterior en vez de quedar en blanco. */}
+        <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} maxNativeZoom={17} maxZoom={19} />
+        <SinPrefijo />
+        <Polyline positions={puntos.map((p) => [p.lat, p.lng] as [number, number])} pathOptions={{ color: "#3A0CE3", weight: 3, dashArray: "6 8" }} />
+        {puntos.map((p) => (
+          <Marker key={p.n} position={[p.lat, p.lng]} icon={numero(p)} eventHandlers={{ click: () => onElegir(p.n) }} />
+        ))}
+        {yo ? <CircleMarker center={[yo.lat, yo.lng]} radius={7} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2F6BFF", fillOpacity: 1 }} /> : null}
+        {/* Se encuadra en la ruta, no en quien mira: desde la oficina puede estar muy lejos. */}
+        <EncuadrarUnaVez clave={clavePuntos(puntos)} puntos={puntos} />
+      </MapContainer>
+      <SelectorCapa capa={capa} onCambio={setCapa} />
+    </div>
+  );
+}

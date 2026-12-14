@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { CloudOff, Droplet, History, ListTodo, Loader2, Map as IconoMapa, Menu, Users } from "lucide-react";
 import { omitirLectura, registrarLectura } from "@/app/panel/lecturas/actions";
@@ -15,7 +16,7 @@ import type { OrdenFila } from "@/lib/ordenes-datos";
 import { textoTipoLabor, type LaborFila } from "@/lib/labores-comun";
 import { TIPOS_ORDEN, type TipoCampo, type TipoOrden } from "@/lib/ordenes";
 import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/panel/rutas-panel";
-import { CroquisRuta } from "@/components/panel/croquis-ruta";
+import { COLOR_ESTADO, CroquisRuta } from "@/components/panel/croquis-ruta";
 import { UbicacionSocioCampo } from "@/components/panel/ubicacion-socio";
 import { enviarUbicacionesPendientes } from "@/lib/ubicaciones-offline";
 import type { RutaVista } from "@/lib/rutas-comun";
@@ -33,6 +34,11 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatearPeriodo } from "@/lib/boletas";
 import { cn } from "@/lib/utils";
+
+const MapaRuta = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaRuta), {
+  ssr: false,
+  loading: () => <div className="h-[220px] animate-pulse rounded-xl bg-[#ECEAF4]" />,
+});
 
 type LecturaReciente = {
   id: string;
@@ -577,6 +583,14 @@ export function LecturaForm({
         />)
   );
   const tareasEl = <VistaTareas tareas={tareas} actual={actual?.key ?? null} onIr={irA} />;
+  const puntosRuta = socios.flatMap((s, i) => {
+    if (!s.ubicacion) return [];
+    const t = tareas.find((x) => x.key === claveLectura(s.id));
+    const estado =
+      t?.estado === "hecha" ? ("hecho" as const) : t?.estado === "no-realizada" ? ("fallido" as const) : actual?.socioId === s.id ? ("actual" as const) : t?.estado === "saltada" ? ("saltado" as const) : ("pendiente" as const);
+    return [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado, urgente: tareas.some((x) => x.socioId === s.id && x.urgente && x.estado === "pendiente") }];
+  });
+  const sinUbicar = socios.filter((s) => !s.ubicacion).length;
   const rutaEl = (
       <VistaRuta
         tareas={tareas}
@@ -618,20 +632,19 @@ export function LecturaForm({
           </>
         }
         mapa={
-          <CroquisRuta
-            nombre={nombreRuta}
-            color="#3607f3"
-            seguirme
-            puntos={socios.flatMap((s, i) => {
-              if (!s.ubicacion) return [];
-              const t = tareas.find((x) => x.key === claveLectura(s.id));
-              const estado =
-                t?.estado === "hecha" ? ("hecho" as const) : t?.estado === "no-realizada" ? ("fallido" as const) : actual?.socioId === s.id ? ("actual" as const) : t?.estado === "saltada" ? ("saltado" as const) : ("pendiente" as const);
-              return [{ n: i + 1, lat: s.ubicacion.lat, lng: s.ubicacion.lng, estado, urgente: tareas.some((x) => x.socioId === s.id && x.urgente && x.estado === "pendiente") }];
-            })}
-            faltan={socios.filter((s) => !s.ubicacion).length}
-            onElegir={(n) => setEnMapa(claveLectura(socios[n - 1].id))}
-          />
+          // Con señal, el mapa real; sin señal no cargan las imágenes, así que queda el croquis.
+          enLinea && puntosRuta.length > 0 ? (
+            <>
+              <MapaRuta
+                alto={enPC ? 340 : 220}
+                puntos={puntosRuta.map((p) => ({ n: p.n, lat: p.lat, lng: p.lng, color: COLOR_ESTADO[p.estado], actual: p.estado === "actual", urgente: p.urgente }))}
+                onElegir={(n) => setEnMapa(claveLectura(socios[n - 1].id))}
+              />
+              {sinUbicar > 0 && <p className="mt-1.5 text-right text-[11px] font-medium text-[#8A4B00]">{sinUbicar} sin ubicación</p>}
+            </>
+          ) : (
+            <CroquisRuta nombre={nombreRuta} color="#3607f3" seguirme puntos={puntosRuta} faltan={sinUbicar} onElegir={(n) => setEnMapa(claveLectura(socios[n - 1].id))} />
+          )
         }
         pie={
           <div className="mt-3">
