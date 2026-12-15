@@ -87,14 +87,21 @@ async function enAmbos(texto: string, centro?: Punto): Promise<Lugar[]> {
     .slice(0, 6);
 }
 
-/** Lugares con ese nombre; si no hay, los de un nombre parecido (`parecidos`). Lanza si no hay conexión. */
+/** Lugares con ese nombre; si no hay, los parecidos o los del sector que se nombra (`parecidos`). Lanza si no hay conexión. */
 export async function buscarLugares(texto: string, centro?: Punto): Promise<{ lugares: Lugar[]; parecidos: boolean }> {
   const lugares = await enAmbos(texto, centro);
   if (lugares.length > 0) return { lugares, parecidos: false };
-  const propio = texto
-    .split(/\s+/)
-    .filter((p) => !GENERICAS.has(p.toLowerCase()))
-    .join(" ");
-  if (!propio || propio === texto) return { lugares, parecidos: false };
-  return { lugares: await enAmbos(propio, centro), parecidos: true };
+
+  // Se va soltando lo que sobra: primero las palabras genéricas y al final queda solo la última, que suele ser el sector.
+  const palabras = texto.split(/\s+/);
+  const propias = palabras.filter((p) => !GENERICAS.has(p.toLowerCase()));
+  const sector = propias[propias.length - 1];
+  if (!sector) return { lugares, parecidos: false };
+  const intentos = [propias.join(" "), palabras.length > 2 ? `${palabras[0]} ${sector}` : "", sector];
+  for (const intento of new Set(intentos)) {
+    if (!intento || intento === texto) continue;
+    const cerca = await enPhoton(intento, centro).catch(() => []);
+    if (cerca.length > 0) return { lugares: cerca, parecidos: true };
+  }
+  return { lugares, parecidos: false };
 }
