@@ -534,7 +534,10 @@ export const JSON_LD = [
       addressRegion: "La Araucanía",
       addressCountry: "CL",
     },
-    sameAs: ["https://www.instagram.com/facilapr2026"],
+    sameAs: [
+      "https://www.instagram.com/facilapr2026",
+      "https://maps.app.goo.gl/oeCNCzDJgr9i1T2b9",
+    ],
     areaServed: "CL",
     foundingLocation: "Temuco, Chile",
   },
