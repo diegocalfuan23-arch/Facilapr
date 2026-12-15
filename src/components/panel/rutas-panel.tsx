@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useConfirmar } from "@/components/ui/confirmar";
 import { ordenarPorCercania, type RutaVista } from "@/lib/rutas-comun";
 import { ordenPorCaminos, redDeCaminos } from "@/lib/caminos";
-import { reordenarDesde } from "@/lib/rutas-reorden";
+import { reordenarAlrededor } from "@/lib/rutas-reorden";
 
 const GRIS = "text-[#5B5970]";
 
@@ -281,13 +281,13 @@ export function Editor({
     [n[i], n[j]] = [n[j], n[i]];
     setIds(n);
     const mio = ++movimiento.current;
-    void reordenarDesde(n, j, (id) => {
+    void reordenarAlrededor(n, j, (id) => {
       const s = porId.get(id);
       return s?.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
     }).then((nuevo) => {
       if (mio !== movimiento.current || nuevo.join() === n.join()) return;
       setIds(nuevo);
-      toast.message("Reordenamos las paradas que siguen, de la más cercana a la más lejana.");
+      toast.message("Reordenamos el resto de la ruta alrededor de la parada que moviste.");
     });
   }
 

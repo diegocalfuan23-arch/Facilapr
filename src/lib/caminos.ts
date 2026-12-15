@@ -296,3 +296,48 @@ export function ordenPorCaminos(red: RedDeCaminos, paradas: PuntoGeo[]): number[
   }
   return orden;
 }
+
+/**
+ * Mejora el orden actual dejando una parada (`fijo`) exactamente donde está, y la primera también: lo que queda antes y
+ * lo que queda después se reacomodan por separado para acortar el recorrido por los caminos. Devuelve índices.
+ */
+export function ordenConFijo(red: RedDeCaminos, paradas: PuntoGeo[], fijo: number): number[] {
+  const enganches = paradas.map((p) => engancharEn(red, p));
+  const tabla = paradas.map((p, i) => {
+    const { dist } = desde(red, enganches[i]);
+    return paradas.map((q, j) => (Number.isFinite(dist[enganches[j]]) ? dist[enganches[j]] : metros(p, q) * 3));
+  });
+  const orden = paradas.map((_, i) => i);
+  const largo = (a: number, b: number) => orden.slice(a, b + 1).reduce((s, x, k) => (k ? s + tabla[orden[a + k - 1]][x] : 0), 0);
+  /** Da vuelta tramos entre `ini` y `fin` mientras eso acorte el recorrido; `finFijo` deja la última de ese tramo donde está. */
+  const mejorar = (ini: number, fin: number, finFijo: boolean) => {
+    const tope = finFijo ? fin - 1 : fin;
+    for (let vuelta = 0, cambio = true; cambio && vuelta < 8; vuelta++) {
+      cambio = false;
+      for (let i = ini + 1; i <= tope; i++) {
+        for (let j = i + 1; j <= tope; j++) {
+          const antes = largo(ini, fin);
+          const tramo = orden.slice(i, j + 1).reverse();
+          orden.splice(i, tramo.length, ...tramo);
+          if (largo(ini, fin) < antes - 1) cambio = true;
+          else orden.splice(i, tramo.length, ...tramo.reverse());
+        }
+      }
+      if (paradas.length > 150) break;
+    }
+  };
+  mejorar(0, fijo, true);
+  // Lo que sigue parte del vecino más cercano y después se pule.
+  const faltan = new Set(orden.slice(fijo + 1));
+  let ultimo = orden[fijo];
+  let pos = fijo + 1;
+  while (faltan.size > 0) {
+    let mejor = -1;
+    for (const i of faltan) if (mejor < 0 || tabla[ultimo][i] < tabla[ultimo][mejor]) mejor = i;
+    faltan.delete(mejor);
+    orden[pos++] = mejor;
+    ultimo = mejor;
+  }
+  mejorar(fijo, orden.length - 1, false);
+  return orden;
+}

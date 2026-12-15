@@ -1,30 +1,28 @@
-import { ordenPorCaminos, redDeCaminos } from "@/lib/caminos";
+import { ordenConFijo, redDeCaminos } from "@/lib/caminos";
 import { ordenarPorCercania } from "@/lib/rutas-comun";
 
 type Pos = { lat: number; lng: number };
 
 /**
- * Cuando alguien mueve una parada, lo que ya ordenó a mano (hasta esa parada) se respeta y las que siguen se reacomodan
- * para que cada una sea la más cercana a la anterior, por los caminos del sector; sin caminos, en línea recta. Las
- * que no tienen ubicación quedan al final. Devuelve la misma lista si no hay nada que mejorar.
+ * Cuando alguien mueve una parada (`movida`, su lugar en la lista), esa parada y la primera se quedan donde están y todo
+ * lo demás, antes y después, se reacomoda para acortar el recorrido por los caminos del sector; sin caminos, en línea
+ * recta. Las que no tienen ubicación quedan al final. Devuelve la misma lista si no hay nada que mejorar.
  */
-export async function reordenarDesde(ids: string[], desde: number, posDe: (id: string) => Pos | undefined): Promise<string[]> {
-  const fijas = ids.slice(0, desde + 1);
-  const resto = ids.slice(desde + 1);
-  // El punto de partida es la última parada ya ubicada de las que se respetan.
-  const inicio = [...fijas].reverse().find((id) => posDe(id));
-  const ubicadas = resto.filter((id) => posDe(id));
-  if (!inicio || ubicadas.length < 2) return ids;
-  const sinUbicar = resto.filter((id) => !posDe(id));
+export async function reordenarAlrededor(ids: string[], movida: number, posDe: (id: string) => Pos | undefined): Promise<string[]> {
+  const ubicadas = ids.filter((id) => posDe(id));
+  const sinUbicar = ids.filter((id) => !posDe(id));
+  const fijo = ids.slice(0, movida + 1).filter((id) => posDe(id)).length - 1;
+  if (ubicadas.length < 3 || fijo < 0 || !posDe(ids[movida])) return ids;
 
-  const puntos = [inicio, ...ubicadas].map((id) => ({ id, ...posDe(id)! }));
+  const puntos = ubicadas.map((id) => ({ id, ...posDe(id)! }));
   let orden: string[];
   try {
     const red = await redDeCaminos(puntos);
-    orden = ordenPorCaminos(red, puntos).map((i) => puntos[i].id);
+    orden = ordenConFijo(red, puntos, fijo).map((i) => puntos[i].id);
   } catch {
-    orden = ordenarPorCercania(puntos.map((p) => p.id), puntos);
+    // Sin caminos: en línea recta, solo lo que sigue a la parada movida.
+    orden = [...ubicadas.slice(0, fijo + 1), ...ordenarPorCercania(ubicadas.slice(fijo), puntos).slice(1)];
   }
-  const nuevo = [...fijas, ...orden.filter((id) => id !== inicio), ...sinUbicar];
+  const nuevo = [...orden, ...sinUbicar];
   return nuevo.length === ids.length ? nuevo : ids;
 }

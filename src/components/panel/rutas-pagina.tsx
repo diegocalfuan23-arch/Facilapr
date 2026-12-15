@@ -20,7 +20,7 @@ import type { MedidasRuta, RutaDelMapa } from "@/components/panel/mapa-rutas";
 import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
-import { reordenarDesde } from "@/lib/rutas-reorden";
+import { reordenarAlrededor } from "@/lib/rutas-reorden";
 import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
 
 const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
@@ -834,13 +834,13 @@ function Detalle({
               onMover(c);
               // Lo que sigue a la parada movida se reacomoda solo; si se mueve otra antes de terminar, este resultado se descarta.
               const mio = ++movimiento.current;
-              void reordenarDesde(c, i + d, (x) => {
+              void reordenarAlrededor(c, i + d, (x) => {
                 const p = porId.get(x);
                 return p?.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : undefined;
               }).then((nuevo) => {
                 if (mio !== movimiento.current || nuevo.join() === c.join()) return;
                 onMover(nuevo);
-                toast.message("Reordenamos las paradas que siguen, de la más cercana a la más lejana.");
+                toast.message("Reordenamos el resto de la ruta alrededor de la parada que moviste.");
               });
             };
             return (
