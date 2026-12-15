@@ -356,7 +356,7 @@ export const RECORRIDOS: Recorrido[] = [
         lado: "bottom",
       },
       {
-        selector: enMenu("bol-importar"),
+        selector: enMenu("bol-imprimir"),
         titulo: "Importar boletas",
         texto:
           "Si ya tienes las boletas en una planilla, súbelas en CSV en vez de crearlas una a una.",

@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
+import { and, eq, sql } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { requireFinanzas } from "@/lib/apr-session";
+import { db } from "@/lib/db";
+import { boletas, socios } from "@/lib/db/schema";
 import { recibosDelPeriodo } from "@/lib/recibo";
 import { generarReciboPdf } from "@/lib/recibo-pdf";
 import { boletaElectronicaDe } from "@/lib/sii/entrega";
@@ -12,12 +15,23 @@ export const maxDuration = 60;
  * El talonario del período: la hoja de cada socio en un solo PDF, para imprimirlas todas. Por socio va lo mismo que
  * recibe por WhatsApp: la boleta electrónica si el comité ya la emitió y, si no, su recibo.
  */
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ periodo: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ periodo: string }> }) {
   const { periodo } = await params;
   const { apr } = await requireFinanzas({ lectura: true, secretario: true });
   if (!/^\d{4}-\d{2}$/.test(periodo)) return new Response("Período no válido.", { status: 400 });
 
-  const recibos = await recibosDelPeriodo(apr.id, periodo);
+  const todos = await recibosDelPeriodo(apr.id, periodo);
+  // «Solo sin WhatsApp»: las que hay que entregar en mano.
+  let recibos = todos;
+  if (req.nextUrl.searchParams.get("sinWhatsapp")) {
+    const sin = await db
+      .select({ id: boletas.id })
+      .from(boletas)
+      .innerJoin(socios, eq(boletas.socioId, socios.id))
+      .where(and(eq(socios.aprId, apr.id), eq(boletas.periodo, periodo), sql`coalesce(trim(${socios.telefono}), '') = ''`));
+    const ids = new Set(sin.map((b) => b.id));
+    recibos = todos.filter((r) => ids.has(r.id));
+  }
   if (recibos.length === 0) return new Response("No hay boletas de este período.", { status: 404 });
 
   const talonario = await PDFDocument.create();
