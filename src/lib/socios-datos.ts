@@ -1,6 +1,6 @@
 import { and, asc, eq, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { boletas, socios } from "@/lib/db/schema";
+import { boletas, pagos, socios } from "@/lib/db/schema";
 import { cortadosActuales, ordenesDelComite } from "@/lib/ordenes-datos";
 import { urlInvitacionSocio } from "@/lib/invitacion-socio";
 import type { SocioFila } from "@/components/panel/socios-tabla";
@@ -23,6 +23,7 @@ export async function datosSocios(apr: { id: string; slug: string | null }): Pro
       userId: true,
       whatsappConsentimiento: true,
       pideFactura: true,
+      medidor: true,
     },
   });
 
@@ -47,6 +48,17 @@ export async function datosSocios(apr: { id: string; slug: string | null }): Pro
     .innerJoin(socios, eq(boletas.socioId, socios.id))
     .where(and(eq(socios.aprId, apr.id), ne(boletas.estado, "ANULADA"), lt(boletas.montoPagado, boletas.montoTotal), lt(boletas.fechaVencimiento, new Date())))
     .groupBy(boletas.socioId);
+  // Último pago de cada arranque (los pagos antiguos pueden traer solo la boleta).
+  const socioDelPago = sql<string>`coalesce(${pagos.socioId}, ${boletas.socioId})`;
+  const ultimos = await db
+    .select({ socioId: socioDelPago, fecha: sql<string>`max(${pagos.fecha})` })
+    .from(pagos)
+    .leftJoin(boletas, eq(pagos.boletaId, boletas.id))
+    .innerJoin(socios, eq(socios.id, socioDelPago))
+    .where(eq(socios.aprId, apr.id))
+    .groupBy(socioDelPago);
+  const ultimoPago = new Map(ultimos.map((u) => [u.socioId, new Date(u.fecha).toISOString()]));
+
   const ahora = Date.now();
   const morosidad = new Map(
     vencidas.map((v) => [v.socioId, { deudaVencida: v.deuda, boletasVencidas: v.cantidad, diasAtraso: Math.max(0, Math.floor((ahora - new Date(v.desde).getTime()) / 86_400_000)) }])
@@ -58,6 +70,7 @@ export async function datosSocios(apr: { id: string; slug: string | null }): Pro
       ...s,
       conCuenta,
       cortado: cortados.has(s.id),
+      ultimoPago: ultimoPago.get(s.id) ?? null,
       ...(morosidad.get(s.id) ?? { deudaVencida: 0, boletasVencidas: 0, diasAtraso: 0 }),
       // Enlace personal de invitación: solo a quien aún no tiene cuenta, tiene
       // RUT (la cuenta se arma con él) y el comité ya definió su enlace.

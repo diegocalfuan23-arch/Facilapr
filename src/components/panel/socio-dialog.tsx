@@ -1,29 +1,24 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import {
-  crearSocio,
-  editarSocio,
-  type ResultadoAccion,
-} from "@/app/panel/socios/actions";
+import { useState, useTransition } from "react";
+import { Check, CircleAlert, Home, Loader2, Store, User, Users } from "lucide-react";
+import { toast } from "sonner";
+import { crearSocio, editarSocio } from "@/app/panel/socios/actions";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { iniciales, rutValido } from "@/lib/formato";
+import { cn } from "@/lib/utils";
+
+type Tipo = "SOCIO" | "USUARIO";
 
 export type SocioEditable = {
   id: string;
   nombre: string;
   rut: string | null;
-  tipo: "SOCIO" | "USUARIO";
+  tipo: Tipo;
   uso: "RESIDENCIAL" | "COMERCIAL";
   telefono: string | null;
   direccion: string | null;
@@ -35,212 +30,421 @@ export type SocioEditable = {
 };
 
 /** El siguiente N.º de arranque libre para cada tipo: el mayor que ya hay, más uno (1 si no hay ninguno con número). */
-export function siguientesNumeros(socios: { tipo: "SOCIO" | "USUARIO"; numeroCliente: string | null }[]): Record<"SOCIO" | "USUARIO", string> {
-  const siguiente = (tipo: "SOCIO" | "USUARIO") => {
+export function siguientesNumeros(socios: { tipo: Tipo; numeroCliente: string | null }[]): Record<Tipo, string> {
+  const siguiente = (tipo: Tipo) => {
     const numeros = socios.filter((s) => s.tipo === tipo && s.numeroCliente && /^\d+$/.test(s.numeroCliente.trim())).map((s) => Number(s.numeroCliente));
     return String((numeros.length ? Math.max(...numeros) : 0) + 1);
   };
   return { SOCIO: siguiente("SOCIO"), USUARIO: siguiente("USUARIO") };
 }
 
-export function SocioDialog({
-  abierto,
-  onAbiertoChange,
-  socio,
-  siguientes,
-  conSii,
-}: {
+/* ─────────── RUT y teléfono mientras se escriben ─────────── */
+
+const limpiarRut = (v: string) => v.replace(/[^0-9kK]/g, "").toUpperCase();
+
+function escribirRut(v: string) {
+  const c = limpiarRut(v).slice(0, 9);
+  if (c.length < 2) return c;
+  return `${c.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}-${c.slice(-1)}`;
+}
+
+/** Un celular chileno se muestra como 9 1234 5678; lo demás (con otro prefijo) se deja como está. */
+function escribirTel(v: string) {
+  if (v.trim().startsWith("+") && !v.trim().startsWith("+56")) return v;
+  let d = v.replace(/\D/g, "");
+  if (d.startsWith("56") && d.length > 9) d = d.slice(2);
+  d = d.slice(0, 9);
+  return [d.slice(0, 1), d.slice(1, 5), d.slice(5)].filter(Boolean).join(" ");
+}
+
+/* ─────────── Formulario ─────────── */
+
+type Campos = {
+  nombre: string;
+  rut: string;
+  telefono: string;
+  whatsapp: boolean;
+  numeroCliente: string;
+  direccion: string;
+  uso: "RESIDENCIAL" | "COMERCIAL";
+  tipo: Tipo;
+  pideFactura: boolean;
+};
+
+type Props = {
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
+  /** Sin esto el formulario es de socio nuevo. */
   socio?: SocioEditable;
-  /** Solo al crear: el N.º que se sugiere para cada tipo. Se puede cambiar o borrar. */
-  siguientes?: Record<"SOCIO" | "USUARIO", string>;
+  /** Todos los arranques del comité: para sugerir el N.º libre y avisar si se repite. */
+  socios: (SocioEditable & { id: string })[];
   /** El comité emite boletas al SII: se puede marcar quién pide factura. */
   conSii: boolean;
-}) {
-  const editando = Boolean(socio);
-  // Al crear, el N.º de arranque parte con el siguiente libre de su tipo; si la persona lo toca, deja de cambiar solo.
-  const [tipo, setTipo] = useState<"SOCIO" | "USUARIO">(socio?.tipo ?? "SOCIO");
-  const [numero, setNumero] = useState(socio ? (socio.numeroCliente ?? "") : (siguientes?.SOCIO ?? ""));
-  const [numeroTocado, setNumeroTocado] = useState(false);
-  const [estado, accion, pendiente] = useActionState<
-    ResultadoAccion | null,
-    FormData
-  >(editando ? editarSocio : crearSocio, null);
+};
 
-  useEffect(() => {
-    if (estado?.ok) onAbiertoChange(false);
-  }, [estado, onAbiertoChange]);
-
-  // Después de un error el formulario se vacía solo; se vuelve a armar con lo que la persona había escrito.
-  const v = estado && !estado.ok ? estado.valores : undefined;
-
+export function SocioDialog({ abierto, onAbiertoChange, socio, socios, conSii }: Props) {
   return (
     <Dialog open={abierto} onOpenChange={onAbiertoChange}>
-      <DialogContent className="sm:max-w-[460px]">
-        <DialogHeader>
-          <DialogTitle>{editando ? "Editar socio" : "Nuevo socio"}</DialogTitle>
-          <DialogDescription>
-            Con teléfono, el socio puede recibir su boleta por WhatsApp. Si
-            todavía no lo tienes, déjalo vacío y agrégalo después.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form key={estado && !estado.ok ? (estado.intento ?? 0) : "base"} action={accion} className="flex flex-col gap-4">
-          {socio && <input type="hidden" name="socioId" value={socio.id} />}
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="nombre">Nombre</Label>
-            <Input
-              id="nombre"
-              name="nombre"
-              defaultValue={v?.nombre ?? socio?.nombre}
-              placeholder="María Huenchuñir"
-              required
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="rut">RUT (opcional)</Label>
-              <Input
-                id="rut"
-                name="rut"
-                defaultValue={v?.rut ?? socio?.rut ?? ""}
-                placeholder="12.345.678-9"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="telefono">Teléfono (opcional)</Label>
-              <Input
-                id="telefono"
-                name="telefono"
-                defaultValue={v?.telefono ?? socio?.telefono ?? ""}
-                placeholder="9 1234 5678"
-              />
-            </div>
-          </div>
-
-          <label className="flex items-start gap-2.5">
-            <input
-              type="checkbox"
-              name="whatsappConsentimiento"
-              defaultChecked={v ? v.whatsappConsentimiento === "on" : (socio?.whatsappConsentimiento ?? false)}
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-            />
-            <span className="text-[0.88rem]">
-              <span className="font-medium">Acepta recibir WhatsApp automáticos</span>
-              <span className="block text-[0.8rem] text-muted-foreground">
-                Boletas, comprobantes y avisos. Márcalo solo si el socio te lo dijo.
-              </span>
-            </span>
-          </label>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tipo">Tipo</Label>
-            <select
-              id="tipo"
-              name="tipo"
-              value={tipo}
-              onChange={(e) => {
-                const nuevo = e.target.value === "USUARIO" ? "USUARIO" : "SOCIO";
-                setTipo(nuevo);
-                // Socios y usuarios llevan numeración aparte: si el N.º es el sugerido, pasa al siguiente del otro tipo.
-                if (!editando && !numeroTocado && siguientes) setNumero(siguientes[nuevo]);
-              }}
-              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <option value="SOCIO">Socio</option>
-              <option value="USUARIO">Usuario (no es socio, pero paga)</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="uso">Uso del agua</Label>
-            <select
-              id="uso"
-              name="uso"
-              defaultValue={v?.uso ?? socio?.uso ?? "RESIDENCIAL"}
-              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <option value="RESIDENCIAL">Residencial</option>
-              <option value="COMERCIAL">Comercial</option>
-            </select>
-          </div>
-
-          {conSii && (
-            <label className="flex items-center gap-2.5 text-[0.88rem] font-medium">
-              <input
-                type="checkbox"
-                name="pideFactura"
-                defaultChecked={v ? v.pideFactura === "on" : (socio?.pideFactura ?? false)}
-                className="size-4 shrink-0 accent-primary"
-              />
-              Pide factura
-            </label>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="numeroCliente">N.º de arranque</Label>
-              <Input
-                id="numeroCliente"
-                name="numeroCliente"
-                value={numero}
-                onChange={(e) => {
-                  setNumero(e.target.value);
-                  setNumeroTocado(true);
-                }}
-                placeholder="Opcional"
-                inputMode="numeric"
-              />
-              {!editando && siguientes ? (
-                <p className="text-[0.78rem] text-muted-foreground">
-                  Sugerido: el {siguientes[tipo]}, el siguiente libre. Cámbialo si quieres otro, o bórralo para dejarlo sin número.
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="direccion">Dirección</Label>
-              <Input
-                id="direccion"
-                name="direccion"
-                defaultValue={v?.direccion ?? socio?.direccion ?? ""}
-                placeholder="Opcional"
-              />
-            </div>
-          </div>
-
-          {estado && !estado.ok && (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3.5 py-2.5 text-[0.88rem] text-destructive"
-            >
-              {estado.error}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onAbiertoChange(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pendiente}>
-              {pendiente && <Loader2 className="animate-spin" />}
-              {pendiente
-                ? "Guardando…"
-                : editando
-                  ? "Guardar cambios"
-                  : "Guardar socio"}
-            </Button>
-          </DialogFooter>
-        </form>
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[640px] sm:p-0">
+        {abierto && <Formulario socio={socio} socios={socios} conSii={conSii} cerrar={() => onAbiertoChange(false)} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Formulario({
+  socio,
+  socios,
+  conSii,
+  cerrar,
+}: {
+  socio?: SocioEditable;
+  socios: Props["socios"];
+  conSii: boolean;
+  cerrar: () => void;
+}) {
+  const editando = Boolean(socio);
+  const vacio = (tipo: Tipo, uso: Campos["uso"], numero: string): Campos => ({
+    nombre: "",
+    rut: "",
+    telefono: "",
+    whatsapp: false,
+    numeroCliente: numero,
+    direccion: "",
+    uso,
+    tipo,
+    pideFactura: false,
+  });
+  const [base] = useState<Campos>(() =>
+    socio
+      ? {
+          nombre: socio.nombre,
+          rut: socio.rut ? escribirRut(socio.rut) : "",
+          telefono: socio.telefono ? escribirTel(socio.telefono) : "",
+          whatsapp: socio.whatsappConsentimiento,
+          numeroCliente: socio.numeroCliente ?? "",
+          direccion: socio.direccion ?? "",
+          uso: socio.uso,
+          tipo: socio.tipo,
+          pideFactura: socio.pideFactura,
+        }
+      : vacio("SOCIO", "RESIDENCIAL", siguientesNumeros(socios).SOCIO)
+  );
+  const [f, setF] = useState<Campos>(base);
+  const [numeroTocado, setNumeroTocado] = useState(false);
+  const [intento, setIntento] = useState(false);
+  const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  const [guardando, iniciar] = useTransition();
+  /** Los guardados con «Guardar y agregar otro», para no volver a sugerir su N.º antes de que llegue la lista nueva. */
+  const [recien, setRecien] = useState<{ tipo: Tipo; numeroCliente: string; nombre: string }[]>([]);
+
+  const todos = [...socios, ...recien.map((r) => ({ ...r, id: "" }))];
+  const siguientes = siguientesNumeros(todos);
+  const set = <K extends keyof Campos>(k: K, v: Campos[K]) => {
+    setF((p) => ({ ...p, [k]: v }));
+    setErrorServidor(null);
+  };
+
+  const cambios = (Object.keys(f) as (keyof Campos)[]).filter((k) => f[k] !== base[k]).length;
+
+  // Socios y usuarios llevan numeración aparte. Al editar solo se revisa lo que se cambió: no se traba un dato antiguo.
+  const dueno = f.numeroCliente ? todos.find((s) => s.tipo === f.tipo && s.numeroCliente === f.numeroCliente && s.id !== socio?.id) : undefined;
+  const revisar = (k: keyof Campos) => !editando || f[k] !== base[k];
+  const digitos = f.telefono.replace(/\D/g, "");
+  const err = {
+    nombre: f.nombre.trim() ? "" : "Escribe el nombre.",
+    rut: f.rut && revisar("rut") && !rutValido(f.rut) ? "El RUT no es válido. Revisa el dígito verificador." : "",
+    telefono: f.telefono && revisar("telefono") && !f.telefono.startsWith("+") && digitos.length !== 9 ? "Faltan números: el celular tiene 9 dígitos." : "",
+    numeroCliente: dueno && (revisar("numeroCliente") || revisar("tipo")) ? `El N.º ${f.numeroCliente} ya es de ${dueno.nombre}.` : "",
+  };
+  const hayError = Object.values(err).some(Boolean);
+  // Mientras escribe solo se avisa lo seguro: N.º repetido y RUT completo inválido.
+  const ver = (k: keyof typeof err) => (intento || k === "numeroCliente" || (k === "rut" && limpiarRut(f.rut).length >= 9) ? err[k] : "");
+
+  function guardar(otro: boolean) {
+    setIntento(true);
+    if (hayError || guardando) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-campo-error] input")?.focus());
+      return;
+    }
+    const datos = new FormData();
+    if (socio) datos.set("socioId", socio.id);
+    datos.set("nombre", f.nombre.trim());
+    datos.set("rut", f.rut);
+    datos.set("telefono", f.telefono);
+    datos.set("tipo", f.tipo);
+    datos.set("uso", f.uso);
+    datos.set("numeroCliente", f.numeroCliente.trim());
+    datos.set("direccion", f.direccion.trim());
+    if (f.whatsapp) datos.set("whatsappConsentimiento", "on");
+    if (f.pideFactura) datos.set("pideFactura", "on");
+
+    iniciar(async () => {
+      const r = await (socio ? editarSocio : crearSocio)(null, datos);
+      if (!r.ok) {
+        setErrorServidor(r.error);
+        return;
+      }
+      toast.success(socio ? `Guardamos los cambios de ${f.nombre.trim()}` : `${f.nombre.trim()} quedó registrado`);
+      if (!otro) {
+        cerrar();
+        return;
+      }
+      const lista = [...recien, { tipo: f.tipo, numeroCliente: f.numeroCliente, nombre: f.nombre.trim() }];
+      setRecien(lista);
+      setF(vacio(f.tipo, f.uso, siguientesNumeros([...socios, ...lista])[f.tipo]));
+      setNumeroTocado(false);
+      setIntento(false);
+      requestAnimationFrame(() => document.getElementById("socio-nombre")?.focus());
+    });
+  }
+
+  return (
+    <>
+      <div className="flex items-start gap-3.5 border-b px-6 pt-6 pb-5">
+        <span className="grid size-11 flex-none place-items-center rounded-xl bg-[#efeafe] text-[15px] font-bold text-primary">
+          {iniciales(f.nombre) || <User className="size-5" />}
+        </span>
+        <div className="min-w-0 pr-6">
+          <DialogTitle className="text-[19px] font-bold text-[#1d0f86]">{editando ? "Editar socio" : "Nuevo socio"}</DialogTitle>
+          <DialogDescription className="mt-0.5 text-[13.5px]">
+            {editando
+              ? [base.numeroCliente ? `Arranque N.º ${base.numeroCliente}` : null, "los cambios se ven al tiro en su ficha y en el portal."].filter(Boolean).join(" · ")
+              : "Solo el nombre es obligatorio. Lo demás lo puedes completar después."}
+          </DialogDescription>
+        </div>
+      </div>
+
+      <form
+        id="socio-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar(false);
+        }}
+        className="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 py-6"
+        noValidate
+      >
+        <Seccion titulo="Datos del socio">
+          <Campo id="socio-nombre" label="Nombre completo" req error={ver("nombre")} className="sm:col-span-2">
+            <Input id="socio-nombre" autoFocus value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="María Huenchuñir Paillal" autoComplete="off" aria-invalid={!!ver("nombre")} />
+          </Campo>
+          <Campo id="socio-rut" label="RUT" error={ver("rut")} ok={!!f.rut && rutValido(f.rut)}>
+            <Input id="socio-rut" value={f.rut} onChange={(e) => set("rut", escribirRut(e.target.value))} placeholder="12.345.678-9" aria-invalid={!!ver("rut")} className="pr-9" />
+          </Campo>
+          <Campo id="socio-tel" label="Celular" error={ver("telefono")}>
+            <div className="relative">
+              {!f.telefono.startsWith("+") && (
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[14px] text-muted-foreground">+56</span>
+              )}
+              <Input
+                id="socio-tel"
+                value={f.telefono}
+                onChange={(e) => set("telefono", escribirTel(e.target.value))}
+                placeholder="9 1234 5678"
+                inputMode="tel"
+                aria-invalid={!!ver("telefono")}
+                className={cn(!f.telefono.startsWith("+") && "pl-12")}
+              />
+            </div>
+          </Campo>
+          <label htmlFor="socio-whatsapp" className="flex items-center gap-3 text-[13.5px] font-medium sm:col-span-2">
+            <Switch id="socio-whatsapp" checked={f.whatsapp} onCheckedChange={(v) => set("whatsapp", v)} />
+            Acepta recibir WhatsApp automáticos
+          </label>
+        </Seccion>
+
+        <Seccion titulo="Arranque">
+          <Campo id="socio-n" label="N.º de arranque" error={ver("numeroCliente")}>
+            <div className="relative">
+              <Input
+                id="socio-n"
+                value={f.numeroCliente}
+                onChange={(e) => {
+                  set("numeroCliente", e.target.value.slice(0, 12));
+                  setNumeroTocado(true);
+                }}
+                inputMode="numeric"
+                placeholder="Sin número"
+                aria-invalid={!!ver("numeroCliente")}
+              />
+              {!editando && f.numeroCliente === siguientes[f.tipo] && (
+                <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md bg-[#efeafe] px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                  Siguiente libre
+                </span>
+              )}
+            </div>
+          </Campo>
+          <Campo id="socio-dir" label="Dirección">
+            <Input id="socio-dir" value={f.direccion} onChange={(e) => set("direccion", e.target.value)} placeholder="Sector El Canelo 30" />
+          </Campo>
+
+          <Opciones
+            label="Tarifa"
+            value={f.uso}
+            onChange={(v) => set("uso", v as Campos["uso"])}
+            items={[
+              { v: "RESIDENCIAL", l: "Residencial", d: "Vivienda", i: Home },
+              { v: "COMERCIAL", l: "Comercial", d: "Negocio o local", i: Store },
+            ]}
+          />
+          <Opciones
+            label="Calidad"
+            value={f.tipo}
+            onChange={(v) => {
+              const tipo = v as Tipo;
+              setF((p) => ({ ...p, tipo, numeroCliente: !editando && !numeroTocado ? siguientes[tipo] : p.numeroCliente }));
+              setErrorServidor(null);
+            }}
+            items={[
+              { v: "SOCIO", l: "Socio", d: "Vota en asamblea", i: Users },
+              { v: "USUARIO", l: "Usuario", d: "Solo recibe el agua", i: User },
+            ]}
+          />
+        </Seccion>
+
+        {conSii && (
+          <Seccion titulo="Documento tributario">
+            <label htmlFor="socio-factura" className="flex items-center gap-3 rounded-xl border p-3.5 text-[14px] font-semibold sm:col-span-2">
+              <span className="min-w-0 flex-1">Pide factura</span>
+              <Switch id="socio-factura" checked={f.pideFactura} onCheckedChange={(v) => set("pideFactura", v)} />
+            </label>
+          </Seccion>
+        )}
+      </form>
+
+      <div className="flex flex-col-reverse gap-2 border-t bg-[#fbfaff] px-6 py-4 sm:flex-row sm:items-center">
+        <p className="min-w-0 text-[12.5px] text-muted-foreground max-sm:text-center sm:mr-auto" role={errorServidor ? "alert" : undefined}>
+          {errorServidor ? (
+            <span className="font-medium text-[#b3122e]">{errorServidor}</span>
+          ) : intento && hayError ? (
+            <span className="flex items-center gap-1.5 font-medium text-[#b3122e]">
+              <CircleAlert className="size-4" />
+              Revisa lo marcado en rojo.
+            </span>
+          ) : editando ? (
+            cambios ? (
+              <span className="flex items-center gap-1.5 font-medium text-foreground">
+                <span className="size-2 rounded-full bg-[#e0a100]" />
+                {cambios} {cambios === 1 ? "cambio" : "cambios"} sin guardar
+              </span>
+            ) : (
+              "Sin cambios"
+            )
+          ) : (
+            <span className="max-sm:hidden">
+              <kbd className="rounded border bg-white px-1 text-[11px]">Enter</kbd> para guardar
+            </span>
+          )}
+        </p>
+        <Button type="button" variant="ghost" className="h-10 rounded-xl max-sm:w-full" onClick={cerrar}>
+          Cancelar
+        </Button>
+        {!editando && (
+          <Button type="button" variant="outline" className="h-10 rounded-xl bg-white max-sm:w-full" disabled={guardando} onClick={() => guardar(true)}>
+            Guardar y agregar otro
+          </Button>
+        )}
+        <Button type="submit" form="socio-form" className="h-10 rounded-xl px-5 max-sm:w-full" disabled={guardando}>
+          {guardando && <Loader2 className="animate-spin" />}
+          {editando ? "Guardar cambios" : "Guardar socio"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/* ─────────── Piezas ─────────── */
+
+function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-3 text-[13.5px] font-bold text-[#1d0f86]">{titulo}</legend>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+function Campo({
+  id,
+  label,
+  req,
+  error,
+  ok,
+  className,
+  children,
+}: {
+  id: string;
+  label: string;
+  req?: boolean;
+  error?: string;
+  ok?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={cn("relative", className)} data-campo-error={error ? "" : undefined}>
+      <Label htmlFor={id} className="mb-1.5 text-[13px] font-semibold">
+        {label}
+        {req ? (
+          <span className="text-[#b3122e]" aria-hidden="true">
+            *
+          </span>
+        ) : (
+          <span className="font-normal text-muted-foreground">(opcional)</span>
+        )}
+      </Label>
+      <div className="relative [&_input]:h-10 [&_input]:rounded-lg [&_input[aria-invalid=true]]:border-[#e7a3ae] [&_input[aria-invalid=true]]:bg-[#fffafb]">
+        {children}
+        {ok && !error && <Check className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#1faa63]" />}
+      </div>
+      {error && (
+        <p className="mt-1.5 flex items-center gap-1 text-[12.5px] text-[#b3122e]" role="alert">
+          <CircleAlert className="size-3.5 flex-none" />
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Opciones({
+  label,
+  value,
+  onChange,
+  items,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  items: { v: string; l: string; d: string; i: React.ElementType }[];
+}) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <p className="mb-1.5 text-[13px] font-semibold">{label}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {items.map(({ v, l, d, i: I }) => {
+          const on = value === v;
+          return (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(v)}
+              className={cn(
+                "flex items-start gap-2 rounded-xl border p-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                on ? "border-primary bg-[#f6f3ff]" : "bg-white hover:bg-muted/50"
+              )}
+            >
+              <I className={cn("mt-0.5 size-4 flex-none", on ? "text-primary" : "text-muted-foreground")} />
+              <span className="min-w-0">
+                <span className={cn("block text-[13.5px] font-semibold", on && "text-[#1d0f86]")}>{l}</span>
+                <span className="block text-[11.5px] leading-tight text-muted-foreground">{d}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

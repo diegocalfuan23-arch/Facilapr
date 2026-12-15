@@ -10,13 +10,15 @@ export const metadata: Metadata = {
   title: "Boletas",
 };
 
-export default async function BoletasPage() {
+export default async function BoletasPage({ searchParams }: { searchParams: Promise<{ buscar?: string | string[] }> }) {
   const { apr } = await requireAdmin({ secretario: true });
   const datos = await datosBoletas(apr);
+  const { buscar } = await searchParams;
 
   return (
     <ConsultasProvider>
       <BoletasTabla
+        buscarInicial={typeof buscar === "string" ? buscar.slice(0, 80) : ""}
         boletas={datos.boletas}
         socios={datos.socios}
         tarifas={

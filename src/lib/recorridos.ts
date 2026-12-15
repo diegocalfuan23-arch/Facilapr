@@ -204,20 +204,6 @@ export const RECORRIDOS: Recorrido[] = [
     minutos: 2,
     pasos: [
       {
-        selector: enMenu("socios-invitar"),
-        titulo: "Invitar al portal",
-        texto:
-          "Manda por WhatsApp un enlace personal a cada socio con teléfono: abre su invitación, elige su clave y ya ve su cuenta, sus boletas y sus recibos. Sin pedir acceso ni esperar aprobación.",
-        lado: "bottom",
-      },
-      {
-        selector: enMenu("socios-importar"),
-        titulo: "Importar tu padrón",
-        texto:
-          "Sube tu planilla (Excel, CSV o un PDF con texto) y se cargan todos de una vez. Antes de guardar te muestra una vista previa y marca las filas con problemas para que las corrijas.",
-        lado: "bottom",
-      },
-      {
         selector: enMenu("socios-nuevo"),
         titulo: "Agregar uno a uno",
         texto:
@@ -227,42 +213,37 @@ export const RECORRIDOS: Recorrido[] = [
       {
         selector: enMenu("socios-kpis"),
         titulo: "De un vistazo",
-        texto:
-          "Cuántos arranques tienes en total y cuántos están activos, y cuántos tienen teléfono o les falta la dirección. Sirven para ver qué datos te faltan por completar.",
+        texto: "Cuántos socios tienes, cuántos están al día, quiénes deben y qué datos faltan. Toca una tarjeta para ver solo esos.",
         lado: "bottom",
       },
       {
         selector: enMenu("socios-buscar"),
         titulo: "Buscar",
-        texto: "Encuentra a alguien por su nombre, su RUT o su teléfono.",
+        texto: "Encuentra a alguien por su nombre, RUT, teléfono o número de arranque.",
         lado: "bottom",
       },
       {
         selector: enMenu("socios-filtros"),
         titulo: "Filtros",
-        texto:
-          "Separa a los socios de los usuarios (quienes pagan pero no son miembros), o muestra solo los que no tienen teléfono, dirección o número de cliente.",
+        texto: "Muestra solo residenciales o comerciales, o los que no tienen teléfono, dirección o cuenta en el portal.",
         lado: "bottom",
       },
       {
         selector: enMenu("socios-exportar"),
         titulo: "Importar y exportar",
-        texto:
-          "Desde aquí también importas, y exportas a CSV lo que estás viendo: con los filtros activos, se exporta solo eso.",
+        texto: "Sube tu planilla (Excel, CSV o PDF con texto) con vista previa antes de guardar, o exporta lo que estás viendo.",
         lado: "bottom",
       },
       {
         selector: '[data-tour="socios-tabla"] tbody tr:first-child',
         titulo: "Tu padrón",
-        texto:
-          "Cada fila es un arranque con su medidor: el nombre y número, el RUT, el estado, el teléfono y la dirección. Marca varias casillas para desactivarlas o eliminarlas de una vez.",
+        texto: "Cada fila es un arranque: tócala para ver su ficha. Marca varias casillas para invitarlos al portal, cambiar el tipo o dejarlos inactivos.",
         lado: "bottom",
       },
       {
         selector: '[aria-label^="Acciones para"]',
         titulo: "Qué puedes hacer con cada uno",
-        texto:
-          "Editar sus datos, invitarlo al portal, mandarle un enlace para elegir una clave nueva (si olvidó la suya, sin que tú la veas) o eliminarlo.",
+        texto: "Ver su ficha, editar sus datos, invitarlo o reenviarle el acceso al portal, dejarlo inactivo o eliminarlo.",
         lado: "left",
       },
     ],

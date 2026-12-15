@@ -1,214 +1,119 @@
 "use client";
 
-import { toast } from "sonner";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { consultarSocios } from "@/app/panel/socios/consulta-actions";
-import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
+import { toast } from "sonner";
 import {
+  ArrowDownToLine,
   ArrowUpDown,
+  Check,
   ChevronDown,
-  ChevronsUpDown,
-  Download,
-  FilterX,
-  KeyRound,
-  Loader2,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Ellipsis,
+  FileText,
+  Home,
+  ListFilter,
   MapPinOff,
   MessageCircle,
-  MoreHorizontal,
-  MoreVertical,
+  MessageCircleOff,
   Pencil,
   Plus,
   Search,
   Send,
-  SlidersHorizontal,
+  Store,
   Trash2,
   Upload,
-  Home,
-  Store,
   UserCheck,
-  UserRound,
   UserX,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
+import { consultarSocios } from "@/app/panel/socios/consulta-actions";
 import {
-  alternarActivo,
   activarSocios,
-  desactivarSocios,
+  alternarActivo,
   cambiarUsoSocios,
-  marcarConsentimientoWhatsapp,
+  desactivarSocios,
   eliminarSocio,
-  eliminarSociosSinMovimientos,
+  marcarConsentimientoWhatsapp,
 } from "@/app/panel/socios/actions";
-import { SocioDialog, siguientesNumeros, type SocioEditable } from "./socio-dialog";
-import { FichaSocioDialog } from "./ficha-socio";
-import { arranquesPorPersona, clavePersona } from "@/lib/personas";
+import { SocioDialog, type SocioEditable } from "./socio-dialog";
+import { FichaSocioSheet } from "./ficha-socio";
+import { ImportarSociosDialog } from "@/components/panel/importar-socios-dialog";
+import { InvitarPortalDialog } from "@/components/panel/invitar-portal-dialog";
+import { RestablecerClaveDialog } from "@/components/panel/restablecer-clave-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { useConfirmar } from "@/components/ui/confirmar";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import { ImportarSociosDialog } from "@/components/panel/importar-socios-dialog";
-import { Paginador } from "@/components/panel/paginador";
-import { RestablecerClaveDialog } from "@/components/panel/restablecer-clave-dialog";
-import { InvitarPortalDialog } from "@/components/panel/invitar-portal-dialog";
-import {
-  enlaceWhatsApp,
-  mensajeInvitacionPortal,
-  telefonoValidoParaWhatsApp,
-} from "@/lib/whatsapp";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { formatearRut, formatearTelefono, iniciales } from "@/lib/formato";
+import { arranquesPorPersona, clavePersona } from "@/lib/personas";
+import { cn } from "@/lib/utils";
+import { enlaceWhatsApp, mensajeInvitacionPortal, telefonoValidoParaWhatsApp } from "@/lib/whatsapp";
 
 export type SocioFila = SocioEditable & {
   activo: boolean;
   conCuenta: boolean;
+  medidor: string | null;
   /** El servicio de este arranque está cortado por morosidad. */
   cortado: boolean;
   /** Lo que debe en boletas ya vencidas (0 si está al día), cuántas son y los días desde la más antigua. */
   deudaVencida: number;
   boletasVencidas: number;
   diasAtraso: number;
+  /** Fecha (ISO) del último pago registrado. */
+  ultimoPago: string | null;
   /** Enlace personal para invitarlo al portal; null si no se puede. */
   invitacionUrl: string | null;
 };
 
-type Pestana = "todos" | "activos" | "inactivos" | "morosos";
+type Pestana = "todos" | "aldia" | "morosos" | "inactivos";
+type Filtros = { uso: "todos" | "RESIDENCIAL" | "COMERCIAL"; sinDireccion: boolean; sinTelefono: boolean; sinPortal: boolean };
+const SIN_FILTROS: Filtros = { uso: "todos", sinDireccion: false, sinTelefono: false, sinPortal: false };
+type Orden = "nombre" | "deuda";
 
-const pesos = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+const card = "rounded-2xl border border-border/70 bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04),0_8px_24px_-12px_rgb(29_15_134/0.12)]";
+const clp = (n: number) => `$${n.toLocaleString("es-CL")}`;
+const diaCorto = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", timeZone: "America/Santiago" });
+const sinTildes = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-/** «$16.800 vencido · 62 días», para quien debe boletas vencidas. */
-const textoMora = (s: { deudaVencida: number; diasAtraso: number }) =>
-  `${pesos.format(s.deudaVencida)} vencido · ${s.diasAtraso} ${s.diasAtraso === 1 ? "día" : "días"}`;
-type Columna = "nombre" | "rut" | "telefono";
-
-const POR_PAGINA = 12;
-
-/**
- * Avatares apilados: muestra hasta 3 socios reales de los que cuenta la
- * métrica, para que la cifra tenga cara y no sea un número abstracto.
- */
-function AvataresApilados({ nombres }: { nombres: string[] }) {
-  if (nombres.length === 0) return null;
-
-  return (
-    <div className="flex -space-x-2">
-      {nombres.slice(0, 3).map((nombre) => (
-        <span
-          key={nombre}
-          title={nombre}
-          className="flex size-7 items-center justify-center rounded-full border-2 border-card bg-muted text-[0.65rem] font-semibold text-muted-foreground"
-        >
-          {iniciales(nombre)}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** Tarjeta de métrica: ícono en recuadro, etiqueta, cifra y avatares. */
-function TarjetaResumen({
-  icono,
-  color,
-  colorValor,
-  etiqueta,
-  valor,
-  nombres,
-}: {
-  icono: React.ReactNode;
-  color: string;
-  colorValor: string;
-  etiqueta: string;
-  valor: number;
-  nombres: string[];
-}) {
-  return (
-    <div className="min-w-0 rounded-xl border border-border bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-4">
-      <div className="flex items-start justify-between">
-        <span
-          className={cn(
-            "flex size-9 items-center justify-center rounded-lg [&_svg]:size-4.5",
-            color
-          )}
-        >
-          {icono}
-        </span>
-        <MoreVertical className="size-4 text-muted-foreground/60" />
-      </div>
-
-      <div className="mt-4 text-[0.87rem] text-muted-foreground">{etiqueta}</div>
-
-      <div className="mt-1 flex items-end justify-between gap-2">
-        <span
-          className={cn(
-            "text-[1.25rem] leading-none font-semibold tabular-nums sm:text-[1.6rem]",
-            colorValor
-          )}
-        >
-          {valor}
-        </span>
-        <span className="hidden sm:block">
-          <AvataresApilados nombres={nombres} />
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Encabezado de columna ordenable. */
-function ColumnaOrdenable({
-  children,
-  columna,
-  activa,
-  onOrdenar,
-}: {
-  children: React.ReactNode;
-  columna: Columna;
-  activa: boolean;
-  onOrdenar: (c: Columna) => void;
-}) {
-  return (
-    <TableHead className="h-11 px-4">
-      <button
-        type="button"
-        onClick={() => onOrdenar(columna)}
-        className={cn(
-          "flex items-center gap-1.5 text-[0.87rem] font-medium transition-colors hover:text-foreground",
-          activa ? "text-foreground" : "text-muted-foreground"
-        )}
-      >
-        {children}
-        <ChevronsUpDown className="size-3.5" />
-      </button>
-    </TableHead>
-  );
+/** Lo filtrado (o lo marcado) en un CSV que Excel abre con los acentos bien. */
+function exportar(lista: SocioFila[]) {
+  const escapar = (v: string) => (/[",;\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const filas = [
+    ["nombre", "rut", "tipo", "uso", "telefono", "direccion", "numeroCliente", "activo"],
+    ...lista.map((s) => [
+      s.nombre,
+      s.rut ?? "",
+      s.tipo === "USUARIO" ? "usuario" : "socio",
+      s.uso === "COMERCIAL" ? "comercial" : "residencial",
+      s.telefono ?? "",
+      s.direccion ?? "",
+      s.numeroCliente ?? "",
+      s.activo ? "si" : "no",
+    ]),
+  ];
+  const csv = "﻿" + filas.map((f) => f.map(escapar).join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `socios-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export function SociosTabla({
@@ -229,1068 +134,812 @@ export function SociosTabla({
   useEffect(() => {
     cliente.setQueryData(["socios"], delServidor);
   }, [cliente, delServidor]);
+  const volverAPedir = () => void cliente.invalidateQueries({ queryKey: ["socios"] });
 
-  const [busqueda, setBusqueda] = useState("");
   const [pestana, setPestana] = useState<Pestana>("todos");
-  const [orden, setOrden] = useState<{ columna: Columna; asc: boolean }>({
-    columna: "nombre",
-    asc: true,
-  });
+  const [busqueda, setBusqueda] = useState("");
+  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
+  const [orden, setOrden] = useState<{ k: Orden; asc: boolean }>({ k: "nombre", asc: true });
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [pagina, setPagina] = useState(1);
-  const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
-  const [accionMasiva, setAccionMasiva] = useState<AccionMasiva | null>(null);
-  const [soloConTelefono, setSoloConTelefono] = useState(false);
-  const [soloSinDireccion, setSoloSinDireccion] = useState(false);
-  const [soloSinNumero, setSoloSinNumero] = useState(false);
-  const [tipo, setTipo] = useState<"todos" | "SOCIO" | "USUARIO">("todos");
-  const [uso, setUso] = useState<"todos" | "RESIDENCIAL" | "COMERCIAL">("todos");
+  const [porPagina, setPorPagina] = useState(12);
+  const [fichaId, setFichaId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ abierto: boolean; socio?: SocioFila }>({ abierto: false });
   const [importando, setImportando] = useState(false);
-  const [invitando, setInvitando] = useState(false);
-  const [creando, setCreando] = useState(false);
-  const [editando, setEditando] = useState<SocioFila | null>(null);
-  const [ficha, setFicha] = useState<SocioFila | null>(null);
-  const [porEliminar, setPorEliminar] = useState<SocioFila | null>(null);
+  const [invitando, setInvitando] = useState<SocioFila[] | null>(null);
   const [restableciendo, setRestableciendo] = useState<SocioFila | null>(null);
-  const [pendiente, startTransition] = useTransition();
+  const [pendiente, iniciar] = useTransition();
+  const { confirmar, dialogo } = useConfirmar();
+  const buscador = useRef<HTMLInputElement>(null);
 
-  const listaActivos = socios.filter((s) => s.activo);
-  const listaInactivos = socios.filter((s) => !s.activo);
-  const listaConTelefono = socios.filter((s) => s.telefono);
-  const activos = listaActivos.length;
-  const inactivos = listaInactivos.length;
-  const morosos = socios.filter((s) => s.deudaVencida > 0).length;
-  const conTelefono = listaConTelefono.length;
-  /** La dirección es opcional y suele faltar: es la ficha incompleta. */
-  const listaSinDireccion = socios.filter((s) => !s.direccion);
+  // Atajos: «/» busca y «N» abre un socio nuevo, salvo mientras se escribe o hay un modal abierto.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        buscador.current?.focus();
+      } else if (e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setForm({ abierto: true });
+      }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
 
-  // Un socio (persona, por RUT) puede tener varios arranques; cada fila de la tabla es un arranque.
-  const porPersona = useMemo(() => arranquesPorPersona(socios), [socios]);
-  const nombresPersonas = [...new Map(socios.map((s) => [clavePersona(s), s.nombre])).values()];
-  const delTitular = (socio: SocioFila) => porPersona.get(clavePersona(socio)) ?? 1;
-  const etiquetaArranque = (socio: SocioFila) =>
-    [socio.numeroCliente ? `Arranque N.º ${socio.numeroCliente}` : null, delTitular(socio) > 1 ? `${delTitular(socio)} arranques` : null];
-
-  const nSocios = socios.filter((s) => s.tipo === "SOCIO").length;
-  const nUsuarios = socios.length - nSocios;
-  const nComerciales = socios.filter((s) => s.uso === "COMERCIAL").length;
-
-  const filtrosActivos =
-    Number(soloConTelefono) +
-    Number(soloSinDireccion) +
-    Number(soloSinNumero) +
-    Number(tipo !== "todos") +
-    Number(uso !== "todos");
+  // Un socio (persona, por RUT) puede tener varios arranques; cada fila es un arranque.
+  const personas = useMemo(() => arranquesPorPersona(socios).size, [socios]);
+  const morosos = socios.filter((s) => s.deudaVencida > 0);
+  const alDia = socios.filter((s) => s.activo && s.deudaVencida === 0);
+  const inactivos = socios.filter((s) => !s.activo);
+  const porCobrar = morosos.reduce((a, s) => a + s.deudaVencida, 0);
+  const sinDireccion = socios.filter((s) => !s.direccion).length;
+  const sinTelefono = socios.filter((s) => !s.telefono).length;
+  const comerciales = socios.filter((s) => s.uso === "COMERCIAL").length;
 
   const filtrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-
-    const base = socios.filter((socio) => {
-      if (pestana === "activos" && !socio.activo) return false;
-      if (pestana === "inactivos" && socio.activo) return false;
-      if (pestana === "morosos" && socio.deudaVencida <= 0) return false;
-
-      if (soloConTelefono && !socio.telefono) return false;
-      if (soloSinDireccion && socio.direccion) return false;
-      if (soloSinNumero && socio.numeroCliente) return false;
-      if (tipo !== "todos" && socio.tipo !== tipo) return false;
-      if (uso !== "todos" && socio.uso !== uso) return false;
-
-      if (!termino) return true;
-
-      return [
-        socio.nombre,
-        socio.rut ?? "",
-        socio.telefono ?? "",
-        socio.numeroCliente ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(termino);
+    const t = sinTildes(busqueda.trim()).replace(/\./g, "");
+    const compacto = t.replace(/\s/g, "");
+    const lista = socios.filter((s) => {
+      if (pestana === "aldia" && (!s.activo || s.deudaVencida > 0)) return false;
+      if (pestana === "morosos" && s.deudaVencida === 0) return false;
+      if (pestana === "inactivos" && s.activo) return false;
+      if (filtros.uso !== "todos" && s.uso !== filtros.uso) return false;
+      if (filtros.sinDireccion && s.direccion) return false;
+      if (filtros.sinTelefono && s.telefono) return false;
+      if (filtros.sinPortal && s.conCuenta) return false;
+      if (!t) return true;
+      return (
+        sinTildes(s.nombre).includes(t) ||
+        sinTildes(s.rut ?? "").includes(t) ||
+        (compacto.length > 3 && (s.telefono ?? "").includes(compacto)) ||
+        s.numeroCliente === t
+      );
     });
-
-    return [...base].sort((a, b) => {
-      // En Morosos, primero quien lleva más días de atraso.
-      if (pestana === "morosos") return b.diasAtraso - a.diasAtraso || b.deudaVencida - a.deudaVencida;
-      const cmp =
-        (a[orden.columna] ?? "").localeCompare(b[orden.columna] ?? "", "es", { numeric: true }) ||
-        // Los arranques de una misma persona quedan juntos y en orden.
-        (a.numeroCliente ?? "").localeCompare(b.numeroCliente ?? "", "es", { numeric: true });
-      return orden.asc ? cmp : -cmp;
-    });
-  }, [
-    socios,
-    uso,
-    busqueda,
-    pestana,
-    orden,
-    soloConTelefono,
-    soloSinDireccion,
-    soloSinNumero,
-    tipo,
-  ]);
-
-  /** Exporta lo que está filtrado, no todo: es lo que el usuario está viendo. */
-  function exportarCsv() {
-    const escapar = (v: string) =>
-      /[",;\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-
-    const filas = [
-      ["nombre", "rut", "tipo", "uso", "telefono", "direccion", "numeroCliente", "activo"],
-      ...filtrados.map((s) => [
-        s.nombre,
-        s.rut ?? "",
-        s.tipo === "USUARIO" ? "usuario" : "socio",
-        s.uso === "COMERCIAL" ? "comercial" : "residencial",
-        s.telefono ?? "",
-        s.direccion ?? "",
-        s.numeroCliente ?? "",
-        s.activo ? "si" : "no",
-      ]),
-    ];
-
-    // El BOM hace que Excel en español abra los acentos correctamente.
-    const csv = "﻿" + filas.map((f) => f.map(escapar).join(";")).join("\n");
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const sentido = orden.asc ? 1 : -1;
+    return lista.sort((a, b) =>
+      orden.k === "deuda"
+        ? (a.deudaVencida - b.deudaVencida || a.diasAtraso - b.diasAtraso) * sentido
+        : (a.nombre.localeCompare(b.nombre, "es") || (a.numeroCliente ?? "").localeCompare(b.numeroCliente ?? "", "es", { numeric: true })) * sentido
     );
+  }, [socios, pestana, busqueda, filtros, orden]);
 
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `socios-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const paginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
+  const actual = Math.min(pagina, paginas);
+  const visibles = filtrados.slice((actual - 1) * porPagina, actual * porPagina);
+  const seleccion = socios.filter((s) => marcados.has(s.id));
+  const ids = seleccion.map((s) => s.id);
+  const todaLaPagina = visibles.length > 0 && visibles.every((s) => marcados.has(s.id));
+  const parteDeLaPagina = !todaLaPagina && visibles.some((s) => marcados.has(s.id));
 
-  // Si un filtro deja la página actual fuera de rango, volvemos a la primera.
-  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
-  const paginaActual = Math.min(pagina, totalPaginas);
-  const visibles = filtrados.slice(
-    (paginaActual - 1) * POR_PAGINA,
-    paginaActual * POR_PAGINA
-  );
-
-  /** Las acciones de un socio: el mismo menú en la tabla (escritorio) y en las tarjetas (celular). */
-  const menuAcciones = (socio: SocioFila) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Acciones para ${socio.nombre}`}
-              >
-                <MoreHorizontal />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setFicha(socio)}>
-              <UserRound />
-              Ver ficha
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setEditando(socio)}>
-              <Pencil />
-              Editar
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                startTransition(async () => {
-                  await alternarActivo(socio.id, !socio.activo);
-                  toast.success(
-                    socio.activo
-                      ? `${socio.nombre} quedó inactivo`
-                      : `${socio.nombre} quedó activo`
-                  );
-                })
-              }
-            >
-              {socio.activo ? <UserX /> : <UserCheck />}
-              {socio.activo
-                ? "Marcar inactivo"
-                : "Marcar activo"}
-            </DropdownMenuItem>
-            {!socio.conCuenta && (
-              <DropdownMenuItem
-                disabled={
-                  !socio.invitacionUrl ||
-                  !telefonoValidoParaWhatsApp(socio.telefono)
-                }
-                onClick={() => {
-                  if (!socio.invitacionUrl || !socio.telefono) return;
-                  window.open(
-                    enlaceWhatsApp(
-                      socio.telefono,
-                      mensajeInvitacionPortal(
-                        comite.nombre,
-                        socio.nombre,
-                        socio.invitacionUrl
-                      )
-                    ),
-                    "_blank",
-                    "noopener"
-                  );
-                }}
-              >
-                <Send />
-                {!comite.slug
-                  ? "Define tu enlace para invitar"
-                  : !telefonoValidoParaWhatsApp(socio.telefono)
-                    ? "Sin teléfono: no se puede invitar"
-                    : "Invitar al portal"}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              disabled={!socio.conCuenta}
-              onClick={() => setRestableciendo(socio)}
-            >
-              <KeyRound />
-              {socio.conCuenta
-                ? "Restablecer clave"
-                : "Sin cuenta en el portal"}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setPorEliminar(socio)}
-            >
-              <Trash2 />
-              Eliminar
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-  );
-
-  const todasMarcadas =
-    visibles.length > 0 && visibles.every((s) => seleccion.has(s.id));
-
-  function alternarOrden(columna: Columna) {
-    setOrden((prev) =>
-      prev.columna === columna
-        ? { columna, asc: !prev.asc }
-        : { columna, asc: true }
-    );
-  }
-
-  function alternarSeleccion(id: string) {
-    setSeleccion((prev) => {
-      const siguiente = new Set(prev);
-      if (siguiente.has(id)) siguiente.delete(id);
-      else siguiente.add(id);
-      return siguiente;
-    });
-  }
-
-  function alternarTodas() {
-    setSeleccion((prev) => {
-      const siguiente = new Set(prev);
-      if (todasMarcadas) visibles.forEach((s) => siguiente.delete(s.id));
-      else visibles.forEach((s) => siguiente.add(s.id));
-      return siguiente;
-    });
-  }
-
-  /** Cualquier cambio de filtro reinicia la paginación. */
-  function cambiarFiltro(fn: () => void) {
+  /** Cualquier cambio de búsqueda, pestaña o filtro vuelve a la primera página. */
+  function filtrar(fn: () => void) {
     fn();
     setPagina(1);
   }
 
-  const pestanas: { id: Pestana; label: string }[] = [
-    { id: "todos", label: "Todos" },
-    { id: "activos", label: "Activos" },
-    { id: "inactivos", label: "Inactivos" },
-    { id: "morosos", label: "Morosos" },
-  ];
+  const chips: { texto: string; quitar: () => void }[] = [];
+  if (filtros.uso !== "todos") chips.push({ texto: filtros.uso === "COMERCIAL" ? "Comercial" : "Residencial", quitar: () => setFiltros({ ...filtros, uso: "todos" }) });
+  if (filtros.sinDireccion) chips.push({ texto: "Sin dirección", quitar: () => setFiltros({ ...filtros, sinDireccion: false }) });
+  if (filtros.sinTelefono) chips.push({ texto: "Sin teléfono", quitar: () => setFiltros({ ...filtros, sinTelefono: false }) });
+  if (filtros.sinPortal) chips.push({ texto: "Sin cuenta en el portal", quitar: () => setFiltros({ ...filtros, sinPortal: false }) });
+
+  function marcarPagina() {
+    setMarcados((previos) => {
+      const n = new Set(previos);
+      visibles.forEach((s) => (todaLaPagina ? n.delete(s.id) : n.add(s.id)));
+      return n;
+    });
+  }
+  function marcar(id: string) {
+    setMarcados((previos) => {
+      const n = new Set(previos);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+  const ordenar = (k: Orden) => setOrden((o) => ({ k, asc: o.k === k ? !o.asc : k === "nombre" }));
+
+  /** Ejecuta una acción del servidor, avisa y vuelve a pedir la lista. */
+  function hacer(accion: () => Promise<{ ok: true } | { ok: false; error: string }>, listo: string) {
+    iniciar(async () => {
+      const r = await accion();
+      if (r.ok) toast.success(listo);
+      else toast.error(r.error);
+      volverAPedir();
+    });
+  }
+
+  async function desactivarSeleccion() {
+    const ok = await confirmar({
+      titulo: `¿Marcar ${ids.length} ${ids.length === 1 ? "arranque" : "arranques"} como inactivos?`,
+      descripcion: "Dejan de aparecer para cargar lecturas y boletas, pero conservan su historial.",
+      boton: "Marcar inactivos",
+      destructivo: false,
+    });
+    if (ok) hacer(() => desactivarSocios(ids), "Quedaron inactivos");
+  }
+
+  async function eliminar(s: SocioFila) {
+    const ok = await confirmar({
+      titulo: `¿Eliminar a ${s.nombre}?`,
+      descripcion: "Se borrarán también sus boletas y el historial de conversaciones. No se puede deshacer.",
+      boton: "Eliminar",
+    });
+    if (ok) hacer(() => eliminarSocio(s.id), `${s.nombre} fue eliminado`);
+  }
+
+  function invitar(s: SocioFila) {
+    if (!s.invitacionUrl || !s.telefono) return;
+    window.open(enlaceWhatsApp(s.telefono, mensajeInvitacionPortal(comite.nombre, s.nombre, s.invitacionUrl)), "_blank", "noopener");
+  }
+
+  const menu = (s: SocioFila) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Acciones para ${s.nombre}`}
+            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+          >
+            <Ellipsis className="size-4" />
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onClick={() => setFichaId(s.id)}>
+          <FileText /> Ver ficha
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setForm({ abierto: true, socio: s })}>
+          <Pencil /> Editar datos
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {s.conCuenta ? (
+          <DropdownMenuItem onClick={() => setRestableciendo(s)}>
+            <Send /> Reenviar acceso al portal
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem disabled={!s.invitacionUrl || !telefonoValidoParaWhatsApp(s.telefono)} onClick={() => invitar(s)}>
+            <Send />
+            {!comite.slug ? "Define tu enlace para invitar" : !telefonoValidoParaWhatsApp(s.telefono) ? "Sin teléfono para invitar" : !s.rut ? "Sin RUT para invitar" : "Invitar al portal"}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => hacer(() => alternarActivo(s.id, !s.activo), `${s.nombre} quedó ${s.activo ? "inactivo" : "activo"}`)}>
+          {s.activo ? <UserX /> : <UserCheck />}
+          {s.activo ? "Marcar inactivo" : "Marcar activo"}
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={() => void eliminar(s)}>
+          <Trash2 /> Eliminar
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // La ficha suma los arranques de la misma persona.
+  const elegido = socios.find((s) => s.id === fichaId) ?? null;
+  const suyos = elegido ? socios.filter((s) => clavePersona(s) === clavePersona(elegido)) : [];
+  const ficha = elegido && {
+    ...elegido,
+    deudaVencida: suyos.reduce((a, s) => a + s.deudaVencida, 0),
+    boletasVencidas: suyos.reduce((a, s) => a + s.boletasVencidas, 0),
+    diasAtraso: Math.max(0, ...suyos.map((s) => s.diasAtraso)),
+  };
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[1.35rem] font-semibold tracking-tight">Socios</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" data-tour="socios-invitar" onClick={() => setInvitando(true)}>
-            <Send />
-            Invitar al portal
-          </Button>
-          <Button variant="outline" data-tour="socios-importar" onClick={() => setImportando(true)}>
-            <Upload />
-            Importar
-          </Button>
-          <Button data-tour="socios-nuevo" onClick={() => setCreando(true)}>
-            <Plus />
-            Nuevo socio
-          </Button>
+    <div className={cn("flex flex-col gap-4", marcados.size > 0 && "pb-20")}>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-[#1d0f86]">Socios</h1>
+          <p className="mt-1 text-[14px] text-muted-foreground">Las personas y arranques que atiende el comité.</p>
         </div>
-      </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="outline" className="h-10 rounded-xl bg-white" data-tour="socios-exportar">
+                <ArrowUpDown className="size-4" />
+                Importar / exportar
+                <ChevronDown className="size-4 opacity-60" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onClick={() => setImportando(true)}>
+              <Upload /> Importar desde Excel
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => exportar(filtrados)}>
+              <ArrowDownToLine /> Exportar a Excel
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button data-tour="socios-nuevo" className="h-10 rounded-xl px-4 shadow-[0_6px_16px_-6px_rgb(54_7_243/0.6)]" onClick={() => setForm({ abierto: true })}>
+          <Plus className="size-4" />
+          Nuevo socio
+          <kbd className="ml-1 rounded-md bg-white/20 px-1.5 text-[11px] font-semibold max-sm:hidden">N</kbd>
+        </Button>
+      </header>
 
-      <div data-tour="socios-kpis" className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
-        <TarjetaResumen
-          icono={<Users />}
-          color="bg-primary/10 text-primary"
-          colorValor="text-primary"
-          etiqueta="Socios y usuarios"
-          valor={porPersona.size}
-          nombres={nombresPersonas}
+      <section aria-label="Resumen" data-tour="socios-kpis" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi
+          activo={pestana === "todos" && chips.length === 0}
+          onClick={() => filtrar(() => { setPestana("todos"); setFiltros(SIN_FILTROS); })}
+          icono={Users}
+          tono="primary"
+          etiqueta="Socios"
+          valor={personas}
+          detalle={`${socios.length - comerciales} residenciales · ${comerciales} comerciales`}
         />
-        <TarjetaResumen
-          icono={<UserCheck />}
-          color="bg-forest/10 text-forest"
-          colorValor="text-forest"
-          etiqueta="Arranques activos"
-          valor={activos}
-          nombres={listaActivos.map((s) => s.nombre)}
+        <Kpi
+          activo={pestana === "aldia"}
+          onClick={() => filtrar(() => setPestana("aldia"))}
+          icono={CircleCheck}
+          tono="ok"
+          etiqueta="Al día"
+          valor={alDia.length}
+          detalle={`${socios.length ? Math.round((alDia.length / socios.length) * 100) : 0}% de los arranques`}
+          barra={socios.length ? alDia.length / socios.length : 0}
         />
-        <TarjetaResumen
-          icono={<MessageCircle />}
-          color="bg-tertiary/15 text-tertiary"
-          colorValor="text-tertiary-texto"
-          etiqueta="Con teléfono"
-          valor={conTelefono}
-          nombres={listaConTelefono.map((s) => s.nombre)}
+        <Kpi
+          activo={pestana === "morosos"}
+          onClick={() => filtrar(() => setPestana("morosos"))}
+          icono={Wallet}
+          tono="danger"
+          etiqueta="Con deuda"
+          valor={morosos.length}
+          detalle={`${clp(porCobrar)} por cobrar`}
         />
-        <TarjetaResumen
-          icono={<MapPinOff />}
-          color="bg-secondary/10 text-secondary"
-          colorValor="text-secondary"
-          etiqueta="Sin dirección"
-          valor={listaSinDireccion.length}
-          nombres={listaSinDireccion.map((s) => s.nombre)}
+        <Kpi
+          activo={filtros.sinDireccion || filtros.sinTelefono}
+          onClick={() => filtrar(() => { setPestana("todos"); setFiltros({ ...SIN_FILTROS, sinDireccion: sinDireccion > 0, sinTelefono: sinDireccion === 0 }); })}
+          icono={MapPinOff}
+          tono="warn"
+          etiqueta="Datos por completar"
+          valor={sinDireccion + sinTelefono}
+          detalle={`${sinDireccion} sin dirección · ${sinTelefono} sin teléfono`}
         />
-      </div>
+      </section>
 
-      {socios.length === 0 ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
-          <span className="flex size-11 items-center justify-center rounded-full bg-muted">
-            <UserRound className="size-5 text-muted-foreground" />
-          </span>
-          <h2 className="mt-4 text-[1rem] font-semibold">
-            Carga a tus socios
-          </h2>
-          <p className="mt-2 max-w-[50ch] text-[0.92rem] leading-relaxed text-muted-foreground">
-            Sube tu padrón en Excel, CSV o PDF y lo reviso contigo antes de
-            cargarlo, o agrégalos uno por uno. El panel de socios solo deja
-            entrar a quienes estén registrados aquí, identificándolos por su RUT.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <Button onClick={() => setImportando(true)}>
-              <Upload />
-              Importar desde archivo
-            </Button>
-            <Button variant="outline" onClick={() => setCreando(true)}>
-              <Plus />
-              Nuevo socio
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          {/* Pestañas: filtran por estado sin sacar al usuario de la página. */}
-          <div className="flex gap-4 overflow-x-auto overflow-y-hidden border-b border-border/60 px-3 sm:gap-6 sm:px-5">
-            {pestanas.map((p) => (
+      <section data-tour="socios-tabla" className={cn(card, "overflow-hidden")}>
+        <div role="tablist" aria-label="Estado de la cuenta" className="flex gap-1 border-b px-2 sm:px-3">
+          {(
+            [
+              ["todos", "Todos", socios.length, "neutral"],
+              ["aldia", "Al día", alDia.length, "ok"],
+              ["morosos", "Con deuda", morosos.length, "danger"],
+              ["inactivos", "Inactivos", inactivos.length, "neutral"],
+            ] as const
+          ).map(([v, texto, cuantos, tono]) => {
+            const on = pestana === v;
+            return (
               <button
-                key={p.id}
+                key={v}
                 type="button"
-                onClick={() => cambiarFiltro(() => setPestana(p.id))}
+                role="tab"
+                aria-selected={on}
+                onClick={() => filtrar(() => setPestana(v))}
                 className={cn(
-                  "-mb-px shrink-0 border-b-2 py-3.5 text-[0.82rem] font-medium transition-colors sm:text-[0.9rem]",
-                  pestana === p.id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
+                  "relative flex h-12 min-w-0 items-center justify-center gap-1.5 rounded-t-lg px-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors outline-none hover:bg-[#faf9ff] focus-visible:bg-[#f3f0ff] max-sm:flex-1 sm:gap-2 sm:px-3.5 sm:text-[13.5px]",
+                  on ? "text-[#1d0f86]" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {p.label}
-                {p.id !== "todos" && (
-                  <span className="ml-1.5 tabular-nums opacity-70">
-                    {p.id === "activos" ? activos : p.id === "inactivos" ? inactivos : morosos}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-5">
-            {/* El buscador no necesita todo el ancho: deja sitio a la derecha
-                para importar y filtrar, que es donde el ojo los busca. */}
-            <div data-tour="socios-buscar" className="relative w-full max-w-md min-w-52 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={busqueda}
-                onChange={(e) => {
-                  setBusqueda(e.target.value);
-                  setPagina(1);
-                }}
-                placeholder="Buscar por nombre, RUT o teléfono…"
-                aria-label="Buscar socios"
-                className="h-10 border-transparent bg-muted/60 pl-10 pr-10"
-              />
-              {busqueda && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBusqueda("");
-                    setPagina(1);
-                  }}
-                  aria-label="Limpiar búsqueda"
-                  className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button variant="outline" className="h-10" data-tour="socios-exportar">
-                      <ArrowUpDown />
-                      Importar / Exportar
-                      <ChevronDown />
-                    </Button>
-                  }
-                />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => setImportando(true)}>
-                    <Upload />
-                    Importar desde archivo
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={exportarCsv}>
-                    <Download />
-                    Exportar a CSV
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button variant="outline" className="h-10" data-tour="socios-filtros">
-                      <SlidersHorizontal />
-                      Filtros
-                      {filtrosActivos > 0 && (
-                        <span className="ml-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-[0.7rem] font-semibold text-primary-foreground tabular-nums">
-                          {filtrosActivos}
-                        </span>
-                      )}
-                    </Button>
-                  }
-                />
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuGroup>
-                  <DropdownMenuLabel>Tipo</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={tipo}
-                    onValueChange={(v) =>
-                      cambiarFiltro(() =>
-                        setTipo(v as "todos" | "SOCIO" | "USUARIO")
-                      )
-                    }
-                  >
-                    <DropdownMenuRadioItem value="todos">
-                      Todos ({socios.length})
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="SOCIO">
-                      Socios ({nSocios})
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="USUARIO">
-                      Usuarios ({nUsuarios})
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                  <DropdownMenuLabel>Uso del agua</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={uso}
-                    onValueChange={(v) =>
-                      cambiarFiltro(() => setUso(v as "todos" | "RESIDENCIAL" | "COMERCIAL"))
-                    }
-                  >
-                    <DropdownMenuRadioItem value="todos">Todos</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="RESIDENCIAL">
-                      Residencial ({socios.length - nComerciales})
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="COMERCIAL">
-                      Comercial ({nComerciales})
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                  <DropdownMenuLabel>Mostrar solo</DropdownMenuLabel>
-                  <DropdownMenuCheckboxItem
-                    checked={soloConTelefono}
-                    onCheckedChange={(v) =>
-                      cambiarFiltro(() => setSoloConTelefono(Boolean(v)))
-                    }
-                  >
-                    Con teléfono registrado
-                  </DropdownMenuCheckboxItem>
-                  <DropdownMenuCheckboxItem
-                    checked={soloSinDireccion}
-                    onCheckedChange={(v) =>
-                      cambiarFiltro(() => setSoloSinDireccion(Boolean(v)))
-                    }
-                  >
-                    Sin dirección
-                  </DropdownMenuCheckboxItem>
-                  <DropdownMenuCheckboxItem
-                    checked={soloSinNumero}
-                    onCheckedChange={(v) =>
-                      cambiarFiltro(() => setSoloSinNumero(Boolean(v)))
-                    }
-                  >
-                    Sin número de cliente
-                  </DropdownMenuCheckboxItem>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={filtrosActivos === 0}
-                    onClick={() =>
-                      cambiarFiltro(() => {
-                        setSoloConTelefono(false);
-                        setSoloSinDireccion(false);
-                        setSoloSinNumero(false);
-                        setTipo("todos");
-                        setUso("todos");
-                      })
-                    }
-                  >
-                    <FilterX />
-                    Limpiar filtros
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-
-          {seleccion.size > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border/60 bg-primary/5 px-5 py-2.5 text-[0.88rem]">
-              <span>
-                <strong className="tabular-nums">{seleccion.size}</strong>{" "}
-                {seleccion.size === 1 ? "seleccionado" : "seleccionados"}
-              </span>
-              {seleccion.size < filtrados.length && (
-                <button
-                  type="button"
-                  onClick={() => setSeleccion(new Set(filtrados.map((x) => x.id)))}
-                  className="font-medium text-primary hover:underline"
-                >
-                  Seleccionar los {filtrados.length}
-                </button>
-              )}
-              <span className="ml-auto flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pendiente}
-                  onClick={() =>
-                    startTransition(async () => {
-                      const r = await cambiarUsoSocios([...seleccion], "COMERCIAL");
-                      if (r.ok) toast.success("Marcados como comerciales");
-                      else toast.error(r.error);
-                    })
-                  }
-                >
-                  <Store />
-                  Comercial
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pendiente}
-                  onClick={() =>
-                    startTransition(async () => {
-                      const r = await cambiarUsoSocios([...seleccion], "RESIDENCIAL");
-                      if (r.ok) toast.success("Marcados como residenciales");
-                      else toast.error(r.error);
-                    })
-                  }
-                >
-                  <Home />
-                  Residencial
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pendiente}
-                  title="Confirmas que estos socios aceptaron recibir WhatsApp automáticos de tu comité"
-                  onClick={() =>
-                    startTransition(async () => {
-                      const r = await marcarConsentimientoWhatsapp([...seleccion], true);
-                      if (r.ok) toast.success("Marcados: aceptan WhatsApp");
-                      else toast.error(r.error);
-                    })
-                  }
-                >
-                  <MessageCircle />
-                  Aceptan WhatsApp
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pendiente}
-                  onClick={() =>
-                    startTransition(async () => {
-                      const r = await marcarConsentimientoWhatsapp([...seleccion], false);
-                      if (r.ok) toast.success("Marcados: no reciben WhatsApp automáticos");
-                      else toast.error(r.error);
-                    })
-                  }
-                >
-                  Sin WhatsApp
-                </Button>
-                {socios.some((s) => seleccion.has(s.id) && !s.activo) && (
-                  <Button variant="outline" size="sm" onClick={() => setAccionMasiva("activar")}>
-                    <UserCheck />
-                    Activar
-                  </Button>
-                )}
-                {socios.some((s) => seleccion.has(s.id) && s.activo) && (
-                  <Button variant="outline" size="sm" onClick={() => setAccionMasiva("desactivar")}>
-                    <UserX />
-                    Desactivar
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => setSeleccion(new Set())}>
-                  Quitar selección
-                </Button>
-              </span>
-            </div>
-          )}
-
-          {/* TableHeader fuerza [&_tr]:border-b y TableRow trae el suyo: las
-              dos se apilan en la misma fila y se ven como una línea gruesa.
-              Un solo borde suave, declarado aquí, gana a ambas. */}
-          <div data-tour="socios-tabla" className="hidden overflow-x-auto md:block">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b-border/40 hover:bg-transparent">
-                  <TableHead className="h-11 w-11 pl-5">
-                    <Checkbox
-                      checked={todasMarcadas}
-                      onCheckedChange={alternarTodas}
-                      aria-label="Seleccionar todos los socios de esta página"
-                    />
-                  </TableHead>
-                  <ColumnaOrdenable
-                    columna="nombre"
-                    activa={orden.columna === "nombre"}
-                    onOrdenar={alternarOrden}
-                  >
-                    Socio
-                  </ColumnaOrdenable>
-                  <ColumnaOrdenable
-                    columna="rut"
-                    activa={orden.columna === "rut"}
-                    onOrdenar={alternarOrden}
-                  >
-                    RUT
-                  </ColumnaOrdenable>
-                  <TableHead className="h-11 px-4 text-[0.87rem] font-medium text-muted-foreground">
-                    Estado
-                  </TableHead>
-                  <ColumnaOrdenable
-                    columna="telefono"
-                    activa={orden.columna === "telefono"}
-                    onOrdenar={alternarOrden}
-                  >
-                    Teléfono
-                  </ColumnaOrdenable>
-                  <TableHead className="h-11 px-4 text-[0.87rem] font-medium text-muted-foreground">
-                    Dirección
-                  </TableHead>
-                  <TableHead className="h-11 w-12 pr-5" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visibles.length === 0 ? (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell
-                      colSpan={7}
-                      className="py-12 text-center text-[0.92rem] text-muted-foreground"
-                    >
-                      {busqueda
-                        ? `Ningún socio coincide con «${busqueda}».`
-                        : "No hay socios en esta pestaña."}
-                    </TableCell>
-                  </TableRow>
+                {v === "morosos" ? (
+                  <>
+                    <span className="sm:hidden">Deuda</span>
+                    <span className="max-sm:hidden">{texto}</span>
+                  </>
                 ) : (
-                  visibles.map((socio) => (
-                    <TableRow
-                      key={socio.id}
-                      data-state={seleccion.has(socio.id) ? "selected" : undefined}
-                    >
-                      <TableCell className="w-11 py-3.5 pl-5">
-                        <Checkbox
-                          checked={seleccion.has(socio.id)}
-                          onCheckedChange={() => alternarSeleccion(socio.id)}
-                          aria-label={`Seleccionar a ${socio.nombre}`}
-                        />
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[0.72rem] font-semibold text-primary">
-                            {iniciales(socio.nombre)}
-                          </span>
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => setFicha(socio)}
-                              className="block max-w-full cursor-pointer truncate text-left font-medium hover:underline"
-                            >
-                              {socio.nombre}
-                            </button>
-                            {(socio.numeroCliente || socio.tipo === "USUARIO" || socio.uso === "COMERCIAL" || delTitular(socio) > 1) && (
-                              <div className="text-[0.78rem] tabular-nums text-muted-foreground">
-                                {[
-                                  socio.tipo === "USUARIO" ? "Usuario" : null,
-                                  socio.uso === "COMERCIAL" ? "Comercial" : null,
-                                  ...etiquetaArranque(socio),
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5 tabular-nums text-muted-foreground">
-                        {formatearRut(socio.rut)}
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.78rem] font-medium",
-                            socio.cortado
-                              ? "bg-destructive/10 text-destructive"
-                              : socio.activo
-                                ? "bg-forest/10 text-forest"
-                                : "bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {socio.activo ? (
-                            <UserCheck className="size-3.5" />
-                          ) : (
-                            <UserX className="size-3.5" />
-                          )}
-                          {socio.cortado ? "Cortado" : socio.activo ? "Activo" : "Inactivo"}
-                        </span>
-                        {socio.deudaVencida > 0 && (
-                          <div className="mt-1 text-[0.74rem] tabular-nums text-destructive">{textoMora(socio)}</div>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5 tabular-nums text-muted-foreground">
-                        {socio.telefono ? formatearTelefono(socio.telefono) : "—"}
-                        {socio.telefono && socio.whatsappConsentimiento && (
-                          <div className="text-[0.74rem]">Acepta WhatsApp</div>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4 py-3.5 text-muted-foreground">
-                        {socio.direccion ?? "—"}
-                      </TableCell>
-                      <TableCell className="w-12 py-3.5 pr-5">
-                        {menuAcciones(socio)}
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  texto
                 )}
-              </TableBody>
-            </Table>
-          </div>
+                <span
+                  className={cn(
+                    "min-w-6 rounded-full px-1.5 py-px text-center text-[11.5px] font-bold",
+                    on && tono === "danger" ? "bg-[#fdecef] text-[#b3122e]" : on && tono === "ok" ? "bg-[#e3f9ee] text-[#0b7a46]" : on ? "bg-[#efeafe] text-primary" : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {cuantos}
+                </span>
+                {on && <span className="absolute inset-x-2 -bottom-px h-[2.5px] rounded-full bg-primary" />}
+              </button>
+            );
+          })}
+        </div>
 
-          <div className="md:hidden">
-            {visibles.length === 0 ? (
-              <p className="border-t border-border/60 px-4 py-12 text-center text-[0.92rem] text-muted-foreground">
-                {busqueda
-                  ? `Ningún socio coincide con «${busqueda}».`
-                  : "No hay socios en esta pestaña."}
-              </p>
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+          <div data-tour="socios-buscar" className="relative min-w-0 flex-1 sm:w-[340px] sm:flex-none">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={buscador}
+              value={busqueda}
+              onChange={(e) => filtrar(() => setBusqueda(e.target.value))}
+              placeholder="Nombre, RUT, teléfono o N.º"
+              aria-label="Buscar socio"
+              className="h-9 rounded-lg pr-9 pl-9"
+            />
+            {busqueda ? (
+              <button type="button" aria-label="Limpiar búsqueda" onClick={() => filtrar(() => setBusqueda(""))} className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted">
+                <X className="size-3.5" />
+              </button>
             ) : (
-              <ul className="divide-y divide-border/60 border-t border-border/60">
-                {visibles.map((socio) => (
-                  <li
-                    key={socio.id}
-                    data-state={seleccion.has(socio.id) ? "selected" : undefined}
-                    className="flex items-start gap-3 px-4 py-4 data-[state=selected]:bg-muted/50"
-                  >
-                    <Checkbox
-                      className="mt-2.5"
-                      checked={seleccion.has(socio.id)}
-                      onCheckedChange={() => alternarSeleccion(socio.id)}
-                      aria-label={`Seleccionar a ${socio.nombre}`}
-                    />
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[0.72rem] font-semibold text-primary">
-                      {iniciales(socio.nombre)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => setFicha(socio)}
-                            className="block max-w-full truncate text-left font-medium hover:underline"
-                          >
-                            {socio.nombre}
-                          </button>
-                          <div className="truncate text-[0.78rem] tabular-nums text-muted-foreground">
-                            {[
-                              socio.rut ? formatearRut(socio.rut) : null,
-                              socio.tipo === "USUARIO" ? "Usuario" : null,
-                              socio.uso === "COMERCIAL" ? "Comercial" : null,
-                              ...etiquetaArranque(socio),
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "Sin RUT"}
-                          </div>
-                        </div>
-                        {menuAcciones(socio)}
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8rem] text-muted-foreground">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.76rem] font-medium",
-                            socio.cortado
-                              ? "bg-destructive/10 text-destructive"
-                              : socio.activo
-                                ? "bg-forest/10 text-forest"
-                                : "bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {socio.activo ? (
-                            <UserCheck className="size-3.5" />
-                          ) : (
-                            <UserX className="size-3.5" />
-                          )}
-                          {socio.cortado ? "Cortado" : socio.activo ? "Activo" : "Inactivo"}
-                        </span>
-                        {socio.deudaVencida > 0 && <span className="tabular-nums text-destructive">{textoMora(socio)}</span>}
-                        {socio.telefono && (
-                          <span className="tabular-nums">
-                            {formatearTelefono(socio.telefono)}
-                            {socio.whatsappConsentimiento && " · Acepta WhatsApp"}
-                          </span>
-                        )}
-                      </div>
-                      {socio.direccion && (
-                        <div className="mt-1 truncate text-[0.8rem] text-muted-foreground">
-                          {socio.direccion}
-                        </div>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md border bg-white px-1.5 text-[11px] font-semibold text-muted-foreground max-sm:hidden">/</kbd>
             )}
           </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="outline" className="h-9 rounded-lg sm:ml-auto" data-tour="socios-filtros">
+                  <ListFilter className="size-4" />
+                  Filtros
+                  {chips.length > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] font-bold text-white">{chips.length}</span>}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Tipo de arranque</DropdownMenuLabel>
+                {(
+                  [
+                    ["todos", "Todos"],
+                    ["RESIDENCIAL", "Residencial"],
+                    ["COMERCIAL", "Comercial"],
+                  ] as const
+                ).map(([v, texto]) => (
+                  <DropdownMenuItem key={v} closeOnClick={false} onClick={() => filtrar(() => setFiltros({ ...filtros, uso: v }))}>
+                    {texto}
+                    {filtros.uso === v && <Check className="ml-auto text-primary" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Mostrar solo</DropdownMenuLabel>
+                {(
+                  [
+                    ["sinDireccion", "Sin dirección"],
+                    ["sinTelefono", "Sin teléfono"],
+                    ["sinPortal", "Sin cuenta en el portal"],
+                  ] as const
+                ).map(([k, texto]) => (
+                  <DropdownMenuItem key={k} closeOnClick={false} onClick={() => filtrar(() => setFiltros({ ...filtros, [k]: !filtros[k] }))}>
+                    {texto}
+                    {filtros[k] && <Check className="ml-auto text-primary" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
-          {/* Contador y paginador juntos a la izquierda: a la derecha quedan los botones flotantes de ayuda. */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5">
-            <p className="text-[0.87rem] text-muted-foreground">
-              <span className="font-medium text-foreground tabular-nums">
-                {filtrados.length}
-              </span>{" "}
-              {filtrados.length === 1 ? "resultado" : "resultados"}
-              {seleccion.size > 0 && (
-                <>
-                  {" · "}
-                  <span className="font-medium text-foreground tabular-nums">
-                    {seleccion.size}
-                  </span>{" "}
-                  {seleccion.size === 1 ? "seleccionado" : "seleccionados"}
-                </>
-              )}
-            </p>
-
-            <Paginador pagina={paginaActual} total={totalPaginas} onCambiar={setPagina} />
+        {chips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-[#fbfaff] px-4 py-2">
+            {chips.map((c) => (
+              <span key={c.texto} className="flex h-7 items-center gap-1 rounded-full bg-[#efeafe] pr-1 pl-3 text-[12.5px] font-semibold text-primary">
+                {c.texto}
+                <button type="button" aria-label={`Quitar filtro ${c.texto}`} onClick={() => filtrar(c.quitar)} className="grid size-5 place-items-center rounded-full hover:bg-primary/10">
+                  <X className="size-3.5" />
+                </button>
+              </span>
+            ))}
+            <button type="button" onClick={() => filtrar(() => setFiltros(SIN_FILTROS))} className="text-[12.5px] font-medium text-muted-foreground hover:text-foreground">
+              Limpiar filtros
+            </button>
           </div>
+        )}
+
+        {/* PC y tablet: tabla que suelta columnas según el ancho, sin scroll lateral. */}
+        {visibles.length > 0 && (
+          <table className="w-full table-fixed text-[13.5px] max-md:hidden">
+            <thead className="bg-[#fbfaff] text-left text-[12.5px] font-semibold text-muted-foreground">
+              <tr className="border-b">
+                <th className="w-12 py-2.5 pl-4">
+                  <Checkbox aria-label="Seleccionar página" checked={todaLaPagina} indeterminate={parteDeLaPagina} onCheckedChange={marcarPagina} />
+                </th>
+                <Th className="w-[36%] lg:w-[32%] 2xl:w-[26%]" onClick={() => ordenar("nombre")} activo={orden.k === "nombre"} asc={orden.asc}>
+                  Socio
+                </Th>
+                <th className="w-[13%] px-3 font-semibold max-2xl:hidden">RUT</th>
+                <th className="px-3 font-semibold">Contacto</th>
+                <th className="px-3 font-semibold max-lg:hidden">Dirección</th>
+                <Th className="w-[180px]" onClick={() => ordenar("deuda")} activo={orden.k === "deuda"} asc={orden.asc}>
+                  Cuenta
+                </Th>
+                <th className="w-[72px] pr-4" />
+              </tr>
+            </thead>
+            <tbody>
+              {visibles.map((s) => {
+                const on = marcados.has(s.id);
+                return (
+                  <tr key={s.id} onClick={() => setFichaId(s.id)} className={cn("cursor-pointer border-b transition-colors last:border-0", on ? "bg-[#f6f3ff]" : "hover:bg-[#fbfaff]")}>
+                    <td className="py-3 pl-4" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox aria-label={`Seleccionar a ${s.nombre}`} checked={on} onCheckedChange={() => marcar(s.id)} />
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar nombre={s.nombre} />
+                        <div className="min-w-0">
+                          <button type="button" className="block max-w-full truncate text-left font-semibold">
+                            {s.nombre}
+                          </button>
+                          <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+                            {s.numeroCliente && <span className="flex-none">N.º {s.numeroCliente}</span>}
+                            {s.rut && <span className="truncate 2xl:hidden">· {formatearRut(s.rut)}</span>}
+                            <Etiquetas s={s} />
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="truncate px-3 py-3 text-muted-foreground tabular-nums max-2xl:hidden">{formatearRut(s.rut)}</td>
+                    <td className="px-3 py-3">
+                      <Telefono s={s} />
+                      <div className="mt-0.5 truncate text-[12px] lg:hidden">
+                        <Direccion s={s} />
+                      </div>
+                    </td>
+                    <td className="truncate px-3 py-3 max-lg:hidden">
+                      <Direccion s={s} />
+                    </td>
+                    <td className="px-3 py-3">
+                      <Cuenta s={s} />
+                    </td>
+                    <td className="pr-3" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex justify-end">{menu(s)}</div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        {/* Celular: lista de tarjetas. */}
+        <div className="md:hidden">
+          {visibles.length > 0 && (
+            <label className="flex items-center gap-3 border-b bg-[#fbfaff] px-4 py-2.5 text-[12.5px] font-semibold text-muted-foreground">
+              <Checkbox checked={todaLaPagina} indeterminate={parteDeLaPagina} onCheckedChange={marcarPagina} />
+              Seleccionar esta página
+            </label>
+          )}
+          <ul>
+            {visibles.map((s) => {
+              const on = marcados.has(s.id);
+              return (
+                <li key={s.id} className={cn("flex gap-3 border-b px-4 py-4 last:border-0", on && "bg-[#f6f3ff]")}>
+                  <Checkbox aria-label={`Seleccionar a ${s.nombre}`} checked={on} onCheckedChange={() => marcar(s.id)} className="mt-2.5" />
+                  <button type="button" onClick={() => setFichaId(s.id)} className="min-w-0 flex-1 text-left">
+                    <div className="flex items-start gap-2">
+                      <Avatar nombre={s.nombre} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-semibold">{s.nombre}</p>
+                        <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                          {s.numeroCliente && <span>N.º {s.numeroCliente}</span>}
+                          <Etiquetas s={s} />
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-end justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5 text-[12.5px]">
+                        <Telefono s={s} />
+                        <p className="truncate">
+                          <Direccion s={s} />
+                        </p>
+                      </div>
+                      <div className="flex-none text-right">
+                        <Cuenta s={s} />
+                      </div>
+                    </div>
+                  </button>
+                  <div className="-mr-2">{menu(s)}</div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {visibles.length === 0 && (
+          <div className="px-6 py-16 text-center">
+            <p className="font-semibold">
+              {socios.length === 0 ? "Carga a tus socios" : pestana === "inactivos" && inactivos.length === 0 ? "No hay socios inactivos" : "Ningún socio coincide"}
+            </p>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              {socios.length === 0
+                ? "Importa tu padrón o agrégalos uno por uno."
+                : pestana === "inactivos" && inactivos.length === 0
+                  ? "Cuando marques a un socio como inactivo aparecerá aquí."
+                  : "Prueba con otro nombre, RUT o quita algún filtro."}
+            </p>
+            {socios.length === 0 && (
+              <Button variant="outline" className="mt-4 rounded-lg" onClick={() => setImportando(true)}>
+                <Upload className="size-4" />
+                Importar desde Excel
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* El paginador va a la izquierda: a la derecha quedan los botones flotantes de ayuda. */}
+        <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-4 py-3 text-[13px] text-muted-foreground">
+          <span>
+            Mostrando{" "}
+            <b className="text-foreground">
+              {filtrados.length ? (actual - 1) * porPagina + 1 : 0}–{Math.min(actual * porPagina, filtrados.length)}
+            </b>{" "}
+            de <b className="text-foreground">{filtrados.length}</b>
+          </span>
+          <div className="flex items-center gap-2">
+            Por página
+            <Select value={String(porPagina)} onValueChange={(v) => filtrar(() => setPorPagina(Number(v)))}>
+              <SelectTrigger className="h-8 w-[70px] rounded-lg">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[12, 25, 50].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {paginas > 1 && (
+            <nav aria-label="Páginas" className="flex flex-wrap items-center gap-1">
+              <Button variant="ghost" size="icon" className="size-8 rounded-lg" disabled={actual === 1} aria-label="Página anterior" onClick={() => setPagina(actual - 1)}>
+                <ChevronLeft className="size-4" />
+              </Button>
+              {numeros(actual, paginas).map((p, i) =>
+                p === null ? (
+                  <span key={`hueco-${i}`} className="px-1">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-current={p === actual ? "page" : undefined}
+                    onClick={() => setPagina(p)}
+                    className={cn("grid size-8 place-items-center rounded-lg text-[13px] font-semibold", p === actual ? "bg-primary text-white" : "text-foreground hover:bg-muted")}
+                  >
+                    {p}
+                  </button>
+                )
+              )}
+              <Button variant="ghost" size="icon" className="size-8 rounded-lg" disabled={actual === paginas} aria-label="Página siguiente" onClick={() => setPagina(actual + 1)}>
+                <ChevronRight className="size-4" />
+              </Button>
+            </nav>
+          )}
+        </footer>
+      </section>
+
+      {ids.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Acciones para los seleccionados"
+          className="fixed bottom-5 left-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 animate-in flex-wrap items-center justify-center gap-1 rounded-2xl bg-[#1d0f86] p-1.5 pl-4 text-[13px] text-white shadow-[0_16px_40px_-12px_rgb(29_15_134/0.6)] fade-in slide-in-from-bottom-3 max-sm:bottom-3 max-sm:pl-1.5"
+        >
+          <span className="pr-2 font-semibold whitespace-nowrap">
+            {ids.length} {ids.length === 1 ? "seleccionado" : "seleccionados"}
+          </span>
+          {ids.length < filtrados.length && (
+            <button type="button" onClick={() => setMarcados(new Set(filtrados.map((s) => s.id)))} className="mr-1 font-semibold whitespace-nowrap text-[#7ef0c0] hover:underline max-sm:hidden">
+              Seleccionar los {filtrados.length}
+            </button>
+          )}
+          <span className="mx-1 h-5 w-px bg-white/20" />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <BotonLote disabled={pendiente}>
+                  Cambiar tipo
+                  <ChevronDown className="size-3.5 opacity-70" />
+                </BotonLote>
+              }
+            />
+            <DropdownMenuContent side="top" className="w-48">
+              <DropdownMenuItem onClick={() => hacer(() => cambiarUsoSocios(ids, "RESIDENCIAL"), "Marcados como residenciales")}>
+                <Home /> Residencial
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => hacer(() => cambiarUsoSocios(ids, "COMERCIAL"), "Marcados como comerciales")}>
+                <Store /> Comercial
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <BotonLote disabled={pendiente}>
+                  Más
+                  <ChevronDown className="size-3.5 opacity-70" />
+                </BotonLote>
+              }
+            />
+            <DropdownMenuContent side="top" align="end" className="w-56">
+              <DropdownMenuItem onClick={() => setInvitando(seleccion)}>
+                <Send /> Invitar al portal
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportar(seleccion)}>
+                <ArrowDownToLine /> Exportar selección
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => hacer(() => marcarConsentimientoWhatsapp(ids, true), "Marcados: aceptan WhatsApp")}>
+                <MessageCircle /> Aceptan WhatsApp
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => hacer(() => marcarConsentimientoWhatsapp(ids, false), "Marcados: sin WhatsApp automáticos")}>
+                <MessageCircleOff /> Sin WhatsApp
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {seleccion.some((s) => !s.activo) && (
+                <DropdownMenuItem onClick={() => hacer(() => activarSocios(ids), "Quedaron activos")}>
+                  <UserCheck /> Marcar activos
+                </DropdownMenuItem>
+              )}
+              {seleccion.some((s) => s.activo) && (
+                <DropdownMenuItem onClick={() => void desactivarSeleccion()}>
+                  <UserX /> Marcar inactivos
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button type="button" aria-label="Quitar selección" onClick={() => setMarcados(new Set())} className="ml-1 grid size-8 flex-none place-items-center rounded-xl hover:bg-white/10">
+            <X className="size-4" />
+          </button>
         </div>
       )}
 
-      <AccionMasivaDialog
-        accion={accionMasiva}
-        cantidad={seleccion.size}
-        onCerrar={() => setAccionMasiva(null)}
-        onHecho={() => {
-          setAccionMasiva(null);
-          setSeleccion(new Set());
+      <FichaSocioSheet
+        socio={ficha}
+        onCerrar={() => setFichaId(null)}
+        onEditar={() => {
+          if (!elegido) return;
+          setFichaId(null);
+          setForm({ abierto: true, socio: elegido });
         }}
-        ids={[...seleccion]}
       />
+      <SocioDialog abierto={form.abierto} onAbiertoChange={(v) => setForm((f) => ({ ...f, abierto: v }))} socio={form.socio} socios={socios} conSii={conSii} />
+      <ImportarSociosDialog abierto={importando} onAbiertoChange={setImportando} />
+      <InvitarPortalDialog abierto={invitando !== null} onAbiertoChange={(v) => !v && setInvitando(null)} socios={invitando ?? []} comite={comite} urlSolicitud={urlSolicitud} />
+      {restableciendo && <RestablecerClaveDialog comite={comite} socio={restableciendo} onCerrar={() => setRestableciendo(null)} />}
+      {dialogo}
+    </div>
+  );
+}
 
-      <ImportarSociosDialog
-        abierto={importando}
-        onAbiertoChange={setImportando}
-      />
+/* ─────────── Piezas ─────────── */
 
-      <InvitarPortalDialog
-        abierto={invitando}
-        onAbiertoChange={setInvitando}
-        socios={socios}
-        comite={comite}
-        urlSolicitud={urlSolicitud}
-      />
+/** La primera, la última y la actual con una a cada lado; los huecos van como null. */
+function numeros(actual: number, total: number): (number | null)[] {
+  const orden = [...new Set([1, total, actual - 1, actual, actual + 1])].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  return orden.flatMap((n, i) => (i > 0 && n - orden[i - 1] > 1 ? [null, n] : [n]));
+}
 
-      {/* Con la clave, cada vez que se abre el formulario parte de cero y sugiere el N.º que corresponde en ese momento. */}
-      {ficha && <FichaSocioDialog socio={ficha} onCerrar={() => setFicha(null)} />}
+const TONOS = {
+  primary: { caja: "bg-[#efeafe] text-primary", anillo: "ring-primary/40", barra: "bg-primary" },
+  ok: { caja: "bg-[#e3f9ee] text-[#0b7a46]", anillo: "ring-[#1faa63]/40", barra: "bg-[#1faa63]" },
+  danger: { caja: "bg-[#fdecef] text-[#c8102e]", anillo: "ring-[#c8102e]/30", barra: "bg-[#c8102e]" },
+  warn: { caja: "bg-[#fff1d6] text-[#8a5a00]", anillo: "ring-[#e0a100]/40", barra: "bg-[#e0a100]" },
+} as const;
 
-      <SocioDialog key={creando ? "nuevo" : "cerrado"} abierto={creando} onAbiertoChange={setCreando} siguientes={siguientesNumeros(socios)} conSii={conSii} />
+function Kpi({
+  icono: Icono,
+  tono,
+  etiqueta,
+  valor,
+  detalle,
+  barra,
+  activo,
+  onClick,
+}: {
+  icono: React.ElementType;
+  tono: keyof typeof TONOS;
+  etiqueta: string;
+  valor: number;
+  detalle: string;
+  barra?: number;
+  activo: boolean;
+  onClick: () => void;
+}) {
+  const t = TONOS[tono];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activo}
+      className={cn(card, "group flex items-start gap-3 p-4 text-left transition-all hover:-translate-y-px focus-visible:ring-2 focus-visible:outline-none", activo && cn("bg-[#fdfcff] ring-2", t.anillo))}
+    >
+      <span className={cn("grid size-10 flex-none place-items-center rounded-xl max-sm:hidden", t.caja)}>
+        <Icono className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] text-muted-foreground">{etiqueta}</span>
+        <span className="block text-[26px] leading-tight font-bold tracking-tight tabular-nums">{valor}</span>
+        <span className="block text-[12.5px] text-muted-foreground">{detalle}</span>
+        {barra !== undefined && (
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted">
+            <span className={cn("block h-full rounded-full", t.barra)} style={{ width: `${barra * 100}%` }} />
+          </span>
+        )}
+      </span>
+      <ChevronRight className="mt-1 size-4 flex-none text-muted-foreground/50 transition-colors group-hover:text-muted-foreground max-sm:hidden" />
+    </button>
+  );
+}
 
-      {editando && (
-        <SocioDialog
-          abierto
-          onAbiertoChange={(v) => !v && setEditando(null)}
-          socio={editando}
-          conSii={conSii}
-        />
-      )}
+function Avatar({ nombre }: { nombre: string }) {
+  return <span className="grid size-9 flex-none place-items-center rounded-full bg-[#efeafe] text-[12px] font-bold text-primary">{iniciales(nombre)}</span>;
+}
 
-      {restableciendo && (
-        <RestablecerClaveDialog
-          comite={comite}
-          socio={restableciendo}
-          onCerrar={() => setRestableciendo(null)}
-        />
-      )}
-
-      <Dialog
-        open={Boolean(porEliminar)}
-        onOpenChange={(v) => !v && setPorEliminar(null)}
-      >
-        <DialogContent className="sm:max-w-100">
-          <DialogHeader>
-            <DialogTitle>Eliminar a {porEliminar?.nombre}</DialogTitle>
-            <DialogDescription>
-              Se borrarán también sus boletas y el historial de conversaciones.
-              Esta acción no se puede deshacer.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPorEliminar(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pendiente}
-              onClick={() =>
-                startTransition(async () => {
-                  if (porEliminar) {
-                    await eliminarSocio(porEliminar.id);
-                    toast.success(`${porEliminar.nombre} fue eliminado`);
-                  }
-                  setPorEliminar(null);
-                })
-              }
-            >
-              {pendiente ? "Eliminando…" : "Eliminar socio"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+function Etiquetas({ s }: { s: SocioFila }) {
+  return (
+    <>
+      {s.tipo === "USUARIO" && <span className="flex-none rounded bg-muted px-1.5 text-[10.5px] font-semibold">Usuario</span>}
+      {s.uso === "COMERCIAL" && <span className="flex-none rounded bg-[#eef6ff] px-1.5 text-[10.5px] font-semibold text-[#1d5fa8]">Comercial</span>}
+      {!s.activo && <span className="flex-none rounded bg-muted px-1.5 text-[10.5px] font-semibold">Inactivo</span>}
     </>
   );
 }
 
-/**
- * Desactivar o eliminar varios arranques a la vez. Eliminar es deliberadamente
- * conservador: solo borra los que no tienen lecturas ni boletas ni cuenta de
- * portal, y avisa cuántos se saltó (para esos, Desactivar).
- */
-type AccionMasiva = "activar" | "desactivar" | "eliminar";
+function Telefono({ s }: { s: SocioFila }) {
+  if (!s.telefono) return <span className="text-[12.5px] font-semibold text-[#8a5a00]">Falta teléfono</span>;
+  return <span className="whitespace-nowrap tabular-nums">{formatearTelefono(s.telefono)}</span>;
+}
 
-const TEXTO_MASIVO: Record<AccionMasiva, { verbo: string; hecho: string; hechos: string; detalle: string; nota: string }> = {
-  activar: { verbo: "Activar", hecho: "activado", hechos: "activados", detalle: "Vuelven a aparecer para cargar lecturas y boletas.", nota: "Puedes desactivarlos cuando quieras." },
-  desactivar: { verbo: "Desactivar", hecho: "desactivado", hechos: "desactivados", detalle: "Dejan de aparecer para cargar lecturas y boletas, pero conservan su historial.", nota: "Puedes volver a activarlos cuando quieras." },
-  eliminar: { verbo: "Eliminar", hecho: "eliminado", hechos: "eliminados", detalle: "Solo se eliminan los que no tienen lecturas ni boletas ni cuenta de portal.", nota: "Los eliminados no se pueden recuperar." },
-};
+function Direccion({ s }: { s: SocioFila }) {
+  return s.direccion ? (
+    <span className="text-muted-foreground">{s.direccion}</span>
+  ) : (
+    <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#8a5a00]">
+      <MapPinOff className="size-3.5" />
+      Falta dirección
+    </span>
+  );
+}
 
-function AccionMasivaDialog({
-  accion,
-  cantidad,
-  ids,
-  onCerrar,
-  onHecho,
-}: {
-  accion: AccionMasiva | null;
-  cantidad: number;
-  ids: string[];
-  onCerrar: () => void;
-  onHecho: () => void;
-}) {
-  const [trabajando, iniciar] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [resultado, setResultado] = useState<{ hechos: number; omitidos: number } | null>(null);
-
-  const eliminar = accion === "eliminar";
-  const t = TEXTO_MASIVO[accion ?? "desactivar"];
-
-  function cerrar() {
-    const hubo = resultado !== null;
-    setError(null);
-    setResultado(null);
-    if (hubo) onHecho();
-    else onCerrar();
-  }
-
-  function confirmar() {
-    setError(null);
-    iniciar(async () => {
-      const r = eliminar
-        ? await eliminarSociosSinMovimientos(ids)
-        : accion === "activar"
-          ? await activarSocios(ids)
-          : await desactivarSocios(ids);
-      if (r.ok) {
-        setResultado({ hechos: r.hechos, omitidos: r.omitidos });
-        toast.success(`${r.hechos} ${r.hechos === 1 ? `arranque ${t.hecho}` : `arranques ${t.hechos}`}`);
-      } else {
-        setError(r.error);
-        toast.error(r.error);
-      }
-    });
-  }
-
+function Th({ children, onClick, activo, asc, className }: { className?: string; children: React.ReactNode; onClick: () => void; activo: boolean; asc: boolean }) {
   return (
-    <Dialog open={accion !== null} onOpenChange={(v) => !v && cerrar()}>
-      <DialogContent className="sm:max-w-110">
-        <DialogHeader>
-          <DialogTitle>
-            {t.verbo} {cantidad}{" "}
-            {cantidad === 1 ? "arranque" : "arranques"}
-          </DialogTitle>
-          <DialogDescription>{resultado ? "Listo." : t.detalle}</DialogDescription>
-        </DialogHeader>
+    <th className={cn("px-3", className)} aria-sort={activo ? (asc ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={onClick} className={cn("-ml-1.5 flex items-center gap-1 rounded px-1.5 py-1 font-semibold hover:text-foreground", activo && "text-foreground")}>
+        {children}
+        <ArrowUpDown className={cn("size-3.5", !activo && "opacity-40")} />
+      </button>
+    </th>
+  );
+}
 
-        {resultado ? (
-          <p className="text-[0.9rem] leading-relaxed">
-            <strong>{resultado.hechos}</strong>{" "}
-            {resultado.hechos === 1 ? t.hecho : t.hechos}
-            {resultado.omitidos > 0 &&
-              `, ${resultado.omitidos} se ${resultado.omitidos === 1 ? "saltó" : "saltaron"}${
-                eliminar ? " por tener historial: para esos usa Desactivar" : ""
-              }`}
-            .
-          </p>
-        ) : (
-          <p className="text-[0.9rem] leading-relaxed">{t.nota}</p>
-        )}
-        {error && <p className="text-[0.85rem] text-destructive">{error}</p>}
+function Cuenta({ s }: { s: SocioFila }) {
+  const cortado = s.cortado && <span className="rounded bg-[#1d0f86] px-1.5 text-[10.5px] font-bold text-white">Cortado</span>;
+  if (!s.deudaVencida)
+    return (
+      <div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e3f9ee] px-2 py-0.5 text-[12px] font-semibold text-[#0b7a46]">
+          <span className="size-1.5 rounded-full bg-[#1faa63]" />
+          Al día
+        </span>{" "}
+        {cortado}
+        {s.ultimoPago && <p className="mt-0.5 text-[11.5px] text-muted-foreground">Pagó el {diaCorto.format(new Date(s.ultimoPago))}</p>}
+      </div>
+    );
+  const grave = s.diasAtraso >= 60;
+  return (
+    <div>
+      <p className={cn("font-bold tabular-nums", grave ? "text-[#b3122e]" : "text-[#9a3412]")}>Debe {clp(s.deudaVencida)}</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground max-md:justify-end">
+        <span className={cn("rounded px-1.5 text-[10.5px] font-bold", grave ? "bg-[#fdecef] text-[#b3122e]" : "bg-[#fff1e3] text-[#9a3412]")}>
+          {s.diasAtraso} {s.diasAtraso === 1 ? "día" : "días"}
+        </span>
+        {s.boletasVencidas} {s.boletasVencidas === 1 ? "boleta" : "boletas"}
+        {cortado}
+      </p>
+    </div>
+  );
+}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={cerrar} disabled={trabajando}>
-            {resultado ? "Cerrar" : "Cancelar"}
-          </Button>
-          {!resultado && (
-            <Button
-              variant={eliminar ? "destructive" : "default"}
-              onClick={confirmar}
-              disabled={trabajando}
-            >
-              {trabajando && <Loader2 className="animate-spin" />}
-              {t.verbo}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+function BotonLote({ children, className, ...p }: React.ComponentProps<"button">) {
+  return (
+    <button type="button" {...p} className={cn("flex h-8 flex-none items-center gap-1.5 rounded-xl px-3 font-medium whitespace-nowrap hover:bg-white/10 aria-expanded:bg-white/10", className)}>
+      {children}
+    </button>
   );
 }

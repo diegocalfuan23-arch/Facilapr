@@ -149,6 +149,7 @@ export function BoletasTabla({
   cupoWhatsapp: cupoIniciales,
   plantillaBoleta,
   vencidaActiva,
+  buscarInicial = "",
 }: {
   boletas: BoletaFila[];
   socios: SocioOpcion[];
@@ -164,6 +165,8 @@ export function BoletasTabla({
   plantillaBoleta: PlantillaBoleta;
   /** Las boletas vencidas se avisan con el recordatorio `boleta_vencida` (está aprobado y activo). */
   vencidaActiva: boolean;
+  /** Con qué parte el buscador (al llegar desde la ficha de un socio). */
+  buscarInicial?: string;
 }) {
   // Parte con lo que trajo el servidor y se actualiza sola: cada 10 segundos, al volver a la pestaña y tras cada cambio.
   const { data } = useQuery({
@@ -176,7 +179,7 @@ export function BoletasTabla({
   const cliente = useQueryClient();
   const volverAPedir = useCallback(() => void cliente.invalidateQueries({ queryKey: ["boletas"] }), [cliente]);
 
-  const [busqueda, setBusqueda] = useState("");
+  const [busqueda, setBusqueda] = useState(buscarInicial);
   const [pestana, setPestana] = useState<Pestana>("todas");
   const [periodo, setPeriodo] = useState("todos");
   const [pagina, setPagina] = useState(1);

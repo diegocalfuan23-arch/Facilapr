@@ -14,7 +14,7 @@ export type FichaSocio = {
   boletasPendientes: number;
   /** Los últimos doce períodos con consumo, del más antiguo al más nuevo, sumando sus arranques. */
   consumo: { periodo: string; m3: number }[];
-  boletas: { id: string; arranque: string; periodo: string; m3: number | null; total: number; saldo: number }[];
+  boletas: { id: string; arranque: string; periodo: string; m3: number | null; total: number; saldo: number; vencida: boolean }[];
   pagos: { id: string; fecha: string; monto: number; medio: string; que: string }[];
   solicitudes: { id: string; tipo: string; estado: string; fecha: string; arranque: string }[];
 };
@@ -80,6 +80,7 @@ export async function fichaSocio(aprId: string, socioId: string): Promise<FichaS
       m3: b.consumoM3,
       total: b.montoTotal,
       saldo: saldo(b.montoTotal, b.montoPagado),
+      vencida: saldo(b.montoTotal, b.montoPagado) > 0 && b.fechaVencimiento < new Date(),
     })),
     pagos: listaPagos.map((p) => ({
       id: p.id,
