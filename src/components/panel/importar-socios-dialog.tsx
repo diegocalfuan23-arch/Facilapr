@@ -12,15 +12,7 @@ import { validarFilas, type FilaSocio, type Veredicto } from "@/lib/importar-soc
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Modal } from "@/components/panel/boletas/dialogos";
 import { cn } from "@/lib/utils";
 import { avisarCambio } from "@/lib/avisos-datos";
 
@@ -50,11 +42,13 @@ export function ImportarSociosDialog({
     desactivados: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [archivo, setArchivo] = useState("");
   const [leyendo, iniciarLectura] = useTransition();
 
   function cambiarAbierto(v: boolean) {
     onAbiertoChange(v);
     if (!v) {
+      setArchivo("");
       // Se limpia al cerrar, para que la próxima vez parta desde el archivo.
       setVista(null);
       setResultado(null);
@@ -73,112 +67,85 @@ export function ImportarSociosDialog({
     });
   }
 
-  const ancho = vista && !resultado ? "sm:max-w-6xl" : "sm:max-w-130";
-
   return (
-    <Dialog open={abierto} onOpenChange={cambiarAbierto}>
-      <DialogContent className={ancho}>
-        <DialogHeader>
-          <DialogTitle>Importar socios</DialogTitle>
-          <DialogDescription>
-            {resultado
-              ? "Listo."
-              : vista
-                ? "Revisa lo que encontré antes de cargarlo. Puedes corregir cualquier dato o dejar filas fuera."
-                : "Sube el padrón en Excel, CSV o PDF. Detecto solo dónde están los datos y te lo muestro para que lo revises."}
-          </DialogDescription>
-        </DialogHeader>
-
-        {resultado ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-start gap-3 rounded-lg border border-forest/30 bg-forest/5 p-4">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-forest" />
-              <p className="text-[0.92rem]">
-                <strong>{resultado.creados}</strong>{" "}
-                {resultado.creados === 1 ? "cuenta creada" : "cuentas creadas"} y{" "}
-                <strong>{resultado.actualizados}</strong>{" "}
-                {resultado.actualizados === 1 ? "actualizada" : "actualizadas"}
-                {resultado.desactivados > 0 && (
-                  <>
-                    {" "}
-                    y <strong>{resultado.desactivados}</strong>{" "}
-                    {resultado.desactivados === 1 ? "desactivada" : "desactivadas"} por no
-                    venir en la lista
-                  </>
-                )}
-                .
-              </p>
-            </div>
-            <DialogFooter>
-              <Button onClick={() => cambiarAbierto(false)}>Cerrar</Button>
-            </DialogFooter>
-          </div>
-        ) : vista ? (
-          <Revision
-            vista={vista}
-            onVolver={() => setVista(null)}
-            onListo={(r) => {
-              setResultado(r);
-              router.refresh();
-              avisarCambio("socios");
-            }}
-          />
-        ) : (
-          <form onSubmit={leer} className="flex flex-col gap-4">
-            <div className="rounded-lg border border-border/60 bg-muted/40 p-4 text-[0.85rem]">
-              <p className="font-medium">Qué puedo leer</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>
-                  <strong>Excel o CSV:</strong> con títulos arriba, y con socios
-                  y usuarios en tablas separadas, no importa. Busco la fila de
-                  encabezados («Nombre», «RUT»…).
-                </li>
-                <li>
-                  <strong>PDF:</strong> solo si tiene texto (uno exportado desde
-                  Excel). Un PDF escaneado o una foto no se puede leer.
-                </li>
-                <li>
-                  Cada fila es un <strong>arranque</strong>: una persona con dos
-                  medidores son dos filas. El teléfono y el RUT son opcionales.
-                </li>
-              </ul>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="archivoSocios">Archivo</Label>
-              <Input
-                id="archivoSocios"
-                name="archivo"
-                type="file"
-                accept={ACEPTA}
-                required
-              />
-            </div>
-
-            {error && (
-              <p className="flex items-start gap-2 text-[0.88rem] text-destructive">
-                <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                {error}
-              </p>
+    <Modal
+      abierto={abierto}
+      onCerrar={() => cambiarAbierto(false)}
+      titulo="Importar socios"
+      detalle={resultado ? "Listo." : vista ? "Revisa antes de cargar." : "Excel, CSV o PDF con texto."}
+      className={vista && !resultado ? "sm:max-w-6xl" : undefined}
+      pie={
+        resultado ? (
+          <Button onClick={() => cambiarAbierto(false)}>Cerrar</Button>
+        ) : vista ? undefined : (
+          <>
+            <Button type="button" variant="outline" onClick={() => cambiarAbierto(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="importar-socios" disabled={leyendo}>
+              {leyendo ? <Loader2 className="animate-spin" /> : <FileUp />}
+              {leyendo ? "Leyendo…" : "Leer y revisar"}
+            </Button>
+          </>
+        )
+      }
+    >
+      {resultado ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-[#c9eedb] bg-[#f3fcf7] p-4">
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#0b7a46]" />
+          <p className="text-[14px]">
+            <strong>{resultado.creados}</strong> {resultado.creados === 1 ? "cuenta creada" : "cuentas creadas"} y <strong>{resultado.actualizados}</strong>{" "}
+            {resultado.actualizados === 1 ? "actualizada" : "actualizadas"}
+            {resultado.desactivados > 0 && (
+              <>
+                {" "}
+                y <strong>{resultado.desactivados}</strong> {resultado.desactivados === 1 ? "desactivada" : "desactivadas"} por no venir en la lista
+              </>
             )}
+            .
+          </p>
+        </div>
+      ) : vista ? (
+        <Revision
+          vista={vista}
+          onVolver={() => setVista(null)}
+          onListo={(r) => {
+            setResultado(r);
+            router.refresh();
+            avisarCambio("socios");
+          }}
+        />
+      ) : (
+        <form id="importar-socios" onSubmit={leer} className="flex flex-col gap-4">
+          <label
+            htmlFor="archivoSocios"
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[#d9d2fb] bg-[#fbfaff] px-4 py-8 text-center hover:border-primary"
+          >
+            <span className="grid size-11 place-items-center rounded-xl bg-[#efeafe] text-primary">
+              <FileUp className="size-5" />
+            </span>
+            <span className="text-[14px] font-semibold">{archivo || "Elige tu padrón"}</span>
+            <input id="archivoSocios" name="archivo" type="file" accept={ACEPTA} required className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0]?.name ?? "")} />
+          </label>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => cambiarAbierto(false)}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={leyendo}>
-                {leyendo ? <Loader2 className="animate-spin" /> : <FileUp />}
-                {leyendo ? "Leyendo…" : "Leer y revisar"}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+          <details className="text-[13px] text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground">Qué puedo leer</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Excel o CSV con títulos («Nombre», «RUT»…).</li>
+              <li>PDF solo si tiene texto; no fotos ni escaneados.</li>
+              <li>Cada fila es un arranque. Teléfono y RUT son opcionales.</li>
+            </ul>
+          </details>
+
+          {error && (
+            <p className="flex items-start gap-2 text-[13.5px] text-[#b3122e]">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              {error}
+            </p>
+          )}
+        </form>
+      )}
+    </Modal>
   );
 }
 
@@ -270,7 +237,7 @@ function Revision({
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <ul className="flex flex-col gap-0.5 rounded-lg border border-border/60 bg-muted/40 px-4 py-3 text-[0.82rem] text-muted-foreground">
+      <ul className="flex flex-col gap-0.5 rounded-xl border border-border/60 bg-muted/40 px-4 py-3 text-[0.82rem] text-muted-foreground">
         {vista.notas.map((n) => (
           <li key={n}>{n}</li>
         ))}
@@ -298,7 +265,7 @@ function Revision({
         </label>
       </div>
 
-      <div className="max-h-[48vh] overflow-auto rounded-lg border border-border/60">
+      <div className="max-h-[48vh] overflow-auto rounded-xl border border-border/60">
         <table className="w-full min-w-[820px] text-[0.85rem]">
           <thead className="sticky top-0 z-10 bg-muted text-left text-[0.78rem] text-muted-foreground">
             <tr>
@@ -405,7 +372,7 @@ function Revision({
       </div>
 
       {ausentes.length > 0 && (
-        <label className="flex items-start gap-2.5 rounded-lg border border-border/60 bg-muted/40 px-4 py-3 text-[0.88rem]">
+        <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/40 px-4 py-3 text-[0.88rem]">
           <Checkbox
             checked={desactivarAusentes}
             onCheckedChange={(v) => setDesactivarAusentes(Boolean(v))}
@@ -430,7 +397,7 @@ function Revision({
       )}
       {errorEnvio && <p className="text-[0.88rem] text-destructive">{errorEnvio}</p>}
 
-      <DialogFooter>
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end [&_button]:h-10 [&_button]:rounded-xl">
         <Button type="button" variant="outline" onClick={onVolver} disabled={enviando}>
           Elegir otro archivo
         </Button>
@@ -442,7 +409,7 @@ function Revision({
           {enviando && <Loader2 className="animate-spin" />}
           Cargar {incluidas.length} {incluidas.length === 1 ? "cuenta" : "cuentas"}
         </Button>
-      </DialogFooter>
+      </div>
     </div>
   );
 }

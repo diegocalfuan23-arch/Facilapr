@@ -271,6 +271,20 @@ export const sociosRelations = relations(socios, ({ many, one }) => ({
 }));
 
 /**
+ * Los datos para hacerle factura a un arranque que la pide. En tabla aparte: solo se lee desde el formulario del socio.
+ */
+export const socioFacturas = pgTable("SocioFactura", {
+  socioId: text("socioId")
+    .primaryKey()
+    .references(() => socios.id, { onDelete: "cascade" }),
+  razonSocial: text("razonSocial").notNull(),
+  rut: text("rut").notNull(),
+  giro: text("giro"),
+  correo: text("correo").notNull(),
+  updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+});
+
+/**
  * El subsidio al agua potable de un arranque (Ley 18.778): un porcentaje o un monto fijo, y entre qué meses
  * rige. Uno por arranque.
  */

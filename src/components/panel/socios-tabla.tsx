@@ -16,6 +16,7 @@ import {
   Home,
   ListFilter,
   MapPinOff,
+  Megaphone,
   MessageCircle,
   MessageCircleOff,
   Pencil,
@@ -42,6 +43,7 @@ import {
 } from "@/app/panel/socios/actions";
 import { SocioDialog, type SocioEditable } from "./socio-dialog";
 import { FichaSocioSheet } from "./ficha-socio";
+import { ComunicadoSociosDialog } from "@/components/panel/comunicado-socios-dialog";
 import { ImportarSociosDialog } from "@/components/panel/importar-socios-dialog";
 import { InvitarPortalDialog } from "@/components/panel/invitar-portal-dialog";
 import { RestablecerClaveDialog } from "@/components/panel/restablecer-clave-dialog";
@@ -82,8 +84,8 @@ export type SocioFila = SocioEditable & {
 };
 
 type Pestana = "todos" | "aldia" | "morosos" | "inactivos";
-type Filtros = { uso: "todos" | "RESIDENCIAL" | "COMERCIAL"; sinDireccion: boolean; sinTelefono: boolean; sinPortal: boolean };
-const SIN_FILTROS: Filtros = { uso: "todos", sinDireccion: false, sinTelefono: false, sinPortal: false };
+type Filtros = { uso: "todos" | "RESIDENCIAL" | "COMERCIAL"; tipo: "todos" | "SOCIO" | "USUARIO"; sinDireccion: boolean; sinTelefono: boolean; sinPortal: boolean; sinNumero: boolean };
+const SIN_FILTROS: Filtros = { uso: "todos", tipo: "todos", sinDireccion: false, sinTelefono: false, sinPortal: false, sinNumero: false };
 type Orden = "nombre" | "deuda";
 
 const card = "rounded-2xl border border-border/70 bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04),0_8px_24px_-12px_rgb(29_15_134/0.12)]";
@@ -148,6 +150,7 @@ export function SociosTabla({
   const [importando, setImportando] = useState(false);
   const [invitando, setInvitando] = useState<SocioFila[] | null>(null);
   const [restableciendo, setRestableciendo] = useState<SocioFila | null>(null);
+  const [comunicando, setComunicando] = useState<SocioFila[] | null>(null);
   const [pendiente, iniciar] = useTransition();
   const { confirmar, dialogo } = useConfirmar();
   const buscador = useRef<HTMLInputElement>(null);
@@ -190,6 +193,8 @@ export function SociosTabla({
       if (filtros.sinDireccion && s.direccion) return false;
       if (filtros.sinTelefono && s.telefono) return false;
       if (filtros.sinPortal && s.conCuenta) return false;
+      if (filtros.tipo !== "todos" && s.tipo !== filtros.tipo) return false;
+      if (filtros.sinNumero && s.numeroCliente) return false;
       if (!t) return true;
       return (
         sinTildes(s.nombre).includes(t) ||
@@ -222,6 +227,8 @@ export function SociosTabla({
 
   const chips: { texto: string; quitar: () => void }[] = [];
   if (filtros.uso !== "todos") chips.push({ texto: filtros.uso === "COMERCIAL" ? "Comercial" : "Residencial", quitar: () => setFiltros({ ...filtros, uso: "todos" }) });
+  if (filtros.tipo !== "todos") chips.push({ texto: filtros.tipo === "SOCIO" ? "Socios" : "Usuarios", quitar: () => setFiltros({ ...filtros, tipo: "todos" }) });
+  if (filtros.sinNumero) chips.push({ texto: "Sin número", quitar: () => setFiltros({ ...filtros, sinNumero: false }) });
   if (filtros.sinDireccion) chips.push({ texto: "Sin dirección", quitar: () => setFiltros({ ...filtros, sinDireccion: false }) });
   if (filtros.sinTelefono) chips.push({ texto: "Sin teléfono", quitar: () => setFiltros({ ...filtros, sinTelefono: false }) });
   if (filtros.sinPortal) chips.push({ texto: "Sin cuenta en el portal", quitar: () => setFiltros({ ...filtros, sinPortal: false }) });
@@ -337,6 +344,10 @@ export function SociosTabla({
           <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-[#1d0f86]">Socios</h1>
           <p className="mt-1 text-[14px] text-muted-foreground">Las personas y arranques que atiende el comité.</p>
         </div>
+        <Button variant="outline" className="h-10 rounded-xl bg-white" data-tour="socios-invitar" onClick={() => setInvitando(socios)}>
+          <Send className="size-4" />
+          Invitar al portal
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -380,7 +391,7 @@ export function SociosTabla({
           tono="ok"
           etiqueta="Al día"
           valor={alDia.length}
-          detalle={`${socios.length ? Math.round((alDia.length / socios.length) * 100) : 0}% de los arranques`}
+          detalle={`${socios.length ? Math.round((alDia.length / socios.length) * 100) : 0}% de los socios`}
           barra={socios.length ? alDia.length / socios.length : 0}
         />
         <Kpi
@@ -495,12 +506,29 @@ export function SociosTabla({
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
+                <DropdownMenuLabel>Calidad</DropdownMenuLabel>
+                {(
+                  [
+                    ["todos", "Todos"],
+                    ["SOCIO", "Socios"],
+                    ["USUARIO", "Usuarios"],
+                  ] as const
+                ).map(([v, texto]) => (
+                  <DropdownMenuItem key={v} closeOnClick={false} onClick={() => filtrar(() => setFiltros({ ...filtros, tipo: v }))}>
+                    {texto}
+                    {filtros.tipo === v && <Check className="ml-auto text-primary" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
                 <DropdownMenuLabel>Mostrar solo</DropdownMenuLabel>
                 {(
                   [
                     ["sinDireccion", "Sin dirección"],
                     ["sinTelefono", "Sin teléfono"],
                     ["sinPortal", "Sin cuenta en el portal"],
+                    ["sinNumero", "Sin número de arranque"],
                   ] as const
                 ).map(([k, texto]) => (
                   <DropdownMenuItem key={k} closeOnClick={false} onClick={() => filtrar(() => setFiltros({ ...filtros, [k]: !filtros[k] }))}>
@@ -546,7 +574,7 @@ export function SociosTabla({
                 <Th className="w-[180px]" onClick={() => ordenar("deuda")} activo={orden.k === "deuda"} asc={orden.asc}>
                   Cuenta
                 </Th>
-                <th className="w-[72px] pr-4" />
+                <th className="w-[88px] pr-4" />
               </tr>
             </thead>
             <tbody>
@@ -729,6 +757,10 @@ export function SociosTabla({
             </button>
           )}
           <span className="mx-1 h-5 w-px bg-white/20" />
+          <BotonLote onClick={() => setComunicando(seleccion)}>
+            <Megaphone className="size-4" />
+            Comunicado
+          </BotonLote>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -801,6 +833,7 @@ export function SociosTabla({
       <SocioDialog abierto={form.abierto} onAbiertoChange={(v) => setForm((f) => ({ ...f, abierto: v }))} socio={form.socio} socios={socios} conSii={conSii} />
       <ImportarSociosDialog abierto={importando} onAbiertoChange={setImportando} />
       <InvitarPortalDialog abierto={invitando !== null} onAbiertoChange={(v) => !v && setInvitando(null)} socios={invitando ?? []} comite={comite} urlSolicitud={urlSolicitud} />
+      {comunicando && <ComunicadoSociosDialog socios={comunicando} comite={comite.nombre} onCerrar={() => setComunicando(null)} />}
       {restableciendo && <RestablecerClaveDialog comite={comite} socio={restableciendo} onCerrar={() => setRestableciendo(null)} />}
       {dialogo}
     </div>

@@ -11,14 +11,7 @@ import {
   telefonoValidoParaWhatsApp,
 } from "@/lib/whatsapp";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Modal } from "@/components/panel/boletas/dialogos";
 
 type Socio = { id: string; nombre: string; rut: string | null; telefono: string | null };
 
@@ -84,16 +77,17 @@ export function RestablecerClaveDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
-      <DialogContent className="min-w-0 sm:max-w-[460px]">
-        <DialogHeader>
-          <DialogTitle>Nueva clave para {socio.nombre}</DialogTitle>
-          <DialogDescription>
-            {socio.rut ? `${formatearRut(socio.rut)} · ` : ""}
-            El socio elige su clave con un enlace que le mandas. Tú nunca la ves.
-          </DialogDescription>
-        </DialogHeader>
-
+    <Modal
+      abierto
+      onCerrar={onCerrar}
+      titulo={`Nueva clave para ${socio.nombre}`}
+      detalle={`${socio.rut ? `${formatearRut(socio.rut)} · ` : ""}El socio elige su clave con tu enlace.`}
+      pie={
+        <Button variant="outline" onClick={onCerrar}>
+          Cerrar
+        </Button>
+      }
+    >
         {error ? (
           <p className="rounded-lg bg-destructive/10 px-3.5 py-2.5 text-[0.88rem] text-destructive">
             {error}
@@ -137,13 +131,6 @@ export function RestablecerClaveDialog({
             </p>
           </div>
         )}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={onCerrar}>
-            Cerrar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </Modal>
   );
 }

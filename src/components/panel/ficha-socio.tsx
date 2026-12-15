@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, Droplets, FileText, Gauge, Loader2, Mail, MapPin, Pencil, Phone, Receipt, Wallet } from "lucide-react";
+import { CircleCheck, ClipboardList, Droplets, FileText, Gauge, Loader2, Mail, MapPin, Pencil, Phone, Receipt, Wallet } from "lucide-react";
 import { consultarFicha } from "@/app/panel/socios/consulta-actions";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { formatearPeriodo } from "@/lib/boletas";
@@ -96,7 +96,7 @@ function Cuerpo({ s, onEditar }: { s: PersonaFicha; onEditar: () => void }) {
   );
 }
 
-type Pestana = "boletas" | "pagos" | "datos";
+type Pestana = "boletas" | "pagos" | "solicitudes" | "datos";
 
 function Contenido({ s, ficha, verBoletas }: { s: PersonaFicha; ficha: FichaSocio; verBoletas: string }) {
   const [pestana, setPestana] = useState<Pestana>("boletas");
@@ -179,6 +179,7 @@ function Contenido({ s, ficha, verBoletas }: { s: PersonaFicha; ficha: FichaSoci
             [
               ["boletas", "Boletas"],
               ["pagos", "Pagos"],
+              ["solicitudes", "Solicitudes"],
               ["datos", "Datos"],
             ] as const
           ).map(([id, texto]) => (
@@ -242,6 +243,26 @@ function Contenido({ s, ficha, verBoletas }: { s: PersonaFicha; ficha: FichaSoci
                     </p>
                   </div>
                   <p className="text-[13.5px] font-semibold tabular-nums">{clp(p.monto)}</p>
+                </li>
+              ))}
+            </ul>
+          ))}
+
+        {pestana === "solicitudes" &&
+          (ficha.solicitudes.length === 0 ? (
+            <Vacio texto="Sin solicitudes" />
+          ) : (
+            <ul className="mt-2 divide-y">
+              {ficha.solicitudes.map((o) => (
+                <li key={o.id} className="flex items-center gap-3 py-2.5">
+                  <span className="grid size-8 place-items-center rounded-lg bg-[#efeafe] text-primary">
+                    <ClipboardList className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold">{o.tipo}</p>
+                    <p className="truncate text-[12px] text-muted-foreground">{[diaCorto.format(new Date(o.fecha)), varios ? o.arranque : null].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <span className="rounded bg-muted px-1.5 text-[10.5px] font-bold">{o.estado}</span>
                 </li>
               ))}
             </ul>

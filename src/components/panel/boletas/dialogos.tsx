@@ -77,6 +77,7 @@ export function Modal({
   children,
   pie,
   ancho,
+  className,
 }: {
   abierto: boolean;
   onCerrar: () => void;
@@ -85,10 +86,11 @@ export function Modal({
   children: React.ReactNode;
   pie?: React.ReactNode;
   ancho?: boolean;
+  className?: string;
 }) {
   return (
     <Dialog open={abierto} onOpenChange={(v) => !v && onCerrar()}>
-      <DialogContent className={cn("flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:p-0", ancho ? "sm:max-w-[600px]" : "sm:max-w-[480px]")}>
+      <DialogContent className={cn("flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:p-0", ancho ? "sm:max-w-[600px]" : "sm:max-w-[480px]", className)}>
         <div className="px-6 pt-6 pr-12">
           <DialogTitle className="text-[18px] font-bold text-[#1d0f86]">{titulo}</DialogTitle>
           <DialogDescription className={detalle ? "mt-0.5 text-[13.5px]" : "sr-only"}>{detalle ?? titulo}</DialogDescription>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Check, CircleAlert, Home, Loader2, Store, User, Users } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { Building2, Check, CircleAlert, Home, Loader2, Store, User, Users } from "lucide-react";
 import { toast } from "sonner";
 import { crearSocio, editarSocio } from "@/app/panel/socios/actions";
+import { consultarFactura } from "@/app/panel/socios/consulta-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,10 @@ type Campos = {
   uso: "RESIDENCIAL" | "COMERCIAL";
   tipo: Tipo;
   pideFactura: boolean;
+  razon: string;
+  rutEmpresa: string;
+  giro: string;
+  correo: string;
 };
 
 type Props = {
@@ -78,7 +83,7 @@ type Props = {
   socio?: SocioEditable;
   /** Todos los arranques del comité: para sugerir el N.º libre y avisar si se repite. */
   socios: (SocioEditable & { id: string })[];
-  /** El comité emite boletas al SII: se puede marcar quién pide factura. */
+  /** El comité emite boletas al SII. */
   conSii: boolean;
 };
 
@@ -114,8 +119,12 @@ function Formulario({
     uso,
     tipo,
     pideFactura: false,
+    razon: "",
+    rutEmpresa: "",
+    giro: "",
+    correo: "",
   });
-  const [base] = useState<Campos>(() =>
+  const [base, setBase] = useState<Campos>(() =>
     socio
       ? {
           nombre: socio.nombre,
@@ -127,6 +136,10 @@ function Formulario({
           uso: socio.uso,
           tipo: socio.tipo,
           pideFactura: socio.pideFactura,
+          razon: "",
+          rutEmpresa: "",
+          giro: "",
+          correo: "",
         }
       : vacio("SOCIO", "RESIDENCIAL", siguientesNumeros(socios).SOCIO)
   );
@@ -137,6 +150,22 @@ function Formulario({
   const [guardando, iniciar] = useTransition();
   /** Los guardados con «Guardar y agregar otro», para no volver a sugerir su N.º antes de que llegue la lista nueva. */
   const [recien, setRecien] = useState<{ tipo: Tipo; numeroCliente: string; nombre: string }[]>([]);
+
+  // Los datos de factura no vienen en la lista: se piden al abrir el formulario.
+  const idFactura = socio?.pideFactura ? socio.id : null;
+  useEffect(() => {
+    if (!idFactura) return;
+    let vivo = true;
+    void consultarFactura(idFactura).then((d) => {
+      if (!vivo || !d) return;
+      const datos = { razon: d.razonSocial, rutEmpresa: escribirRut(d.rut), giro: d.giro ?? "", correo: d.correo };
+      setBase((b) => ({ ...b, ...datos }));
+      setF((p) => ({ ...p, ...datos }));
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [idFactura]);
 
   const todos = [...socios, ...recien.map((r) => ({ ...r, id: "" }))];
   const siguientes = siguientesNumeros(todos);
@@ -150,12 +179,17 @@ function Formulario({
   // Socios y usuarios llevan numeración aparte. Al editar solo se revisa lo que se cambió: no se traba un dato antiguo.
   const dueno = f.numeroCliente ? todos.find((s) => s.tipo === f.tipo && s.numeroCliente === f.numeroCliente && s.id !== socio?.id) : undefined;
   const revisar = (k: keyof Campos) => !editando || f[k] !== base[k];
+  // Los datos de factura se exigen al pedirla o al cambiarlos, no al tocar otra cosa de un socio antiguo.
+  const exigeFactura = f.pideFactura && (["pideFactura", "razon", "rutEmpresa", "giro", "correo"] as const).some(revisar);
   const digitos = f.telefono.replace(/\D/g, "");
   const err = {
-    nombre: f.nombre.trim() ? "" : "Escribe el nombre.",
+    nombre: !f.nombre.trim() || (revisar("nombre") && f.nombre.trim().split(/\s+/).length < 2) ? "Escribe nombre y apellido." : "",
     rut: f.rut && revisar("rut") && !rutValido(f.rut) ? "El RUT no es válido. Revisa el dígito verificador." : "",
     telefono: f.telefono && revisar("telefono") && !f.telefono.startsWith("+") && digitos.length !== 9 ? "Faltan números: el celular tiene 9 dígitos." : "",
     numeroCliente: dueno && (revisar("numeroCliente") || revisar("tipo")) ? `El N.º ${f.numeroCliente} ya es de ${dueno.nombre}.` : "",
+    razon: exigeFactura && !f.razon.trim() ? "Escribe la razón social." : "",
+    rutEmpresa: exigeFactura && !rutValido(f.rutEmpresa) ? "El RUT de la empresa no es válido." : "",
+    correo: exigeFactura && !/^\S+@\S+\.\S+$/.test(f.correo.trim()) ? "Escribe el correo donde llegará la factura." : "",
   };
   const hayError = Object.values(err).some(Boolean);
   // Mientras escribe solo se avisa lo seguro: N.º repetido y RUT completo inválido.
@@ -177,7 +211,13 @@ function Formulario({
     datos.set("numeroCliente", f.numeroCliente.trim());
     datos.set("direccion", f.direccion.trim());
     if (f.whatsapp) datos.set("whatsappConsentimiento", "on");
-    if (f.pideFactura) datos.set("pideFactura", "on");
+    if (f.pideFactura) {
+      datos.set("pideFactura", "on");
+      datos.set("facturaRazon", f.razon.trim());
+      datos.set("facturaRut", f.rutEmpresa);
+      datos.set("facturaGiro", f.giro.trim());
+      datos.set("facturaCorreo", f.correo.trim());
+    }
 
     iniciar(async () => {
       const r = await (socio ? editarSocio : crearSocio)(null, datos);
@@ -185,7 +225,8 @@ function Formulario({
         setErrorServidor(r.error);
         return;
       }
-      toast.success(socio ? `Guardamos los cambios de ${f.nombre.trim()}` : `${f.nombre.trim()} quedó registrado`);
+      if (r.aviso) toast.warning(r.aviso);
+      else toast.success(socio ? `Guardamos los cambios de ${f.nombre.trim()}` : `${f.nombre.trim()} quedó registrado`);
       if (!otro) {
         cerrar();
         return;
@@ -302,14 +343,38 @@ function Formulario({
           />
         </Seccion>
 
-        {conSii && (
-          <Seccion titulo="Documento tributario">
-            <label htmlFor="socio-factura" className="flex items-center gap-3 rounded-xl border p-3.5 text-[14px] font-semibold sm:col-span-2">
-              <span className="min-w-0 flex-1">Pide factura</span>
-              <Switch id="socio-factura" checked={f.pideFactura} onCheckedChange={(v) => set("pideFactura", v)} />
-            </label>
-          </Seccion>
-        )}
+        <Seccion titulo="Documento tributario">
+          <label htmlFor="socio-factura" className="flex items-center gap-3 rounded-xl border p-3.5 sm:col-span-2">
+            <span className="grid size-9 flex-none place-items-center rounded-lg bg-muted text-muted-foreground">
+              <Building2 className="size-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold">Pide factura</span>
+              {(f.pideFactura || conSii) && (
+                <span className="block text-[12.5px] text-muted-foreground">
+                  {f.pideFactura ? "No se le emite boleta: haz su factura con estos datos." : "Si no, se le emite boleta electrónica."}
+                </span>
+              )}
+            </span>
+            <Switch id="socio-factura" checked={f.pideFactura} onCheckedChange={(v) => set("pideFactura", v)} />
+          </label>
+          {f.pideFactura && (
+            <div className="grid animate-in gap-4 fade-in slide-in-from-top-1 sm:col-span-2 sm:grid-cols-2">
+              <Campo id="socio-razon" label="Razón social" req error={ver("razon")} className="sm:col-span-2">
+                <Input id="socio-razon" value={f.razon} onChange={(e) => set("razon", e.target.value)} placeholder="Almacén Los Boldos SpA" aria-invalid={!!ver("razon")} />
+              </Campo>
+              <Campo id="socio-rutemp" label="RUT de la empresa" req error={ver("rutEmpresa")} ok={rutValido(f.rutEmpresa)}>
+                <Input id="socio-rutemp" value={f.rutEmpresa} onChange={(e) => set("rutEmpresa", escribirRut(e.target.value))} placeholder="76.123.456-7" aria-invalid={!!ver("rutEmpresa")} className="pr-9" />
+              </Campo>
+              <Campo id="socio-giro" label="Giro">
+                <Input id="socio-giro" value={f.giro} onChange={(e) => set("giro", e.target.value)} placeholder="Venta de abarrotes" />
+              </Campo>
+              <Campo id="socio-correo" label="Correo para la factura" req error={ver("correo")} className="sm:col-span-2">
+                <Input id="socio-correo" type="email" value={f.correo} onChange={(e) => set("correo", e.target.value)} placeholder="contacto@almacen.cl" aria-invalid={!!ver("correo")} />
+              </Campo>
+            </div>
+          )}
+        </Seccion>
       </form>
 
       <div className="flex flex-col-reverse gap-2 border-t bg-[#fbfaff] px-6 py-4 sm:flex-row sm:items-center">

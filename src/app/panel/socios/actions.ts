@@ -4,14 +4,13 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { boletas, lecturas, socios } from "@/lib/db/schema";
+import { boletas, lecturas, socioFacturas, socios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { cuentaDeSocio } from "@/lib/socios-acceso";
 import { borrarArchivos, clavesDeSocios } from "@/lib/adjuntos";
 import { huellaDeClave, urlRestablecerClave } from "@/lib/invitacion-socio";
 import { normalizarRut, normalizarTelefono } from "@/lib/formato";
 import { codigoPg, mensajeError, restriccionPg, textoErrorPg } from "@/lib/db-errores";
-import { siiHabilitado } from "@/lib/sii/seguridad";
 
 const socioSchema = z.object({
   nombre: z.string().trim().min(1, "El nombre es obligatorio."),
@@ -28,7 +27,7 @@ const socioSchema = z.object({
 });
 
 /** Al fallar devuelve también lo que se escribió: React vacía el formulario después de cada envío y, sin esto, quien se equivoca en un dato tendría que volver a escribirlo todo. */
-export type ResultadoAccion = { ok: true } | { ok: false; error: string; valores?: Record<string, string>; intento?: number };
+export type ResultadoAccion = { ok: true; aviso?: string } | { ok: false; error: string; valores?: Record<string, string>; intento?: number };
 
 /** Lo que había en el formulario, para devolverlo si el envío falla. */
 function conValores(formData: FormData) {
@@ -42,9 +41,22 @@ function conValores(formData: FormData) {
 /** La casilla marcada llega como "on"; sin marcar, no llega. */
 const aceptaWhatsapp = (formData: FormData) => formData.get("whatsappConsentimiento") === "on";
 
-/** La casilla solo está en los comités con boletas al SII: en los demás no se toca lo guardado. */
-const pideFactura = (slug: string | null, plan: string, formData: FormData) =>
-  siiHabilitado(slug, plan) ? { pideFactura: formData.get("pideFactura") === "on" } : {};
+const pideFactura = (formData: FormData) => ({ pideFactura: formData.get("pideFactura") === "on" });
+
+/** Guarda los datos de factura si vienen. Devuelve un aviso si no se pudo: el socio ya quedó guardado. */
+async function guardarFactura(socioId: string, formData: FormData): Promise<string | undefined> {
+  if (formData.get("pideFactura") !== "on") return;
+  const texto = (campo: string) => String(formData.get(campo) ?? "").trim().slice(0, 120);
+  const datos = { razonSocial: texto("facturaRazon"), rut: texto("facturaRut"), giro: texto("facturaGiro") || null, correo: texto("facturaCorreo") };
+  if (!datos.razonSocial || !datos.rut || !datos.correo) return;
+  const fila = { ...datos, rut: normalizarRut(datos.rut), updatedAt: new Date() };
+  try {
+    await db.insert(socioFacturas).values({ socioId, ...fila }).onConflictDoUpdate({ target: socioFacturas.socioId, set: fila });
+  } catch (error) {
+    console.error("Socios: no se guardaron los datos de factura:", error);
+    return "El socio quedó guardado, pero sus datos de factura no.";
+  }
+}
 
 /** Vacío = sin teléfono (null); lo demás se normaliza a E.164. */
 function telefonoOpcional(valor: string | undefined) {
@@ -73,8 +85,9 @@ export async function crearSocio(
 
   const datos = parsed.data;
 
+  let nuevoId: string;
   try {
-    await db.insert(socios).values({
+    const [creado] = await db.insert(socios).values({
       aprId: apr.id,
       nombre: datos.nombre,
       rut: datos.rut ? normalizarRut(datos.rut) : null,
@@ -85,8 +98,9 @@ export async function crearSocio(
       numeroCliente: datos.numeroCliente,
       whatsappConsentimiento: aceptaWhatsapp(formData),
       whatsappConsentimientoAt: aceptaWhatsapp(formData) ? new Date() : null,
-      ...pideFactura(apr.slug, apr.plan, formData),
-    });
+      ...pideFactura(formData),
+    }).returning({ id: socios.id });
+    nuevoId = creado.id;
   } catch (error) {
     const mensaje = textoErrorPg(error);
 
@@ -102,8 +116,9 @@ export async function crearSocio(
     return { ok: false, error: `${mensajeError(error, "No pudimos guardar el socio. Inténtalo otra vez.")}${codigo ? ` (código ${codigo}${restriccion ? `, ${restriccion}` : ""})` : ""}`, ...conValores(formData) };
   }
 
+  const aviso = await guardarFactura(nuevoId, formData);
   revalidatePath("/panel/socios");
-  return { ok: true };
+  return { ok: true, aviso };
 }
 
 export async function editarSocio(
@@ -133,8 +148,9 @@ export async function editarSocio(
 
   const datos = parsed.data;
 
+  let editado: boolean;
   try {
-    await db
+    const filas = await db
       .update(socios)
       .set({
         nombre: datos.nombre,
@@ -149,11 +165,13 @@ export async function editarSocio(
         whatsappConsentimientoAt: aceptaWhatsapp(formData)
           ? sql`coalesce(${socios.whatsappConsentimientoAt}, now())`
           : null,
-        ...pideFactura(apr.slug, apr.plan, formData),
+        ...pideFactura(formData),
         updatedAt: new Date(),
       })
       // El filtro por aprId impide editar un socio de otro comité.
-      .where(and(eq(socios.id, socioId), eq(socios.aprId, apr.id)));
+      .where(and(eq(socios.id, socioId), eq(socios.aprId, apr.id)))
+      .returning({ id: socios.id });
+    editado = filas.length > 0;
   } catch (error) {
     const mensaje = textoErrorPg(error);
 
@@ -168,8 +186,10 @@ export async function editarSocio(
     };
   }
 
+  // Solo si el socio es de este comité.
+  const aviso = editado ? await guardarFactura(socioId, formData) : undefined;
   revalidatePath("/panel/socios");
-  return { ok: true };
+  return { ok: true, aviso };
 }
 
 export async function alternarActivo(

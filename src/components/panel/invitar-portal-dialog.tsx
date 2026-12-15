@@ -5,14 +5,7 @@ import Link from "next/link";
 import { Check, Copy, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Modal } from "@/components/panel/boletas/dialogos";
 import { formatearTelefono } from "@/lib/formato";
 import {
   enlaceWhatsApp,
@@ -77,17 +70,18 @@ export function InvitarPortalDialog({
   }
 
   return (
-    <Dialog open={abierto} onOpenChange={onAbiertoChange}>
-      <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12">
-          <DialogTitle>Invitar al portal</DialogTitle>
-          <DialogDescription>
-            Cada socio recibe por WhatsApp un enlace personal para elegir su
-            clave y ver su cuenta, sus boletas y sus recibos.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+    <Modal
+      abierto={abierto}
+      onCerrar={() => onAbiertoChange(false)}
+      titulo="Invitar al portal"
+      detalle="Cada socio recibe por WhatsApp un enlace personal."
+      pie={
+        <Button variant="outline" onClick={() => onAbiertoChange(false)}>
+          Cerrar
+        </Button>
+      }
+    >
+        <div>
           {!comite.slug ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-[0.9rem] text-muted-foreground">
               Primero define el enlace de tu comité en{" "}
@@ -112,7 +106,7 @@ export function InvitarPortalDialog({
                 </span>{" "}
                 por invitar · el enlace vence en 14 días
               </p>
-              <div className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/60">
+              <div className="flex flex-col divide-y divide-border/60 rounded-xl border border-border/60">
                 {invitables.map((s) => {
                   const yaEnviada = enviadas.has(s.id);
                   return (
@@ -161,13 +155,6 @@ export function InvitarPortalDialog({
             </div>
           )}
         </div>
-
-        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-2xl border-t border-border/60 px-5 py-3 sm:mx-0 sm:mb-0 sm:px-5">
-          <Button variant="outline" onClick={() => onAbiertoChange(false)}>
-            Cerrar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </Modal>
   );
 }
