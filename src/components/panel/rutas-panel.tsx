@@ -15,7 +15,7 @@ import { reordenarAlrededor } from "@/lib/rutas-reorden";
 
 const GRIS = "text-[#5B5970]";
 
-export type SocioRuta = { id: string; nombre: string; numeroCliente?: string | null; lat?: number | null; lng?: number | null; /** Metros de error del GPS al marcarla. */ precision?: number | null };
+export type SocioRuta = { id: string; nombre: string; rut?: string | null; numeroCliente?: string | null; lat?: number | null; lng?: number | null; /** Metros de error del GPS al marcarla. */ precision?: number | null };
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

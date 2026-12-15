@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { reordenarAlrededor } from "@/lib/rutas-reorden";
-import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
+import { colorRuta, fechaCorta, ubicacionesRepetidas, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
 
 const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
   ssr: false,
@@ -134,6 +134,7 @@ export function RutasPagina({
   const [marcadas, setMarcadas] = useState<Record<string, { lat: number; lng: number; precision: number }>>({});
   const [ubicando, setUbicando] = useState<string | null>(null);
   const porId = useMemo(() => new Map(socios.map((s) => [s.id, { ...s, ...marcadas[s.id] }])), [socios, marcadas]);
+  const repetidas = useMemo(() => ubicacionesRepetidas([...porId.values()]), [porId]);
   const opciones: RutaOpcion[] = rutas.filter((r) => r.aprobada && !r.archivada).map((r) => ({ id: r.id, nombre: r.nombre }));
   const activas = rutas.filter((r) => r.aprobada && !r.archivada);
   const porAprobar = rutas.filter((r) => !r.aprobada);
@@ -248,6 +249,7 @@ export function RutasPagina({
       key={r.id}
       ruta={r}
       porId={porId}
+      repetidas={repetidas}
       medida={medir(r)}
       tramos={medidas[r.id]?.tramos}
       hover={hover}
@@ -627,6 +629,7 @@ function FilaRuta({
 function Detalle({
   ruta,
   porId,
+  repetidas,
   medida,
   tramos,
   hover,
@@ -651,6 +654,8 @@ function Detalle({
 }: {
   ruta: RutaVista;
   porId: Map<string, SocioRuta>;
+  /** Arranques marcados casi en el mismo punto que el de otra persona, con el nombre de esa persona. */
+  repetidas: Map<string, string>;
   medida: Medida;
   /** Metros por los caminos hasta cada socio desde el anterior. */
   tramos?: Record<string, number>;
@@ -859,6 +864,11 @@ function Detalle({
                       <button type="button" onClick={() => onUbicar(id)} className="flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline">
                         <MapPinOff className="size-3" />
                         Marcar ubicación
+                      </button>
+                    ) : repetidas.has(id) ? (
+                      <button type="button" onClick={() => onUbicar(id)} className="flex max-w-full items-center gap-1 text-left text-[11.5px] font-semibold text-[#8a5a00] hover:underline">
+                        <TriangleAlert className="size-3 shrink-0" />
+                        <span className="truncate">Mismo punto que {repetidas.get(id)} · Corregir</span>
                       </button>
                     ) : ubicacionPorConfirmar(s) ? (
                       <button type="button" onClick={() => onUbicar(id)} className="flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline">

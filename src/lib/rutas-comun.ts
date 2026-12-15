@@ -58,6 +58,38 @@ export function ordenarPorCercania(ids: string[], socios: { id: string; lat?: nu
   return [...orden, ...sinPos];
 }
 
+/**
+ * Arranques de personas distintas marcados casi en el mismo punto (a menos de `metros`): casi siempre es un error al marcar.
+ * Una persona con varios arranques en su casa (mismo RUT) no cuenta. Devuelve, para cada uno, el nombre del otro.
+ */
+export function ubicacionesRepetidas(socios: { id: string; nombre: string; rut?: string | null; lat?: number | null; lng?: number | null }[], metros = 8): Map<string, string> {
+  const celda = (v: number) => Math.floor(v / 0.0002);
+  const grilla = new Map<string, typeof socios>();
+  const ubicados = socios.filter((s) => s.lat != null && s.lng != null);
+  for (const s of ubicados) {
+    const k = `${celda(s.lat!)},${celda(s.lng!)}`;
+    grilla.set(k, [...(grilla.get(k) ?? []), s]);
+  }
+  const distancia = (a: { lat?: number | null; lng?: number | null }, b: typeof a) => {
+    const dy = (a.lat! - b.lat!) * 111_320;
+    const dx = (a.lng! - b.lng!) * 111_320 * Math.cos((a.lat! * Math.PI) / 180);
+    return Math.hypot(dx, dy);
+  };
+  const repetidas = new Map<string, string>();
+  for (const s of ubicados) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const o of grilla.get(`${celda(s.lat!) + dy},${celda(s.lng!) + dx}`) ?? []) {
+          if (o.id === s.id || repetidas.has(s.id)) continue;
+          if (s.rut && s.rut === o.rut) continue;
+          if (distancia(s, o) <= metros) repetidas.set(s.id, o.nombre);
+        }
+      }
+    }
+  }
+  return repetidas;
+}
+
 const COLORES_RUTA = ["#3A0CE3", "#0E9F6E", "#E07B00", "#0B84C6", "#B4419A", "#C2410C", "#4F46E5"];
 
 /** Un color estable para cada ruta, sacado de su id: así no hay que guardarlo. */

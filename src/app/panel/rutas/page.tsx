@@ -29,7 +29,7 @@ export default async function RutasPage() {
   return (
     <ConsultasProvider>
       <RutasPagina
-        socios={listaSocios.map((s) => ({ id: s.id, nombre: s.nombre, numeroCliente: s.numeroCliente, lat: s.lat, lng: s.lng, precision: s.ubicacionPrecision }))}
+        socios={listaSocios.map((s) => ({ id: s.id, nombre: s.nombre, rut: s.rut, numeroCliente: s.numeroCliente, lat: s.lat, lng: s.lng, precision: s.ubicacionPrecision }))}
         rutas={rutas}
         operadores={operadores}
         laboresPorRuta={porRuta}
