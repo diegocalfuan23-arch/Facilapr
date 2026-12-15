@@ -375,17 +375,15 @@ export function SiiBoletas({
                   <RotateCw />
                 </Button>
               )}
-              {!d.tipoNombre && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Ver la boleta ${d.folio}`}
-                  nativeButton={false}
-                  render={<a href={`/panel/sii/documento/${d.id}`} target="_blank" rel="noopener" />}
-                >
-                  <FileText />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Ver el documento ${d.folio}`}
+                nativeButton={false}
+                render={<a href={`/panel/sii/documento/${d.id}`} target="_blank" rel="noopener" />}
+              >
+                <FileText />
+              </Button>
               {["FIRMADA", "RECHAZADA", "ACEPTADA"].includes(d.estado) ? (
                 <Button
                   variant="ghost"

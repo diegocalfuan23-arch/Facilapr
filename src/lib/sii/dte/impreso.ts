@@ -1,5 +1,6 @@
 import bwipjs from "bwip-js/node";
 import { totales, type DatosBoleta, type Emisor } from "@/lib/sii/dte/boleta";
+import { montoLinea, totalesFactura, type DatosFactura, type EmisorFactura } from "@/lib/sii/dte/factura";
 import { rutSii } from "@/lib/sii/dte/xml";
 import { hojaAguaPdf, type HojaAgua } from "@/lib/hoja-agua";
 import { formatearPeriodo } from "@/lib/boletas";
@@ -131,6 +132,73 @@ export async function hojaDeBoleta(
     },
     portal: null,
     pie: cobro ? pieDelCliente(cobro) : [],
+    notas: [...(prueba !== undefined ? [prueba] : []), "Generado con Facilapr · facilapr.cl"],
+    marca: prueba !== undefined ? "PRUEBA SIN VALOR" : null,
+  };
+}
+
+const TITULO_FACTURA: Record<number, { corto: string; recuadro: string[] }> = {
+  33: { corto: "Factura electrónica", recuadro: ["FACTURA ELECTRÓNICA"] },
+  34: { corto: "Factura no afecta o exenta electrónica", recuadro: ["FACTURA NO AFECTA O EXENTA", "ELECTRÓNICA"] },
+  56: { corto: "Nota de débito electrónica", recuadro: ["NOTA DE DÉBITO ELECTRÓNICA"] },
+  61: { corto: "Nota de crédito electrónica", recuadro: ["NOTA DE CRÉDITO ELECTRÓNICA"] },
+};
+
+export async function facturaPdf(...datos: Parameters<typeof hojaDeFactura>) {
+  return hojaAguaPdf(await hojaDeFactura(...datos));
+}
+
+/** La factura o nota impresa: la misma hoja de la boleta, con el receptor como empresa y los montos netos. */
+export async function hojaDeFactura(
+  d: DatosFactura,
+  { emisor, timbre, resolucion, prueba }: { emisor: EmisorFactura; timbre: string; resolucion: { fecha: string; numero: number }; prueba?: string }
+): Promise<HojaAgua> {
+  if (d.items.length > 8) throw new Error("El documento impreso admite hasta 8 líneas.");
+  const t = totalesFactura(d);
+  const nombre = TITULO_FACTURA[d.tipo] ?? { corto: `Documento ${d.tipo}`, recuadro: [`DOCUMENTO ${d.tipo}`] };
+  const { receptor } = d;
+
+  const totalesPie: [string, string][] = [
+    ...(t.descuentoGlobal ? ([["Descuento", `-${clp(t.descuentoGlobal)}`]] as [string, string][]) : []),
+    ...(t.neto ? ([["Neto", clp(t.neto)], ["IVA 19 %", clp(t.iva)]] as [string, string][]) : []),
+    ...(t.exento ? ([["Exento", clp(t.exento)]] as [string, string][]) : []),
+  ];
+  const referencias = (d.referencias ?? []).filter((r) => r.tipo !== "SET").map((r) => ["Referencia", `${TITULO_FACTURA[Number(r.tipo)]?.corto ?? `Documento ${r.tipo}`} N° ${r.folio} del ${fecha(r.fecha)}`] as [string, string]);
+
+  return {
+    titulo: `${nombre.corto} N° ${d.folio}`,
+    comite: { nombre: emisor.razonSocial, lineas: [emisor.giro, `${emisor.direccion}, ${emisor.comuna}`], logo: null },
+    recuadro: [`R.U.T.: ${rutConPuntos(emisor.rut)}`, ...nombre.recuadro, `N° ${d.folio}`],
+    tributario: true,
+    cliente: [
+      ["Señor(es)", receptor.razonSocial],
+      ["R.U.T.", rutConPuntos(receptor.rut)],
+      ["Giro", receptor.giro],
+      ["Dirección", [receptor.direccion, receptor.comuna].filter(Boolean).join(", ")],
+    ],
+    numeroServicio: null,
+    periodo: null,
+    fechas: [["Emisión", fecha(d.fecha)], ...(d.vencimiento ? ([["Vencimiento", fecha(d.vencimiento)]] as [string, string][]) : []), ...referencias],
+    lecturas: [],
+    historial: [],
+    detalle: d.items.map((i) => ({
+      nombre: i.nombre,
+      columnas: i.cantidad !== 1 || i.descuentoPct ? `${i.cantidad.toLocaleString("es-CL")} × ${clp(i.precio)}${i.descuentoPct ? ` −${i.descuentoPct} %` : ""}` : undefined,
+      monto: clp(montoLinea(i)),
+    })),
+    comoPagar: null,
+    nota: null,
+    aviso: null,
+    totales: totalesPie,
+    totalAPagar: [d.tipo === 61 ? "TOTAL" : "TOTAL A PAGAR", clp(t.total)],
+    vencimiento: null,
+    estado: null,
+    timbre: {
+      png: await codigoDelTimbre(timbre),
+      leyendas: ["Timbre Electrónico SII", `Res. ${resolucion.numero} de ${resolucion.fecha.slice(0, 4)} - Verifique documento: www.sii.cl`],
+    },
+    portal: null,
+    pie: [],
     notas: [...(prueba !== undefined ? [prueba] : []), "Generado con Facilapr · facilapr.cl"],
     marca: prueba !== undefined ? "PRUEBA SIN VALOR" : null,
   };

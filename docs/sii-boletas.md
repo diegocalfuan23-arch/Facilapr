@@ -67,4 +67,4 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 - Mismo almacén (`SiiDocumento`): el `datos` de una factura es `FotoFactura` (`{factura, emisor, resolucion, anulaId?}`), el de una boleta `FotoDocumento`. Todo código de boletas filtra por tipo 39/41.
 - Pantalla: Boletas SII → bloque «Facturas» (emitir, enviar, consultar) y botón «Emitir nota de crédito» al anular un documento aceptado.
 - Necesita en la base: `ALTER TABLE "SiiConfig" ADD COLUMN IF NOT EXISTS "acteco" integer;` y el código de actividad en Datos del emisor. Folios de 33/34/61/56 se piden o cargan igual que los de boleta.
-- Falta: PDF impreso de la factura y la nota (hoy no hay botón «Ver» en ellas), set de certificación de facturas, probar todo contra maullin con el set real, correo de la factura al socio.
+- PDF impreso de factura y nota hecho (16-12, `hojaDeFactura` en `dte/impreso.ts`, misma hoja de la boleta; generado con datos de prueba pero sin verlo dibujado). Falta: set de certificación de facturas, probar todo contra maullin con el set real, correo de la factura al socio.
