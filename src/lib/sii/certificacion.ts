@@ -92,7 +92,7 @@ async function emitidasEsosDias(aprId: string, fechas: Set<string>) {
   const filas = await db
     .select({ tipo: siiDocumentos.tipo, folio: siiDocumentos.folio, datos: siiDocumentos.datos })
     .from(siiDocumentos)
-    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, "certificacion"), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA"])));
+    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, "certificacion"), inArray(siiDocumentos.tipo, [39, 41]), inArray(siiDocumentos.estado, ["ENVIADA", "ACEPTADA"])));
   return filas.filter((f) => fechas.has((f.datos as FotoDocumento).boleta.fecha));
 }
 

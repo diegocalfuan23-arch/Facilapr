@@ -7,13 +7,15 @@ import { siiConfigs, siiDocumentos, siiFolios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { normalizarRut, rutValido } from "@/lib/formato";
 import { cifradoListo, cifrarSii, descifrarSii, revisarCertificado, siiHabilitado } from "@/lib/sii/seguridad";
-import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
+import { leerCaf, nombreTipoBoleta, TIPOS_BOLETA, TIPOS_DTE } from "@/lib/sii/folios";
 import { MAXIMO_POR_PEDIDO, pedirFoliosSii } from "@/lib/sii/pedido-folios";
 import { emitir, reemitir, type ResultadoEmision } from "@/lib/sii/emision";
 import { emitirSet } from "@/lib/sii/certificacion";
 import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { ambienteDe, pedirToken, type Ambiente } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
+import { emitirFacturas, emitirNotaCredito, type ResultadoFacturas, type ResultadoNota } from "@/lib/sii/factura-emision";
+import { consultarFacturas, enviarFacturasPendientes, type ResultadoConsultaDte, type ResultadoEnvioDte } from "@/lib/sii/envio-dte";
 
 export type ResultadoSii = { ok: true } | { ok: false; error: string };
 
@@ -52,6 +54,8 @@ export async function guardarEmisor(_prev: ResultadoSii | null, formData: FormDa
   if (!razonSocial || !giro || !direccion || !comuna) return { ok: false, error: "Completa razón social, giro, dirección y comuna." };
   const tipoBoleta = Number(formData.get("tipoBoleta"));
   if (!TIPOS_BOLETA.some((t) => t.tipo === tipoBoleta)) return { ok: false, error: "Elige el tipo de boleta." };
+  const acteco = texto(formData, "acteco", 7);
+  if (acteco && !/^\d{5,7}$/.test(acteco)) return { ok: false, error: "El código de actividad lleva entre 5 y 7 cifras." };
   const numero = texto(formData, "resolucionNumero", 10);
   if (numero && !/^\d+$/.test(numero)) return { ok: false, error: "El número de resolución lleva solo cifras." };
   const fecha = texto(formData, "resolucionFecha", 10);
@@ -64,6 +68,7 @@ export async function guardarEmisor(_prev: ResultadoSii | null, formData: FormDa
     direccion,
     comuna,
     tipoBoleta,
+    acteco: acteco ? Number(acteco) : null,
     resolucionNumero: numero ? Number(numero) : null,
     resolucionFecha: fecha || null,
   });
@@ -136,6 +141,43 @@ export async function emitirBoletas(periodo: string): Promise<ResultadoEmision> 
   if (!c.ok) return c;
   if (!/^\d{4}-\d{2}$/.test(periodo)) return { ok: false, error: "El mes no es válido." };
   const resultado = await emitir(c.apr.id, periodo);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Numera, firma y guarda las facturas de los socios que piden factura, de un mes. No las envía. */
+export async function emitirFacturasSii(periodo: string): Promise<ResultadoFacturas> {
+  const c = await comite();
+  if (!c.ok) return c;
+  if (!/^\d{4}-\d{2}$/.test(periodo)) return { ok: false, error: "El mes no es válido." };
+  const resultado = await emitirFacturas(c.apr.id, periodo);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Manda al SII las facturas y notas sin enviar. */
+export async function enviarFacturasSii(): Promise<ResultadoEnvioDte> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await enviarFacturasPendientes(c.apr.id);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Pregunta al SII qué pasó con las facturas y notas enviadas. */
+export async function consultarFacturasSii(): Promise<ResultadoConsultaDte> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await consultarFacturas(c.apr.id);
+  revalidatePath("/panel/sii");
+  return resultado;
+}
+
+/** Emite la nota de crédito que anula una factura o boleta aceptada. Queda lista para enviar. */
+export async function emitirNotaCreditoSii(documentoId: string): Promise<ResultadoNota> {
+  const c = await comite();
+  if (!c.ok) return c;
+  const resultado = await emitirNotaCredito(c.apr.id, String(documentoId));
   revalidatePath("/panel/sii");
   return resultado;
 }
@@ -307,7 +349,7 @@ export async function cambiarAmbienteSii(destino: Ambiente, resolucion?: { numer
 async function guardarCaf(aprId: string, rutEmisor: string, ambiente: Ambiente, bytes: Buffer, nombre: string): Promise<ResultadoSii> {
   const caf = leerCaf(bytes.toString("latin1"));
   if (!caf) return { ok: false, error: "Ese archivo no es un archivo de folios (CAF) del SII." };
-  if (!TIPOS_BOLETA.some((t) => t.tipo === caf.tipo)) return { ok: false, error: "Esos folios no son de boletas electrónicas (39 o 41)." };
+  if (!TIPOS_DTE.some((t) => t.tipo === caf.tipo)) return { ok: false, error: "Esos folios no son de un documento que Facilapr emita (39, 41, 33, 34, 56 o 61)." };
   if (normalizarRut(caf.rut) !== rutEmisor) return { ok: false, error: `Esos folios son de otro RUT (${caf.rut}).` };
   if (caf.ambiente && caf.ambiente !== ambiente)
     return { ok: false, error: caf.ambiente === "produccion" ? "Esos folios son reales y el comité está en pruebas." : "Esos folios son de pruebas y el comité está en producción." };
@@ -363,7 +405,7 @@ export async function pedirFoliosAutomatico(tipo: number, cantidad: number, auto
   const c = await comite();
   if (!c.ok) return c;
   if (autorizo !== true) return { ok: false, error: "Falta la autorización." };
-  if (!TIPOS_BOLETA.some((t) => t.tipo === tipo)) return { ok: false, error: "Elige el tipo de boleta." };
+  if (!TIPOS_DTE.some((t) => t.tipo === tipo)) return { ok: false, error: "Elige el tipo de documento." };
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAXIMO_POR_PEDIDO) return { ok: false, error: `Pide entre 1 y ${MAXIMO_POR_PEDIDO} folios.` };
 
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { rutEmisor: true, certificado: true, certificadoClave: true, ambiente: true } });

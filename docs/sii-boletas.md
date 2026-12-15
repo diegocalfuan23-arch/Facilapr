@@ -59,3 +59,12 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 - Las boletas de pruebas nunca llegan al socio.
 - «Deuda anterior» no se emite a propósito.
 - Certificado, clave y CAF: cifrados, nunca al navegador, nunca en registros.
+
+## Facturas y notas de crédito (15-12-2026, rama main, SIN PROBAR contra el SII)
+
+- Emisión: `lib/sii/factura-emision.ts`. Los socios con «Pide factura» y datos de empresa (`SocioFactura`) reciben factura 33 (si el comité da boletas afectas) o 34 (exentas). Los montos se pasan a neto línea por línea y el total coincide con la boleta. Las notas de crédito (61) anulan una factura o boleta ACEPTADA; el original pasa a «Anulada» solo cuando el SII acepta la nota.
+- Envío y respuesta: `lib/sii/envio-dte.ts` por el canal antiguo (`conexion-dte.ts`, formatos de ruraldte-engine). Un documento por sobre. Sin reintento automático.
+- Mismo almacén (`SiiDocumento`): el `datos` de una factura es `FotoFactura` (`{factura, emisor, resolucion, anulaId?}`), el de una boleta `FotoDocumento`. Todo código de boletas filtra por tipo 39/41.
+- Pantalla: Boletas SII → bloque «Facturas» (emitir, enviar, consultar) y botón «Emitir nota de crédito» al anular un documento aceptado.
+- Necesita en la base: `ALTER TABLE "SiiConfig" ADD COLUMN IF NOT EXISTS "acteco" integer;` y el código de actividad en Datos del emisor. Folios de 33/34/61/56 se piden o cargan igual que los de boleta.
+- Falta: PDF impreso de la factura y la nota (hoy no hay botón «Ver» en ellas), set de certificación de facturas, probar todo contra maullin con el set real, correo de la factura al socio.

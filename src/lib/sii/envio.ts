@@ -54,6 +54,8 @@ export async function enviarPendientes(
     and(
       eq(siiDocumentos.aprId, aprId),
       eq(siiDocumentos.ambiente, ambiente),
+      // Las facturas y sus notas salen por otro canal (envio-dte.ts).
+      inArray(siiDocumentos.tipo, [39, 41]),
       solo ? inArray(siiDocumentos.id, solo) : undefined,
       or(eq(siiDocumentos.estado, "FIRMADA"), and(eq(siiDocumentos.estado, "ENVIANDO"), lt(siiDocumentos.updatedAt, new Date(Date.now() - ABANDONO)))),
       automatico ? lt(siiDocumentos.updatedAt, new Date(Date.now() - PAUSA)) : undefined,
@@ -194,7 +196,7 @@ export async function consultarEnvios(aprId: string): Promise<ResultadoConsulta>
   const enviadas = await db
     .select({ id: siiDocumentos.id, tipo: siiDocumentos.tipo, folio: siiDocumentos.folio, trackId: siiDocumentos.trackId })
     .from(siiDocumentos)
-    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente), eq(siiDocumentos.estado, "ENVIADA")))
+    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente), inArray(siiDocumentos.tipo, [39, 41]), eq(siiDocumentos.estado, "ENVIADA")))
     .orderBy(asc(siiDocumentos.updatedAt));
   const envios = [...new Set(enviadas.flatMap((d) => (d.trackId ? [d.trackId] : [])))].slice(0, POR_CONSULTA);
   if (envios.length === 0) return { ok: false, error: "No hay envíos esperando respuesta." };

@@ -14,6 +14,8 @@ async function partesDe(documento: Documento, cobro: ReciboDatos | null): Promis
   const timbre = documento.xml.match(/<TED[\s>][\s\S]*?<\/TED>/)?.[0];
   if (!timbre) return null;
   const foto = documento.datos as FotoDocumento;
+  // Una factura o una nota no se imprime como boleta de agua.
+  if (!foto.boleta) return null;
   return [foto.boleta, {
     emisor: foto.emisor,
     timbre,

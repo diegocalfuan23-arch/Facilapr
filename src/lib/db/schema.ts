@@ -2196,6 +2196,8 @@ export const siiConfigs = pgTable(
     comuna: text("comuna"),
     /** 39 afecta o 41 exenta. */
     tipoBoleta: integer("tipoBoleta"),
+    /** Código de actividad económica del emisor: la factura electrónica lo exige. */
+    acteco: integer("acteco"),
     resolucionNumero: integer("resolucionNumero"),
     resolucionFecha: text("resolucionFecha"),
     /** «certificacion» (pruebas del SII, sin valor tributario) o «produccion». */

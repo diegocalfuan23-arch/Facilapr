@@ -22,7 +22,7 @@ export async function revisionPorEnviar(aprId: string, ambiente: string): Promis
     .from(siiDocumentos)
     .leftJoin(boletas, eq(boletas.id, siiDocumentos.boletaId))
     .leftJoin(socios, eq(socios.id, boletas.socioId))
-    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente), inArray(siiDocumentos.estado, ["FIRMADA", "ENVIANDO"])));
+    .where(and(eq(siiDocumentos.aprId, aprId), eq(siiDocumentos.ambiente, ambiente), inArray(siiDocumentos.tipo, [39, 41]), inArray(siiDocumentos.estado, ["FIRMADA", "ENVIANDO"])));
 
   const ids = [...new Set(docs.flatMap((d) => (d.socioId ? [d.socioId] : [])))];
   const anteriores = ids.length

@@ -6,7 +6,20 @@ export const TIPOS_BOLETA = [
   { tipo: 41, nombre: "Boleta electrónica exenta" },
 ] as const;
 
-export const nombreTipoBoleta = (tipo: number) => TIPOS_BOLETA.find((t) => t.tipo === tipo)?.nombre ?? `Documento ${tipo}`;
+/** Facturas y sus notas: salen por otro canal del SII que las boletas. */
+export const TIPOS_FACTURA = [
+  { tipo: 33, nombre: "Factura electrónica afecta" },
+  { tipo: 34, nombre: "Factura electrónica exenta" },
+  { tipo: 61, nombre: "Nota de crédito electrónica" },
+  { tipo: 56, nombre: "Nota de débito electrónica" },
+] as const;
+
+/** Todo lo que se puede emitir: sirve para nombrar folios y documentos. */
+export const TIPOS_DTE = [...TIPOS_BOLETA, ...TIPOS_FACTURA];
+
+export const esFactura = (tipo: number) => TIPOS_FACTURA.some((t) => t.tipo === tipo);
+
+export const nombreTipoBoleta = (tipo: number) => TIPOS_DTE.find((t) => t.tipo === tipo)?.nombre ?? `Documento ${tipo}`;
 
 export type Caf = {
   /** RUT del emisor al que el SII le entregó los folios. */

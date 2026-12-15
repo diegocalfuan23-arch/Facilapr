@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FOLIOS_BAJOS, foliosDisponibles, nombreTipoBoleta, TIPOS_BOLETA } from "@/lib/sii/folios";
+import { FOLIOS_BAJOS, foliosDisponibles, nombreTipoBoleta, TIPOS_BOLETA, TIPOS_DTE } from "@/lib/sii/folios";
 import { MAXIMO_POR_PEDIDO } from "@/lib/sii/pedido-folios";
 import { formatearRut } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ type Emisor = {
   direccion: string | null;
   comuna: string | null;
   tipoBoleta: number | null;
+  acteco: number | null;
   resolucionNumero: number | null;
   resolucionFecha: string | null;
   certificadoNombre: string | null;
@@ -181,6 +182,7 @@ export function SiiVista({
               </select>
               {avisoIva ? <p className="text-xs text-[#8A4B00]">{avisoIva}</p> : null}
             </div>
+            {campo("acteco", "Código de actividad · para facturas", emisor?.acteco?.toString() ?? "", { required: false, inputMode: "numeric", maxLength: 7 })}
             {campo("resolucionNumero", "N.º de resolución · opcional", emisor?.resolucionNumero?.toString() ?? "", { required: false, inputMode: "numeric" })}
             {campo("resolucionFecha", "Fecha de resolución · opcional", emisor?.resolucionFecha ?? "", { required: false, type: "date" })}
           </div>
@@ -315,7 +317,7 @@ export function SiiVista({
                   onChange={(e) => setPedido((p) => ({ ...p, tipo: e.target.value }))}
                   className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                 >
-                  {TIPOS_BOLETA.map((t) => (
+                  {TIPOS_DTE.map((t) => (
                     <option key={t.tipo} value={t.tipo}>
                       {t.nombre}
                     </option>
