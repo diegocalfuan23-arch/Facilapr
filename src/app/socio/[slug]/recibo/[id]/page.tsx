@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cuentasDelSocio, requireSocio } from "@/lib/socio-session";
 import { reciboDeSocio } from "@/lib/recibo";
-import { Recibo } from "@/components/recibos/recibo";
+import { HojaAguaVista } from "@/components/recibos/hoja-agua-vista";
+import { hojaDelCobro } from "@/lib/hoja-vista";
 import { ImprimirBoton } from "@/components/recibos/imprimir-boton";
 import { basePortal } from "@/lib/portal-socio";
 import { codigoRecibo } from "@/lib/recibo-enlace";
@@ -28,9 +29,11 @@ export default async function ReciboSocioPage({ params }: Props) {
     id
   );
   if (!recibo) notFound();
+  // Con boleta del SII aceptada se ve esa; si no, el recibo: lo mismo que trae el PDF.
+  const hoja = await hojaDelCobro(socio.aprId, recibo);
 
   return (
-    <div className="mx-auto w-full max-w-[640px] px-4 py-8 print:max-w-none print:p-0">
+    <div className="mx-auto w-full max-w-[680px] px-4 py-8 print:max-w-none print:p-0">
       <div className="mb-5 flex items-center justify-between gap-3 print:hidden">
         <Link
           href={base}
@@ -49,7 +52,7 @@ export default async function ReciboSocioPage({ params }: Props) {
           <ImprimirBoton />
         </div>
       </div>
-      <Recibo r={recibo} />
+      <HojaAguaVista hoja={hoja} />
     </div>
   );
 }

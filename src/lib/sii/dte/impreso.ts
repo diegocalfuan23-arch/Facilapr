@@ -1,7 +1,7 @@
 import bwipjs from "bwip-js/node";
 import { totales, type DatosBoleta, type Emisor } from "@/lib/sii/dte/boleta";
 import { rutSii } from "@/lib/sii/dte/xml";
-import { hojaAguaPdf } from "@/lib/hoja-agua";
+import { hojaAguaPdf, type HojaAgua } from "@/lib/hoja-agua";
 import { formatearPeriodo } from "@/lib/boletas";
 import { resumenDeudaAnterior, type ReciboDatos } from "@/lib/recibo";
 import { mesesDelGrafico, pieDelCliente } from "@/lib/recibo-hoja";
@@ -27,7 +27,12 @@ export function codigoDelTimbre(timbre: string): Promise<Buffer> {
   return bwipjs.toBuffer(opciones) as unknown as Promise<Buffer>;
 }
 
-export async function boletaPdf(
+export async function boletaPdf(...datos: Parameters<typeof hojaDeBoleta>) {
+  return hojaAguaPdf(await hojaDeBoleta(...datos));
+}
+
+/** Lo que lleva la hoja de la boleta electrónica: la usan el PDF y la vista en pantalla. */
+export async function hojaDeBoleta(
   boleta: DatosBoleta,
   {
     emisor,
@@ -44,7 +49,7 @@ export async function boletaPdf(
     /** Lo que el comité sabe de este cobro (lecturas, deuda, cómo pagar…). No es parte del documento tributario. */
     cobro?: ReciboDatos | null;
   }
-) {
+): Promise<HojaAgua> {
   // En la hoja caben ocho líneas; el agua usa dos o tres.
   if (boleta.items.length > 8) throw new Error("La boleta impresa admite hasta 8 líneas.");
   const t = totales(boleta);
@@ -71,7 +76,7 @@ export async function boletaPdf(
     ...(deuda ? deuda.lineas.map((l) => [`Saldo anterior ${l.etiqueta}`, clp(l.monto)] as [string, string]) : []),
   ];
 
-  return hojaAguaPdf({
+  return {
     titulo: `Boleta electrónica N° ${boleta.folio}`,
     comite: {
       nombre: emisor.razonSocial,
@@ -128,5 +133,5 @@ export async function boletaPdf(
     pie: cobro ? pieDelCliente(cobro) : [],
     notas: [...(prueba !== undefined ? [prueba] : []), "Generado con Facilapr · facilapr.cl"],
     marca: prueba !== undefined ? "PRUEBA SIN VALOR" : null,
-  });
+  };
 }

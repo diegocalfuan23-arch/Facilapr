@@ -2,19 +2,19 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { siiDocumentos } from "@/lib/db/schema";
 import type { ReciboDatos } from "@/lib/recibo";
-import { boletaPdf } from "@/lib/sii/dte/impreso";
+import { boletaPdf, hojaDeBoleta } from "@/lib/sii/dte/impreso";
 import type { FotoDocumento } from "@/lib/sii/emision";
 
 /** Imprimir un documento emitido, y decidir cuándo es ese el PDF que recibe el socio en vez del recibo. */
 
 type Documento = typeof siiDocumentos.$inferSelect;
 
-/** La boleta en PDF, con lo que se firmó. Null si el documento no trae timbre. */
-export async function imprimirDocumento(documento: Documento, cobro: ReciboDatos | null) {
+/** Lo firmado y lo que se sabe del cobro, listo para dibujar. Null si el documento no trae timbre. */
+async function partesDe(documento: Documento, cobro: ReciboDatos | null): Promise<Parameters<typeof hojaDeBoleta> | null> {
   const timbre = documento.xml.match(/<TED[\s>][\s\S]*?<\/TED>/)?.[0];
   if (!timbre) return null;
   const foto = documento.datos as FotoDocumento;
-  return boletaPdf(foto.boleta, {
+  return [foto.boleta, {
     emisor: foto.emisor,
     timbre,
     resolucion: foto.resolucion,
@@ -28,7 +28,19 @@ export async function imprimirDocumento(documento: Documento, cobro: ReciboDatos
           : documento.estado === "ANULADA"
             ? "Anulada."
             : undefined,
-  });
+  }];
+}
+
+/** La boleta en PDF, con lo que se firmó. */
+export async function imprimirDocumento(documento: Documento, cobro: ReciboDatos | null) {
+  const partes = await partesDe(documento, cobro);
+  return partes ? boletaPdf(...partes) : null;
+}
+
+/** La misma boleta, como datos para verla en pantalla. */
+export async function hojaDocumento(documento: Documento, cobro: ReciboDatos | null) {
+  const partes = await partesDe(documento, cobro);
+  return partes ? hojaDeBoleta(...partes) : null;
 }
 
 /**

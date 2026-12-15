@@ -1,6 +1,6 @@
 import { formatearPeriodo, saldo } from "@/lib/boletas";
 import { formatearRut, formatearTelefono } from "@/lib/formato";
-import { hojaAguaPdf } from "@/lib/hoja-agua";
+import { hojaAguaPdf, type HojaAgua } from "@/lib/hoja-agua";
 import { resumenDeudaAnterior, type ReciboDatos } from "@/lib/recibo";
 import { datosDelCliente, mesesDelGrafico, pieDelCliente, pesos } from "@/lib/recibo-hoja";
 
@@ -20,13 +20,16 @@ const ESTADO_TEXTO = {
   ANULADA: "Anulada",
 } as const;
 
-export async function generarReciboPdf(r: ReciboDatos): Promise<Uint8Array> {
+export const generarReciboPdf = (r: ReciboDatos): Promise<Uint8Array> => hojaAguaPdf(hojaDeRecibo(r));
+
+/** Lo que lleva la hoja del recibo: la usan el PDF y la vista en pantalla. */
+export function hojaDeRecibo(r: ReciboDatos): HojaAgua {
   const anterior = resumenDeudaAnterior(r);
   const porPagar = r.estado === "ANULADA" ? r.montoTotal : saldo(r.montoTotal, r.montoPagado);
   const conDesglose = r.cargoFijo !== null && r.valorM3 !== null && r.consumoM3 !== null;
   const cargosNeto = r.cargos.reduce((s, c) => s + c.monto, 0);
 
-  return hojaAguaPdf({
+  return {
     titulo: `Recibo de agua ${formatearPeriodo(r.periodo)} - ${r.socio.nombre}`,
     comite: {
       nombre: r.comite.nombre,
@@ -75,5 +78,5 @@ export async function generarReciboPdf(r: ReciboDatos): Promise<Uint8Array> {
     pie: pieDelCliente(r),
     notas: ["Comprobante de cobro del comité. No es un documento tributario del SII.", "Generado con Facilapr · facilapr.cl"],
     marca: null,
-  });
+  };
 }

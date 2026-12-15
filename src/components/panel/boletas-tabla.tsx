@@ -29,6 +29,7 @@ import {
 import { anularBoleta, eliminarBoleta, enviarBoletaPorWhatsApp } from "@/app/panel/boletas/actions";
 import { consultarBoletas } from "@/app/panel/boletas/consulta-actions";
 import { BoletaForm, clp, DeudaDialog, EnviarUnoDialog, ImportarDialog, ImprimirDialog, WhatsAppDialog } from "@/components/panel/boletas/dialogos";
+import { HojaDeBoleta } from "@/components/panel/boletas/hoja-de-boleta";
 import { CargosDialog } from "@/components/panel/cargos-dialog";
 import { PagoDialog } from "@/components/panel/pago-dialog";
 import { Paginador } from "@/components/panel/paginador";
@@ -134,14 +135,6 @@ const ESTADO: Record<Estado, { l: string; c: string; i: React.ElementType }> = {
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** El PDF se abre en este mismo dominio: el enlace firmado trae el de producción. */
-const rutaPdf = (url: string) => {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
-};
 const abrir = (url: string) => window.open(url, "_blank", "noopener");
 
 type Acciones = Record<"ver" | "pdf" | "wa" | "pagar" | "editar" | "cargos" | "anular" | "eliminar", (b: BoletaFila) => void>;
@@ -784,7 +777,7 @@ function Menu({ b, a, enviada }: { b: BoletaFila; a: Acciones; enviada: boolean 
 
 const SII_TEXTO: Record<string, string> = { ACEPTADA: "aceptada", ENVIADA: "enviada", ENVIANDO: "enviando", FIRMADA: "sin enviar", RECHAZADA: "rechazada" };
 
-/** La boleta abierta al costado, con el mismo PDF que recibe el socio. */
+/** La boleta abierta al costado, dibujada con los mismos datos que su PDF. */
 function Detalle({ b, a, enviada }: { b: BoletaFila; a: Acciones; enviada: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -805,19 +798,7 @@ function Detalle({ b, a, enviada }: { b: BoletaFila; a: Acciones; enviada: boole
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-[#f7f6fb] px-6 py-5">
-        {b.estado === "ANULADA" ? (
-          <Button variant="outline" className="h-10 rounded-xl bg-white" onClick={() => abrir(`/recibos/${b.id}`)}>
-            <FileText /> Ver recibo
-          </Button>
-        ) : (
-          <>
-            {/* Los navegadores del celular no dibujan un PDF dentro de la página: ahí se abre aparte. */}
-            <iframe src={rutaPdf(b.reciboUrl)} title="Boleta" className="hidden aspect-[612/860] w-full flex-none rounded-lg border bg-white sm:block" />
-            <Button variant="outline" className="h-10 rounded-xl bg-white sm:hidden" onClick={() => a.pdf(b)}>
-              <FileText /> Abrir boleta
-            </Button>
-          </>
-        )}
+        <HojaDeBoleta boletaId={b.id} documentoId={b.sii?.id} version={`${b.estado}-${b.montoTotal}-${b.montoPagado}`} />
         {b.observacion ? (
           <p className="rounded-xl border bg-white px-4 py-3 text-[13px] text-muted-foreground">
             <b className="text-foreground">Observación:</b> {b.observacion}

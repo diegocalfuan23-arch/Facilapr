@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireFinanzas } from "@/lib/apr-session";
 import { reciboDeComite } from "@/lib/recibo";
-import { Recibo } from "@/components/recibos/recibo";
+import { HojaAguaVista } from "@/components/recibos/hoja-agua-vista";
+import { hojaDelCobro } from "@/lib/hoja-vista";
 import { ImprimirBoton } from "@/components/recibos/imprimir-boton";
 import { Button } from "@/components/ui/button";
 import { codigoRecibo } from "@/lib/recibo-enlace";
@@ -23,16 +24,14 @@ export default async function ReciboPage({ params }: Props) {
   const recibo = await reciboDeComite(apr.id, id);
   if (!recibo) notFound();
 
-  // El PDF es la hoja completa; una anulada no tiene enlace y se ve resumida.
+  // El PDF es la hoja completa; una anulada no tiene enlace y solo se ve.
   const pdf = recibo.estado === "ANULADA" ? null : `/r/${codigoRecibo(recibo.id)}`;
+  const hoja = await hojaDelCobro(apr.id, recibo);
 
   return (
-    <div className="mx-auto w-full max-w-[820px] px-4 py-8 print:max-w-none print:p-0">
+    <div className="mx-auto w-full max-w-[680px] px-4 py-8 print:max-w-none print:p-0">
       <div className="mb-5 flex items-center justify-between gap-3 print:hidden">
-        <Link
-          href="/panel/boletas"
-          className="text-[0.9rem] text-muted-foreground hover:underline"
-        >
+        <Link href="/panel/boletas" className="text-[0.9rem] text-muted-foreground hover:underline">
           ← Volver a boletas
         </Link>
         {pdf ? (
@@ -43,7 +42,7 @@ export default async function ReciboPage({ params }: Props) {
           <ImprimirBoton />
         )}
       </div>
-      {pdf ? <iframe src={pdf} title="Recibo" className="aspect-[612/860] w-full rounded-lg border border-border bg-white" /> : <Recibo r={recibo} />}
+      <HojaAguaVista hoja={hoja} />
     </div>
   );
 }
