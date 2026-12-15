@@ -68,3 +68,10 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
 - Pantalla: Boletas SII → bloque «Facturas» (emitir, enviar, consultar) y botón «Emitir nota de crédito» al anular un documento aceptado.
 - Necesita en la base: `ALTER TABLE "SiiConfig" ADD COLUMN IF NOT EXISTS "acteco" integer;` y el código de actividad en Datos del emisor. Folios de 33/34/61/56 se piden o cargan igual que los de boleta.
 - PDF impreso de factura y nota hecho (16-12, `hojaDeFactura` en `dte/impreso.ts`, misma hoja de la boleta; generado con datos de prueba pero sin verlo dibujado). Falta: set de certificación de facturas, probar todo contra maullin con el set real, correo de la factura al socio.
+
+### Set de certificación de facturas (16-12-2026)
+- El set se baja en maullin.sii.cl → «Generación de nuevo set de pruebas» (cada vez que se baja reemplaza al vigente y reinicia la postulación: bajarlo UNA vez). Trae Set Básico (4 facturas, 3 NC, 1 ND), Libro de ventas y Libro de compras.
+- Hecho: lector `lib/sii/set-factura.ts` (probado con el set real: 8 casos), emisión `lib/sii/certificacion-factura.ts` (cada caso lleva referencia «SET» + la del documento corregido; receptores de prueba distintos; NC que corrige giro y ND que anula la NC van en cero con una línea con el texto de la razón), envío de todos en UN sobre, tarjeta «Set de facturas» en Boletas SII (solo en pruebas). Los montos del set se comprobaron a mano.
+- Línea de factura: MontoItem = bruto − DescuentoMonto, con el descuento redondeado sobre el bruto (así lo valida el SII; el motor de Comunidad Rural lo documenta).
+- FALTA: Libro de ventas y Libro de compras (XML LibroCompraVenta firmado, también por el canal antiguo), muestras impresas (tributario y cedible), simulación, intercambio, declaración de cumplimiento; y probar el envío contra maullin: nada se ha enviado todavía. El veredicto del set llega por correo del SII.
+

@@ -15,6 +15,7 @@ import { abrirCertificado } from "@/lib/sii/dte/certificado";
 import { ambienteDe, pedirToken, type Ambiente } from "@/lib/sii/conexion";
 import { consultarEnvios, enviarPendientes, type ResultadoConsulta, type ResultadoEnvio } from "@/lib/sii/envio";
 import { emitirFacturas, emitirNotaCredito, type ResultadoFacturas, type ResultadoNota } from "@/lib/sii/factura-emision";
+import { emitirSetFactura } from "@/lib/sii/certificacion-factura";
 import { consultarFacturas, enviarFacturasPendientes, type ResultadoConsultaDte, type ResultadoEnvioDte } from "@/lib/sii/envio-dte";
 
 export type ResultadoSii = { ok: true } | { ok: false; error: string };
@@ -171,6 +172,22 @@ export async function consultarFacturasSii(): Promise<ResultadoConsultaDte> {
   const resultado = await consultarFacturas(c.apr.id);
   revalidatePath("/panel/sii");
   return resultado;
+}
+
+/** Emite los casos del set de pruebas de factura y los manda juntos, en un solo envío, al SII de pruebas. */
+export async function enviarSetFacturaSii(set: string): Promise<{ ok: true; documentos: number } | { ok: false; error: string }> {
+  const c = await comite();
+  if (!c.ok) return c;
+  // Antes de gastar folios: sin la fecha de resolución no se podría enviar.
+  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { resolucionFecha: true } });
+  if (!config?.resolucionFecha) return { ok: false, error: "Falta la fecha de resolución (en Datos del emisor)." };
+  const emitido = await emitirSetFactura(c.apr.id, String(set).slice(0, 30_000));
+  if (!emitido.ok) return emitido;
+  const enviado = await enviarFacturasPendientes(c.apr.id, { solo: emitido.ids, juntas: true });
+  revalidatePath("/panel/sii");
+  return enviado.ok
+    ? { ok: true, documentos: enviado.enviadas }
+    : { ok: false, error: `Se emitieron ${emitido.casos}, pero no salieron: ${enviado.error} Usa «Enviar» en Facturas.` };
 }
 
 /** Emite la nota de crédito que anula una factura o boleta aceptada. Queda lista para enviar. */

@@ -63,8 +63,12 @@ export type FacturaFirmada = { id: string; tipo: DatosFactura["tipo"]; folio: nu
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const pesos = (n: number) => Math.round(n);
 
+/** El bruto de una línea: cantidad por precio, en pesos enteros. */
+const brutoLinea = (l: LineaFactura) => pesos(l.cantidad * l.precio);
+/** El descuento de una línea, calculado sobre su bruto. El SII valida MontoItem = bruto − descuento con estos redondeos. */
+export const descuentoLinea = (l: LineaFactura) => (l.descuentoPct ? pesos((brutoLinea(l) * l.descuentoPct) / 100) : 0);
 /** El monto de una línea, sin IVA y con su descuento. */
-export const montoLinea = (l: LineaFactura) => pesos(l.cantidad * l.precio * (1 - (l.descuentoPct ?? 0) / 100));
+export const montoLinea = (l: LineaFactura) => brutoLinea(l) - descuentoLinea(l);
 
 export function totalesFactura({ tipo, items, descuentoGlobalPct = 0 }: Pick<DatosFactura, "tipo" | "items" | "descuentoGlobalPct">) {
   const exentas = tipo === 34;
@@ -93,9 +97,11 @@ export function generarFactura(
   if (d.items.length === 0 || d.items.length > 60) throw new Error("La factura lleva entre 1 y 60 líneas.");
   if (!d.items.every((i) => texto(i.nombre, 80) && i.cantidad > 0 && i.precio >= 0 && (i.descuentoPct ?? 0) >= 0 && (i.descuentoPct ?? 0) <= 100))
     throw new Error("Cada línea lleva nombre, cantidad y precio sin IVA.");
+  if (d.items.some((i) => i.precio === 0) && !(d.tipo === 56 || d.tipo === 61)) throw new Error("Solo una nota puede llevar una línea en cero.");
 
   const t = totalesFactura(d);
-  if (t.total <= 0) throw new Error("El total debe ser mayor que cero.");
+  // Una nota que solo corrige un texto (el giro, por ejemplo) o que anula otra nota va en cero.
+  if (t.total < 0 || (t.total === 0 && !(d.tipo === 56 || d.tipo === 61))) throw new Error("El total debe ser mayor que cero.");
 
   const ahoraSii = sello(ahora);
   const id = `T${d.tipo}F${d.folio}`;
@@ -125,13 +131,12 @@ export function generarFactura(
   const detalle = d.items
     .map(
       (i, n) =>
-        `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 34 || i.exento ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${el(
-          "QtyItem",
-          i.cantidad
-        )}${el("UnmdItem", texto(i.unidad ?? "", 4))}${el("PrcItem", i.precio)}${el("DescuentoPct", i.descuentoPct || null)}${el(
-          "DescuentoMonto",
-          i.descuentoPct ? pesos((i.cantidad * i.precio * i.descuentoPct) / 100) : null
-        )}${el("MontoItem", montoLinea(i))}</Detalle>`
+        // Una línea en cero (nota que corrige un texto) va sin cantidad ni precio: el SII los rechaza en cero.
+        `<Detalle>${el("NroLinDet", n + 1)}${el("IndExe", d.tipo === 34 || i.exento ? 1 : null)}${el("NmbItem", texto(i.nombre, 80))}${
+          i.precio > 0
+            ? `${el("QtyItem", i.cantidad)}${el("UnmdItem", texto(i.unidad ?? "", 4))}${el("PrcItem", i.precio)}${el("DescuentoPct", i.descuentoPct || null)}${el("DescuentoMonto", descuentoLinea(i) || null)}`
+            : ""
+        }${el("MontoItem", montoLinea(i))}</Detalle>`
     )
     .join("\n");
 

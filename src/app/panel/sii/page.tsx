@@ -13,6 +13,7 @@ import { esFactura, nombreTipoBoleta } from "@/lib/sii/folios";
 import { ambienteDe } from "@/lib/sii/conexion";
 import { ultimoSet } from "@/lib/sii/certificacion";
 import { SiiCertificacion } from "@/components/panel/sii-certificacion";
+import { SiiCertificacionFactura } from "@/components/panel/sii-certificacion-factura";
 import { reintentarEnvios } from "@/lib/sii/automatico";
 import { revisionPorEnviar } from "@/lib/sii/revision";
 import { SiiVista } from "@/components/panel/sii-vista";
@@ -124,7 +125,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         documentos={documentos.map((d) => {
           const deFactura = esFotoFactura(d.datos);
           // Las del set de certificación no son de ningún socio ni de una boleta del comité.
-          const caso = deFactura ? undefined : (d.datos as FotoDocumento).boleta.referencia;
+          const caso = esFotoFactura(d.datos) ? d.datos.factura.referencias?.find((r) => r.tipo === "SET")?.razon : (d.datos as FotoDocumento).boleta.referencia;
           return {
             id: d.id,
             tipoNombre: esFactura(d.tipo) ? nombreTipoBoleta(d.tipo) : null,
@@ -141,6 +142,7 @@ export default async function SiiPage({ searchParams }: { searchParams: Promise<
         })}
       />
       {ambiente === "certificacion" && <SiiCertificacion set={set.length ? { boletas: set.length, trackId: set[0].trackId } : null} />}
+      {ambiente === "certificacion" && <SiiCertificacionFactura />}
     </div>
   );
 }
