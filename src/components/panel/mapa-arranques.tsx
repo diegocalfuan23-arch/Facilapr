@@ -145,7 +145,7 @@ export function MapaArranque({ punto, editable, onElegir, alto = 180 }: { punto?
 }
 
 /** Para marcar un punto a mano: se toca el mapa; `ir` lo lleva hasta un resultado de la búsqueda. */
-export function MapaUbicar({ punto, ir, cerca, onElegir }: { punto?: Punto; ir?: Punto; cerca?: Punto; onElegir: (p: Punto) => void }) {
+export function MapaUbicar({ punto, ir, cerca, referencia, onElegir }: { punto?: Punto; ir?: Punto; cerca?: Punto; referencia?: Punto; onElegir: (p: Punto) => void }) {
   const [capa, setCapa] = useState<keyof typeof CAPAS>("satelite");
   const centro = punto ?? cerca ?? CENTRO_POR_DEFECTO;
   return (
@@ -153,6 +153,10 @@ export function MapaUbicar({ punto, ir, cerca, onElegir }: { punto?: Punto; ir?:
       <MapContainer center={[centro.lat, centro.lng]} zoom={punto ? 17 : 14} className="size-full" style={{ background: "#EEF0F4" }}>
         <TileLayer key={capa} url={CAPAS[capa].url} attribution={CAPAS[capa].attr} />
         <SinPrefijo />
+        {/* Un lugar buscado, como guía: no recibe el toque, se puede marcar encima. */}
+        {referencia ? (
+          <CircleMarker center={[referencia.lat, referencia.lng]} radius={22} interactive={false} pathOptions={{ color: "#fff", weight: 3, dashArray: "6 6", fillColor: "#3607f3", fillOpacity: 0.15 }} />
+        ) : null}
         {punto ? <Marker position={[punto.lat, punto.lng]} icon={pin()} /> : null}
         <IrA punto={ir} />
         <AlTocar onTocar={onElegir} />

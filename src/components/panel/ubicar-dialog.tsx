@@ -4,7 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { Check, Loader2, Search } from "lucide-react";
-import { resolverEnlaceMapa } from "@/app/panel/rutas/lugar-actions";
+import { buscarEnGoogle, resolverEnlaceMapa } from "@/app/panel/rutas/lugar-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -39,13 +39,24 @@ export function UbicarDialog({
   const [ir, setIr] = useState<Punto | undefined>();
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [buscando, setBuscando] = useState(false);
+  /** La lista viene de Google: esos puntos solo llevan el mapa hasta allá y la persona toca el exacto. */
+  const [deGoogle, setDeGoogle] = useState(false);
+  const [referencia, setReferencia] = useState<Punto | undefined>();
   /** Qué pasó con la búsqueda por nombre: se dice aquí mismo, a la vista. */
   const [aviso, setAviso] = useState<"nada" | "parecidos" | null>(null);
 
   function elegir(p: Punto) {
     setLugares([]);
     setAviso(null);
+    setReferencia(undefined);
     setPunto(p);
+    setIr(p);
+  }
+
+  function mirar(p: Punto) {
+    setLugares([]);
+    setReferencia(p);
+    setPunto(undefined);
     setIr(p);
   }
 
@@ -61,6 +72,9 @@ export function UbicarDialog({
       const directo = coordenadasDe(t) ?? (esEnlaceCorto(t) ? await resolverEnlaceMapa(t) : null);
       if (directo) return elegir(directo);
       if (/^https?:\/\//i.test(t)) return void toast.error("Ese enlace no trae la ubicación.");
+      const google = await buscarEnGoogle(t, punto ?? cerca).catch(() => null);
+      setDeGoogle(Boolean(google?.length));
+      if (google?.length) return void setLugares(google);
       const r = await buscarLugares(t, punto ?? cerca);
       setLugares(r.lugares);
       setAviso(r.lugares.length === 0 ? "nada" : r.parecidos ? "parecidos" : null);
@@ -99,17 +113,18 @@ export function UbicarDialog({
           <ul className="max-h-40 overflow-y-auto rounded-lg border">
             {lugares.map((l) => (
               <li key={`${l.lat},${l.lng}`}>
-                <button type="button" onClick={() => elegir({ lat: l.lat, lng: l.lng })} className="w-full px-3 py-2 text-left text-[13px] hover:bg-muted">
+                <button type="button" onClick={() => (deGoogle ? mirar : elegir)({ lat: l.lat, lng: l.lng })} className="w-full px-3 py-2 text-left text-[13px] hover:bg-muted">
                   {l.nombre}
                 </button>
               </li>
             ))}
           </ul>
         ) : null}
-        <MapaUbicar punto={punto} ir={ir} cerca={cerca} onElegir={setPunto} />
+        {lugares.length > 0 && deGoogle ? <p className="-mt-3 text-right text-[11px] text-muted-foreground">Google Maps</p> : null}
+        <MapaUbicar punto={punto} ir={ir} cerca={cerca} referencia={referencia} onElegir={setPunto} />
         <Button type="button" disabled={!punto} onClick={guardar} className="h-11">
           <Check />
-          {punto ? "Guardar ubicación" : "Toca el mapa"}
+          {punto ? "Guardar ubicación" : referencia ? "Toca el punto exacto" : "Toca el mapa"}
         </Button>
       </DialogContent>
     </Dialog>
