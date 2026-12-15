@@ -46,7 +46,7 @@ Revisar este archivo **antes** de proponer o construir algo del SII. Actualizarl
    6. **La declaración de cumplimiento la firma el comité, no Facilapr ni Diego.**
    7. «Pasar a producción» con la resolución, pedir folios de producción.
 4. **Hoja de cobro:** talonario y nota para socios hechos. **Cargos adicionales construidos (06-12, rama `cargos-adicionales`, espera «sql ejecutado»):** a mano desde Boletas → «Cargos y descuentos»; tabla `BoletaCargo` y `Boleta.montoCargos` (el total ya los incluye). En el SII, cada cargo es una línea más y los descuentos se rebajan por línea (`descuento` en `DatosBoleta`, como el subsidio). **Sin probar contra el SII de pruebas.** Falta decidir con un contador si multas y cuotas van afectas a IVA como el agua (hoy sí en la afecta).
-5. **Facturas (33):** bloqueadas por el SII hasta la verificación de actividades de la SpA (N.º 5083654). El motor de Comunidad Rural (Apache-2.0) sirve de base cuando se desbloquee.
+5. **Facturas (33):** bloqueadas por el SII hasta la verificación de actividades de la SpA (N.º 5083654). **15-12-2026: llegó correo del SII (maullin03, «Postulación DTE»): la SpA quedó inscrita y el proceso de certificación de factura electrónica de mercado «iniciado» (4 etapas, ver sitio del SII → Ambiente de certificación y prueba). Mesa de ayuda +56 2 2395 1115, DTE_certificacion@sii.cl. Falta construir la factura 33 y recorrer las etapas.** El motor de Comunidad Rural (Apache-2.0) sirve de base cuando se desbloquee.
 
 ## Reglas
 
