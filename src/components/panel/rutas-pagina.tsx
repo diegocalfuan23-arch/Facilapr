@@ -857,6 +857,10 @@ function Detalle({
                       <p className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
                         <MapPin className="size-3" />
                         {i === 0 ? "Inicio del recorrido" : "Ubicación confirmada"}
+                        <span aria-hidden>·</span>
+                        <button type="button" onClick={() => onUbicar(id)} className="font-semibold text-primary hover:underline">
+                          Corregir
+                        </button>
                       </p>
                     )}
                   </div>
