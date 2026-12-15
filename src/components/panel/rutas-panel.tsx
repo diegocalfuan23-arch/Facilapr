@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Check, Clock3, Loader2, MapPin, Pencil, Plus, Route, Search, Trash2, X } from "lucide-react";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useConfirmar } from "@/components/ui/confirmar";
 import { ordenarPorCercania, type RutaVista } from "@/lib/rutas-comun";
 import { ordenPorCaminos, redDeCaminos } from "@/lib/caminos";
+import { reordenarDesde } from "@/lib/rutas-reorden";
 
 const GRIS = "text-[#5B5970]";
 
@@ -271,13 +272,22 @@ export function Editor({
   const t = sinTildes(busca.trim());
   const disponibles = socios.filter((s) => !enRuta.has(s.id) && (!t || sinTildes(`${s.nombre} ${s.numeroCliente ?? ""}`).includes(t)));
 
+  // Cada movimiento tiene su número: si se mueve otra parada antes de terminar de reordenar, el resultado viejo se descarta.
+  const movimiento = useRef(0);
   function mover(i: number, d: -1 | 1) {
-    setIds((l) => {
-      const j = i + d;
-      if (j < 0 || j >= l.length) return l;
-      const n = [...l];
-      [n[i], n[j]] = [n[j], n[i]];
-      return n;
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    const n = [...ids];
+    [n[i], n[j]] = [n[j], n[i]];
+    setIds(n);
+    const mio = ++movimiento.current;
+    void reordenarDesde(n, j, (id) => {
+      const s = porId.get(id);
+      return s?.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
+    }).then((nuevo) => {
+      if (mio !== movimiento.current || nuevo.join() === n.join()) return;
+      setIds(nuevo);
+      toast.message("Reordenamos las paradas que siguen, de la más cercana a la más lejana.");
     });
   }
 

@@ -20,6 +20,7 @@ import type { MedidasRuta, RutaDelMapa } from "@/components/panel/mapa-rutas";
 import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
+import { reordenarDesde } from "@/lib/rutas-reorden";
 import { colorRuta, fechaCorta, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
 
 const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
@@ -674,6 +675,7 @@ function Detalle({
   onQuitarLabor: (laborId: string) => void;
 }) {
   const [avance, setAvance] = useState(false);
+  const movimiento = useRef(0);
   const color = colorRuta(ruta.id);
   const conLabor = conLabores && ruta.aprobada && !ruta.archivada;
   const act = conLabor ? laborActual(labores) : null;
@@ -830,6 +832,16 @@ function Detalle({
               const c = [...ids];
               [c[i], c[i + d]] = [c[i + d], c[i]];
               onMover(c);
+              // Lo que sigue a la parada movida se reacomoda solo; si se mueve otra antes de terminar, este resultado se descarta.
+              const mio = ++movimiento.current;
+              void reordenarDesde(c, i + d, (x) => {
+                const p = porId.get(x);
+                return p?.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : undefined;
+              }).then((nuevo) => {
+                if (mio !== movimiento.current || nuevo.join() === c.join()) return;
+                onMover(nuevo);
+                toast.message("Reordenamos las paradas que siguen, de la más cercana a la más lejana.");
+              });
             };
             return (
               <li key={id}>
