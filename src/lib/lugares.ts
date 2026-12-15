@@ -33,3 +33,68 @@ export function coordenadasDe(texto: string): { lat: number; lng: number } | nul
   }
   return null;
 }
+
+/* ─────────── Búsqueda por nombre ─────────── */
+
+type Punto = { lat: number; lng: number };
+
+/** Palabras que dicen qué es el lugar pero no cómo se llama: se sacan si con ellas no aparece nada. */
+const GENERICAS = new Set(["cementerio", "iglesia", "capilla", "escuela", "colegio", "liceo", "posta", "sede", "cancha", "sector", "comunidad", "camino", "fundo", "parcela", "de", "del", "la", "el", "los", "las"]);
+
+/** Photon (OpenStreetMap) aguanta errores de escritura y palabras de más; Nominatim no, pero conoce direcciones. */
+async function enPhoton(texto: string, centro?: Punto): Promise<Lugar[]> {
+  const q = new URLSearchParams({ q: texto, limit: "6", bbox: "-76,-56,-66,-17" });
+  if (centro) {
+    q.set("lat", String(centro.lat));
+    q.set("lon", String(centro.lng));
+  }
+  const r = await fetch(`https://photon.komoot.io/api/?${q}`);
+  if (!r.ok) throw new Error(String(r.status));
+  const datos = (await r.json()) as {
+    features: { geometry: { coordinates: [number, number] }; properties: { countrycode?: string; name?: string; street?: string; city?: string; county?: string } }[];
+  };
+  return datos.features
+    .filter((f) => f.properties.countrycode === "CL")
+    .map(({ geometry, properties: p }) => ({
+      lat: geometry.coordinates[1],
+      lng: geometry.coordinates[0],
+      nombre: [...new Set([p.name, p.street, p.city, p.county].filter(Boolean))].join(", "),
+    }));
+}
+
+async function enNominatim(texto: string, centro?: Punto): Promise<Lugar[]> {
+  const q = new URLSearchParams({ format: "jsonv2", q: texto, countrycodes: "cl", limit: "5", "accept-language": "es" });
+  if (centro) q.set("viewbox", [centro.lng - 0.5, centro.lat + 0.5, centro.lng + 0.5, centro.lat - 0.5].join(","));
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?${q}`);
+  if (!r.ok) throw new Error(String(r.status));
+  const datos = (await r.json()) as { lat: string; lon: string; display_name: string }[];
+  return datos.map((d) => ({ lat: Number(d.lat), lng: Number(d.lon), nombre: d.display_name }));
+}
+
+async function enAmbos(texto: string, centro?: Punto): Promise<Lugar[]> {
+  const respuestas = await Promise.allSettled([enNominatim(texto, centro), enPhoton(texto, centro)]);
+  if (respuestas.every((r) => r.status === "rejected")) throw new Error("sin conexión");
+  const vistos = new Set<string>();
+  return respuestas
+    .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+    .filter((l) => {
+      // Los dos suelen traer el mismo lugar: se deja uno cada ~100 m.
+      const k = `${l.lat.toFixed(3)},${l.lng.toFixed(3)}`;
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    })
+    .slice(0, 6);
+}
+
+/** Lugares con ese nombre; si no hay, los de un nombre parecido (`parecidos`). Lanza si no hay conexión. */
+export async function buscarLugares(texto: string, centro?: Punto): Promise<{ lugares: Lugar[]; parecidos: boolean }> {
+  const lugares = await enAmbos(texto, centro);
+  if (lugares.length > 0) return { lugares, parecidos: false };
+  const propio = texto
+    .split(/\s+/)
+    .filter((p) => !GENERICAS.has(p.toLowerCase()))
+    .join(" ");
+  if (!propio || propio === texto) return { lugares, parecidos: false };
+  return { lugares: await enAmbos(propio, centro), parecidos: true };
+}

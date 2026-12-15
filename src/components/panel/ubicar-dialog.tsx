@@ -8,7 +8,7 @@ import { resolverEnlaceMapa } from "@/app/panel/rutas/lugar-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { coordenadasDe, esEnlaceCorto, type Lugar } from "@/lib/lugares";
+import { buscarLugares, coordenadasDe, esEnlaceCorto, type Lugar } from "@/lib/lugares";
 
 const MapaUbicar = dynamic(() => import("@/components/panel/mapa-arranques").then((m) => m.MapaUbicar), {
   ssr: false,
@@ -39,9 +39,12 @@ export function UbicarDialog({
   const [ir, setIr] = useState<Punto | undefined>();
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [buscando, setBuscando] = useState(false);
+  /** Qué pasó con la búsqueda por nombre: se dice aquí mismo, a la vista. */
+  const [aviso, setAviso] = useState<"nada" | "parecidos" | null>(null);
 
   function elegir(p: Punto) {
     setLugares([]);
+    setAviso(null);
     setPunto(p);
     setIr(p);
   }
@@ -53,18 +56,14 @@ export function UbicarDialog({
     if (!t || buscando) return;
     setBuscando(true);
     setLugares([]);
+    setAviso(null);
     try {
       const directo = coordenadasDe(t) ?? (esEnlaceCorto(t) ? await resolverEnlaceMapa(t) : null);
       if (directo) return elegir(directo);
       if (/^https?:\/\//i.test(t)) return void toast.error("Ese enlace no trae la ubicación.");
-      const centro = punto ?? cerca;
-      const q = new URLSearchParams({ format: "jsonv2", q: t, countrycodes: "cl", limit: "5", "accept-language": "es" });
-      if (centro) q.set("viewbox", [centro.lng - 0.5, centro.lat + 0.5, centro.lng + 0.5, centro.lat - 0.5].join(","));
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?${q}`);
-      if (!r.ok) throw new Error(String(r.status));
-      const datos = (await r.json()) as { lat: string; lon: string; display_name: string }[];
-      if (datos.length === 0) toast.error("No encontramos ese lugar. Toca el mapa o pega un enlace.");
-      setLugares(datos.map((d) => ({ lat: Number(d.lat), lng: Number(d.lon), nombre: d.display_name })));
+      const r = await buscarLugares(t, punto ?? cerca);
+      setLugares(r.lugares);
+      setAviso(r.lugares.length === 0 ? "nada" : r.parecidos ? "parecidos" : null);
     } catch {
       toast.error("No pudimos buscar. Revisa la conexión.");
     } finally {
@@ -88,6 +87,14 @@ export function UbicarDialog({
             {buscando ? <Loader2 className="animate-spin" /> : <Search />}
           </Button>
         </form>
+        {aviso ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+            {aviso === "nada" ? "No lo encontramos." : "No está con ese nombre. Parecidos:"}
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texto.trim())}`} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">
+              Buscar en Google Maps y pegar el enlace
+            </a>
+          </p>
+        ) : null}
         {lugares.length > 0 ? (
           <ul className="max-h-40 overflow-y-auto rounded-lg border">
             {lugares.map((l) => (
