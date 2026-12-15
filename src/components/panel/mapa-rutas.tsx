@@ -4,7 +4,7 @@
  * El mapa de la página Rutas (Leaflet + OpenStreetMap): la ruta elegida numerada, las demás atenuadas o a todo color, y
  * las líneas siguiendo los caminos (ver lib/caminos.ts). Se carga solo en el navegador (`next/dynamic`, ssr: false).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, ScaleControl, TileLayer, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -54,7 +54,8 @@ export function MapaRutas({
     .filter((r) => r.paradas.length > 0)
     .map((r) => `${r.id}~${r.paradas.map((p) => `${p.id},${p.lat},${p.lng}`).join("|")}`)
     .join(";");
-  const [lineas, setLineas] = useState<{ clave: string; porRuta: Record<string, [number, number][]> } | null>(null);
+  // Cada línea recuerda de qué paradas salió: al mover una, las rutas que no cambiaron no se redibujan.
+  const [lineas, setLineas] = useState<Record<string, { paradas: string; linea: [number, number][] }>>({});
   useEffect(() => {
     let vigente = true;
     const datos = clave
@@ -69,14 +70,14 @@ export function MapaRutas({
     redDeCaminos(todas)
       .then((red) => {
         if (!vigente) return;
-        const porRuta: Record<string, [number, number][]> = {};
+        const porRuta: Record<string, { paradas: string; linea: [number, number][] }> = {};
         const medidas: Record<string, MedidasRuta> = {};
         for (const d of datos) {
           const t = trazarRecorrido(red, d.paradas);
-          porRuta[d.id] = t.linea;
+          porRuta[d.id] = { paradas: d.paradas.map((p) => `${p.lat},${p.lng}`).join("|"), linea: t.linea };
           medidas[d.id] = { metros: t.metros, tramos: Object.fromEntries(t.tramos.map((m, i) => [d.paradas[i + 1].socio, m])) };
         }
-        setLineas({ clave, porRuta });
+        setLineas(porRuta);
         onMedidas(medidas);
       })
       .catch((e) => console.warn("Rutas por caminos:", e));
@@ -85,16 +86,23 @@ export function MapaRutas({
     };
   }, [clave, onMedidas]);
 
-  const linea = (r: RutaDelMapa) => (lineas?.clave === clave && lineas.porRuta[r.id]?.length ? lineas.porRuta[r.id] : r.paradas.map((p) => [p.lat, p.lng] as [number, number]));
+  const linea = (r: RutaDelMapa) => {
+    const l = lineas[r.id];
+    return l?.linea.length && l.paradas === r.paradas.map((p) => `${p.lat},${p.lng}`).join("|") ? l.linea : r.paradas.map((p) => [p.lat, p.lng] as [number, number]);
+  };
 
-  // Encuadre: la ruta elegida o todas, cada vez que cambia lo que se mira.
-  const encuadre = (vista === "todas" ? rutas : sel ? [sel] : []).flatMap((r) => r.paradas.map((p) => `${p.lat},${p.lng}`)).join("|");
+  // Encuadre: la ruta elegida o todas, cuando cambia lo que se mira. Marcar o corregir un punto no mueve el mapa.
+  const mirando = vista === "todas" ? rutas : sel ? [sel] : [];
+  const encuadre = mirando.flatMap((r) => r.paradas.map((p) => `${p.lat},${p.lng}`)).join("|");
+  const marco = `${vista}|${mirando.map((r) => `${r.id}:${r.total}`).join(",")}|${encuadre ? "con" : "sin"}`;
+  const encuadrado = useRef<{ mapa: L.Map; marco: string } | null>(null);
   useEffect(() => {
-    if (!mapa || !encuadre) return;
+    if (!mapa || !encuadre || (encuadrado.current?.mapa === mapa && encuadrado.current.marco === marco)) return;
+    encuadrado.current = { mapa, marco };
     const puntos = encuadre.split("|").map((t) => t.split(",").map(Number) as [number, number]);
     if (puntos.length === 1) mapa.setView(puntos[0], 16);
     else mapa.fitBounds(L.latLngBounds(puntos), { padding: [70, 70], maxZoom: 17 });
-  }, [mapa, encuadre]);
+  }, [mapa, encuadre, marco]);
 
   const boton = "grid h-9 place-items-center outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary/40";
 

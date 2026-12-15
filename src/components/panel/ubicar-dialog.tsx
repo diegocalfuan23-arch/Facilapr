@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { Check, Loader2, Search } from "lucide-react";
-import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { resolverEnlaceMapa } from "@/app/panel/rutas/lugar-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,20 +25,20 @@ export function UbicarDialog({
   socio,
   cerca,
   onCerrar,
-  onGuardada,
+  onGuardar,
 }: {
   socio: { id: string; nombre: string; punto?: Punto };
   /** Alrededor de dónde abrir el mapa si el socio todavía no tiene punto. */
   cerca?: Punto;
   onCerrar: () => void;
-  onGuardada: (p: Punto & { precision: number }) => void;
+  /** Quien lo abre muestra el punto al tiro y lo guarda. */
+  onGuardar: (p: Punto & { precision: number }) => void;
 }) {
   const [texto, setTexto] = useState("");
   const [punto, setPunto] = useState<Punto | undefined>(socio.punto);
   const [ir, setIr] = useState<Punto | undefined>();
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [buscando, setBuscando] = useState(false);
-  const [guardando, iniciar] = useTransition();
 
   function elegir(p: Punto) {
     setLugares([]);
@@ -74,17 +73,7 @@ export function UbicarDialog({
   }
 
   function guardar() {
-    if (!punto) return;
-    iniciar(async () => {
-      try {
-        const r = await marcarUbicacion(socio.id, punto.lat, punto.lng, PRECISION_A_MANO_M);
-        if (!r.ok) return void toast.error(r.error);
-        toast.success("Ubicación guardada");
-        onGuardada({ ...punto, precision: PRECISION_A_MANO_M });
-      } catch {
-        toast.error("No pudimos guardar. Revisa la conexión.");
-      }
-    });
+    if (punto) onGuardar({ ...punto, precision: PRECISION_A_MANO_M });
   }
 
   return (
@@ -111,8 +100,8 @@ export function UbicarDialog({
           </ul>
         ) : null}
         <MapaUbicar punto={punto} ir={ir} cerca={cerca} onElegir={setPunto} />
-        <Button type="button" disabled={!punto || guardando} onClick={guardar} className="h-11">
-          {guardando ? <Loader2 className="animate-spin" /> : <Check />}
+        <Button type="button" disabled={!punto} onClick={guardar} className="h-11">
+          <Check />
           {punto ? "Guardar ubicación" : "Toca el mapa"}
         </Button>
       </DialogContent>

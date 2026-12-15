@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Ellipsis, Flag, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, TriangleAlert, Users, X, Loader2 } from "lucide-react";
+import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { aprobarRuta, archivarRuta, asignarLaborARuta, consultarRutas, eliminarRuta, guardarRuta, quitarLaborDeRuta, type DatosRutas, type ResultadoRuta } from "@/app/panel/lecturas/rutas-actions";
 import { Editor, guardarRutaElegida, type SocioRuta } from "@/components/panel/rutas-panel";
 import { LaborDialog } from "@/components/panel/labor-dialog";
@@ -177,6 +178,22 @@ export function RutasPagina({
     const s = porId.get(id);
     return s?.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
   };
+
+  /** El punto se ve al instante y se guarda por detrás, sin volver a cargar la página. */
+  async function marcar(socioId: string, p: { lat: number; lng: number; precision: number }) {
+    const antes = marcadas[socioId];
+    setMarcadas((m) => ({ ...m, [socioId]: p }));
+    setUbicando(null);
+    const r = await marcarUbicacion(socioId, p.lat, p.lng, p.precision, false).catch(() => ({ ok: false as const, error: "No pudimos guardar. Revisa la conexión." }));
+    if (r.ok) return void toast.success("Ubicación guardada");
+    setMarcadas((m) => {
+      const resto = { ...m };
+      if (antes) resto[socioId] = antes;
+      else delete resto[socioId];
+      return resto;
+    });
+    toast.error(r.error);
+  }
 
   function abrir(r: RutaVista) {
     setSelId(r.id);
@@ -416,11 +433,7 @@ export function RutasPagina({
           socio={{ id: ubicando, nombre: porId.get(ubicando)!.nombre, punto: puntoDe(ubicando) }}
           cerca={(sel?.socioIds ?? []).map(puntoDe).find(Boolean)}
           onCerrar={() => setUbicando(null)}
-          onGuardada={(p) => {
-            setMarcadas((m) => ({ ...m, [ubicando]: p }));
-            setUbicando(null);
-            router.refresh();
-          }}
+          onGuardar={(p) => void marcar(ubicando, p)}
         />
       ) : null}
 
