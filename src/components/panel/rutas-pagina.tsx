@@ -166,7 +166,19 @@ export function RutasPagina({
     total: r.socioIds.length,
     paradas: r.socioIds.flatMap((id, i) => {
       const x = porId.get(id);
-      return x?.lat != null && x.lng != null ? [{ id, n: i + 1, nombre: x.nombre, lat: x.lat, lng: x.lng, porConfirmar: ubicacionPorConfirmar(x) }] : [];
+      return x?.lat != null && x.lng != null
+        ? [
+            {
+              id,
+              n: i + 1,
+              nombre: x.nombre,
+              lat: x.lat,
+              lng: x.lng,
+              porConfirmar: ubicacionPorConfirmar(x),
+              labores: (laboresPorRuta[r.id] ?? []).filter((l) => l.socioIds.includes(id)).map((l) => `L-${l.numero} ${l.titulo}`),
+            },
+          ]
+        : [];
     }),
   }));
 

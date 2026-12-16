@@ -12,7 +12,7 @@ import { Layers, Minus, Plus } from "lucide-react";
 import { redDeCaminos, trazarRecorrido } from "@/lib/caminos";
 import { cn } from "@/lib/utils";
 
-export type ParadaMapa = { id: string; n: number; nombre: string; lat: number; lng: number; porConfirmar: boolean };
+export type ParadaMapa = { id: string; n: number; nombre: string; lat: number; lng: number; porConfirmar: boolean; /** Las labores que se hacen en este socio, ya con su número («L-3 Cambio de medidor»). */ labores: string[] };
 export type RutaDelMapa = { id: string; nombre: string; color: string; total: number; paradas: ParadaMapa[] };
 /** Lo que mide cada ruta por los caminos: el total y el tramo que llega a cada socio. */
 export type MedidasRuta = { metros: number; tramos: Record<string, number> };
@@ -145,7 +145,11 @@ export function MapaRutas({
               >
                 {hover === p.id ? (
                   <Tooltip permanent direction="top" offset={[0, -16]}>
-                    {p.nombre}
+                    <b>{p.nombre}</b>
+                    {p.labores.slice(0, 3).map((l) => (
+                      <div key={l}>{l}</div>
+                    ))}
+                    {p.labores.length > 3 ? <div>y {p.labores.length - 3} más</div> : null}
                   </Tooltip>
                 ) : i === 0 ? (
                   <Tooltip permanent direction="right" offset={[16, 0]}>
