@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Loader2, Lock, SkipForward } from "lucide-react";
 import { registrarEjecucion, registrarNoSePudoOrden } from "@/app/panel/ordenes/actions";
 import { marcarSocioDeLabor, registrarNoSePudoLabor } from "@/app/panel/lecturas/rutas-actions";
+import { encolarMarcaLabor, hayConexion } from "@/lib/labores-offline";
 import { Chips, miles, Paso, PhotoSlot, TIPOS, type Foto, type Tarea, type Tipo } from "@/components/panel/terreno/comun";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,8 +41,9 @@ export function OrdenLabor({
   tarea: Tarea;
   cerca: boolean;
   onSaltar: () => void;
-  onHecha: (resultado: string) => void;
-  onNoSePudo: (motivo: string) => void;
+  /** `pendiente`: se guardó en el teléfono y se envía al volver la señal. */
+  onHecha: (resultado: string, pendiente?: boolean) => void;
+  onNoSePudo: (motivo: string, pendiente?: boolean) => void;
   onToast: (m: string) => void;
   cabecera: React.ReactNode;
 }) {
@@ -79,9 +81,12 @@ export function OrdenLabor({
     iniciar(async () => {
       try {
         if (tarea.labor) {
-          const r = await marcarSocioDeLabor(tarea.labor.laborId, tarea.labor.paradaId, true);
-          if (!r.ok) return onToast(r.error);
-          return onHecha("Hecha");
+          // Sin señal, la marca queda en el teléfono con su hora y se envía sola al volver la conexión.
+          const marca = { laborId: tarea.labor.laborId, paradaId: tarea.labor.paradaId, hecha: true, cuando: Date.now() };
+          const r = hayConexion() ? await marcarSocioDeLabor(marca.laborId, marca.paradaId, true).catch(() => null) : null;
+          if (r && !r.ok) return onToast(r.error);
+          if (!r) encolarMarcaLabor(marca);
+          return onHecha("Hecha", !r);
         }
         if (!foto || !tarea.orden) return;
         const base = {
@@ -111,7 +116,15 @@ export function OrdenLabor({
     if (!elegido) return onToast("Cuéntale al comité qué pasó.");
     iniciar(async () => {
       try {
-        const r = tarea.labor ? await registrarNoSePudoLabor(tarea.labor.laborId, tarea.labor.paradaId, elegido) : await registrarNoSePudoOrden(tarea.orden!.id, elegido);
+        if (tarea.labor) {
+          const marca = { laborId: tarea.labor.laborId, paradaId: tarea.labor.paradaId, hecha: false, motivo: elegido, cuando: Date.now() };
+          const r = hayConexion() ? await registrarNoSePudoLabor(marca.laborId, marca.paradaId, elegido).catch(() => null) : null;
+          if (r && !r.ok) return onToast(r.error);
+          if (!r) encolarMarcaLabor(marca);
+          setAbierta(false);
+          return onNoSePudo(elegido, !r);
+        }
+        const r = await registrarNoSePudoOrden(tarea.orden!.id, elegido);
         if (!r.ok) return onToast(r.error);
         setAbierta(false);
         onNoSePudo(elegido);

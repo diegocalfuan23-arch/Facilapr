@@ -194,7 +194,8 @@ export async function registrarNoSePudoLabor(laborId: string, paradaId: string, 
   return { ok: true };
 }
 
-export async function marcarSocioDeLabor(laborId: string, paradaId: string, hecha: boolean): Promise<ResultadoRuta> {
+/** `cuando` es la hora real de la marca (milisegundos) cuando se hizo sin señal y llega después; solo se acepta una hora razonable. */
+export async function marcarSocioDeLabor(laborId: string, paradaId: string, hecha: boolean, cuando?: number): Promise<ResultadoRuta> {
   const { apr } = await requireApr({ secretario: true });
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
   const [fila] = await db
@@ -205,9 +206,11 @@ export async function marcarSocioDeLabor(laborId: string, paradaId: string, hech
     .limit(1);
   if (!fila) return { ok: false, error: "Ese socio ya no está en la labor. Recarga la pantalla." };
   if (fila.estado === "HECHA") return { ok: false, error: "La labor ya está hecha." };
+  const ahora = Date.now();
+  const horaMarca = typeof cuando === "number" && Number.isFinite(cuando) && cuando <= ahora && cuando > ahora - 30 * 86_400_000 ? new Date(cuando) : new Date(ahora);
   try {
     await db.transaction(async (tx) => {
-      await tx.update(paradaLabores).set({ hecha, hechaAt: hecha ? new Date() : null, ...(hecha ? { nota: null } : {}) }).where(eq(paradaLabores.id, fila.id));
+      await tx.update(paradaLabores).set({ hecha, hechaAt: hecha ? horaMarca : null, ...(hecha ? { nota: null } : {}) }).where(eq(paradaLabores.id, fila.id));
       if (hecha && fila.estado === "PROGRAMADA") await tx.update(labores).set({ estado: "EN_CURSO", updatedAt: new Date() }).where(eq(labores.id, laborId));
     });
   } catch (e) {

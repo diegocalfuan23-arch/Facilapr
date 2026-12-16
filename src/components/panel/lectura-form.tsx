@@ -19,6 +19,7 @@ import { RutasPanel, guardarRutaElegida, useRutaElegida } from "@/components/pan
 import { COLOR_ESTADO, CroquisRuta } from "@/components/panel/croquis-ruta";
 import { UbicacionSocioCampo } from "@/components/panel/ubicacion-socio";
 import { enviarUbicacionesPendientes } from "@/lib/ubicaciones-offline";
+import { enviarMarcasDeLaborPendientes } from "@/lib/labores-offline";
 import type { RutaVista } from "@/lib/rutas-comun";
 import {
   COLA_VACIA,
@@ -163,13 +164,21 @@ export function LecturaForm({
     return () => clearTimeout(id);
   }, [toast]);
 
-  // Las ubicaciones marcadas sin señal se envían solas al abrir la pantalla y cuando vuelve la conexión.
+  // Las ubicaciones y las marcas de labor hechas sin señal se envían solas al abrir la pantalla y cuando vuelve la conexión.
   useEffect(() => {
-    const enviar = () => void enviarUbicacionesPendientes();
+    const enviar = () => {
+      void enviarUbicacionesPendientes();
+      void enviarMarcasDeLaborPendientes().then((n) => {
+        if (n > 0) {
+          setToast(n === 1 ? "Se envió 1 marca guardada sin señal" : `Se enviaron ${n} marcas guardadas sin señal`);
+          router.refresh();
+        }
+      });
+    };
     enviar();
     window.addEventListener("online", enviar);
     return () => window.removeEventListener("online", enviar);
-  }, []);
+  }, [router]);
 
   // Con espacio suficiente se ven a la vez las tareas, la labor y la ruta. Se mide el hueco que deja el
   // menú lateral del panel, no la ventana: con el menú abierto queda menos que con él recogido.
@@ -569,16 +578,16 @@ export function LecturaForm({
           cabecera={cabecera}
           onToast={setToast}
           onSaltar={() => saltar(actual)}
-          onHecha={(resultado) => {
+          onHecha={(resultado, pendiente) => {
             setHechas((h) => ({ ...h, [actual.key]: { resultado, cuando: Date.now() } }));
             avanzar(actual.key);
-            setToast(`Listo: ${TIPOS[actual.tipo].label.toLowerCase()} de ${actual.nombre.split(" ")[0]}`);
-            router.refresh();
+            setToast(pendiente ? "Guardado en el teléfono: se envía al volver la señal" : `Listo: ${TIPOS[actual.tipo].label.toLowerCase()} de ${actual.nombre.split(" ")[0]}`);
+            if (!pendiente) router.refresh();
           }}
-          onNoSePudo={(motivo) => {
+          onNoSePudo={(motivo, pendiente) => {
             setFallidas((f) => ({ ...f, [actual.key]: { resultado: motivo, cuando: Date.now() } }));
             avanzar(actual.key);
-            setToast(`Anotado: no se pudo con ${actual.nombre.split(" ")[0]}`);
+            setToast(pendiente ? "Guardado en el teléfono: se envía al volver la señal" : `Anotado: no se pudo con ${actual.nombre.split(" ")[0]}`);
           }}
         />)
   );
