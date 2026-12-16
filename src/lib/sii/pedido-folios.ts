@@ -120,7 +120,11 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
     });
 
   const aqui = (accion: string) => new URL(accion, `${base}/cvc_cgi/dte/`).href;
-  const falla = (error: string): Resultado => ({ ok: false, error });
+  // Rastro de los pasos (solo direcciones, nombres de campos y un texto corto), para saber dÛnde se desvÌa el SII.
+  const traza: string[] = [];
+  const rastro = (paso: string, r: { estado: number; html: string }, f?: { action: string; campos: Record<string, string> }) =>
+    traza.push(`${paso}: ${r.estado} ${f ? `${f.action || "sin form"} [${Object.keys(f.campos).join(",")}] ` : ""}´${textoDe(r.html, 90)}ª`);
+  const falla = (error: string): Resultado => ({ ok: false, error: traza.length ? `${error} ∑ Detalle: ${traza.join(" | ")}` : error });
   const rutaCvc = `${base}/cvc_cgi/dte/of_solicita_folios`;
   let sesion = false;
 
@@ -142,6 +146,7 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
     // 2. Indicar el RUT y elegir el tipo de documento (se recarga la p√°gina con el tipo, sin aceptar).
     const inicio = await pedir(`${base}/cvc_cgi/dte/of_solicita_folios_dcto`, cuerpoDe({ RUT_EMP: e.rut, DV_EMP: e.dv, ACEPTAR: "Continuar" }));
     let form = formulario(inicio.html, "COD_DOCTO");
+    rastro("1", inicio, form);
     if (!form.action) return falla(`El SII no mostr√≥ el formulario de folios: ${textoDe(inicio.html) || "sin mensaje"}`);
 
     const elegido: Record<string, string> = { ...form.campos, RUT_EMP: e.rut, DV_EMP: e.dv, COD_DOCTO: String(e.tipo) };
@@ -149,6 +154,7 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
     const recarga = await pedir(`${base}/cvc_cgi/dte/of_solicita_folios_dcto`, cuerpoDe(elegido));
     const recargado = formulario(recarga.html, "COD_DOCTO");
     if (recargado.action) form = recargado;
+    rastro("2", recarga, recargado);
 
     // El SII rechaza con un mensaje en la misma p√°gina (por ejemplo, sin verificaci√≥n de actividades).
     if (!/of_confirma_folio|of_genera_folio/i.test(form.action) && !/of_confirma_folio/i.test(recarga.html)) {
@@ -165,11 +171,13 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
     if (!("AFECTO_IVA" in solicitud) || !solicitud.AFECTO_IVA) solicitud.AFECTO_IVA = e.tipo === 41 ? "N" : "S";
     let r = await pedir(aqui(form.action), cuerpoDe(solicitud));
     let caf = cafDe(r.html);
+    rastro("3", r, formulario(r.html));
     for (let paso = 0; !caf && paso < 3; paso++) {
       const siguiente = formulario(r.html);
       if (!siguiente.action) break;
       r = await pedir(aqui(siguiente.action), cuerpoDe(siguiente.campos));
       caf = cafDe(r.html);
+      rastro(`4.${paso + 1}`, r, formulario(r.html));
     }
     if (!caf)
       return falla(
