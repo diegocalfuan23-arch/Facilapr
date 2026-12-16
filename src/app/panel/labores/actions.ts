@@ -95,6 +95,21 @@ export async function guardarLabor(_prev: ResultadoLabores | null, formData: For
       return { ok: false, error: "Las rutas no son válidas." };
     }
   }
+  // Qué socios de cada ruta (opcional): sin esto, la labor va a todos los socios de la ruta.
+  let sociosPorRuta: Record<string, string[]> | undefined;
+  if (formData.has("rutaSocios")) {
+    try {
+      const crudo: unknown = JSON.parse(String(formData.get("rutaSocios") ?? "{}"));
+      if (crudo && typeof crudo === "object" && !Array.isArray(crudo)) {
+        sociosPorRuta = {};
+        for (const [ruta, lista] of Object.entries(crudo).slice(0, 100)) {
+          if (Array.isArray(lista)) sociosPorRuta[ruta] = lista.filter((x): x is string => typeof x === "string").slice(0, 2000);
+        }
+      }
+    } catch {
+      return { ok: false, error: "Los socios no son válidos." };
+    }
+  }
   // Hecha: la fecha en que se terminó. Antes de eso, la fecha en que se programó que termine (si se puso).
   const fechaTermino = d.estado === "HECHA" ? (d.fechaTermino ?? hoyEnChile()) : d.fechaTermino;
   if (d.estado !== "HECHA" && d.fechaTermino && `${d.fechaTermino} ${d.horaFin ?? "23:59"}` < `${d.fecha} ${d.hora ?? "00:00"}`) {
@@ -178,7 +193,7 @@ export async function guardarLabor(_prev: ResultadoLabores | null, formData: For
       } else if (eraDescontada) {
         await reabrirOrdenDeLabor(tx, ctx, laborId);
       }
-      if (rutasElegidas) await sincronizarRutasDeLabor(tx, apr.id, laborId, rutasElegidas);
+      if (rutasElegidas) await sincronizarRutasDeLabor(tx, apr.id, laborId, rutasElegidas, sociosPorRuta);
       return { ok: true as const };
     });
     refrescar();

@@ -135,7 +135,14 @@ export function RutasPagina({
   const [ubicando, setUbicando] = useState<string | null>(null);
   const porId = useMemo(() => new Map(socios.map((s) => [s.id, { ...s, ...marcadas[s.id] }])), [socios, marcadas]);
   const repetidas = useMemo(() => ubicacionesRepetidas([...porId.values()]), [porId]);
-  const opciones: RutaOpcion[] = rutas.filter((r) => r.aprobada && !r.archivada).map((r) => ({ id: r.id, nombre: r.nombre }));
+  const opciones: RutaOpcion[] = rutas.filter((r) => r.aprobada && !r.archivada).map((r) => ({
+    id: r.id,
+    nombre: r.nombre,
+    socios: r.socioIds.flatMap((id) => {
+      const x = porId.get(id);
+      return x ? [{ id, nombre: x.nombre, numeroCliente: x.numeroCliente ?? null }] : [];
+    }),
+  }));
   const activas = rutas.filter((r) => r.aprobada && !r.archivada);
   const porAprobar = rutas.filter((r) => !r.aprobada);
   const archivadas = rutas.filter((r) => r.archivada);

@@ -21,7 +21,7 @@ export const TIPOS_LABOR = [
 export const textoTipoLabor = (valor: string) => TIPOS_LABOR.find((t) => t.valor === valor)?.texto ?? "Otra";
 
 /** Una ruta de terreno que se puede elegir para una labor. */
-export type RutaOpcion = { id: string; nombre: string };
+export type RutaOpcion = { id: string; nombre: string; /** Los socios de la ruta, en el orden del recorrido. */ socios: { id: string; nombre: string; numeroCliente: string | null }[] };
 
 /** Una ruta en la que está una labor: sus paradas con esta labor y cuántas ya se hicieron. */
 export type RutaDeLabor = { id: string; nombre: string; paradas: number; hechas: number };

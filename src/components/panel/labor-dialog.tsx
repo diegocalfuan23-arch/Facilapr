@@ -3,7 +3,7 @@
 import type { OrdenReparacionLibre } from "@/lib/labor-orden";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Clock3, Droplets, Gauge, Hammer, Loader2, MapPin, Package, Plus, Route, Trash2, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Clock3, Droplets, Gauge, Hammer, Loader2, MapPin, Package, Plus, Trash2, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
 import { eliminarLabor, guardarLabor, type ResultadoLabores } from "@/app/panel/labores/actions";
 import { avisarCambio } from "@/lib/avisos-datos";
 import { Button } from "@/components/ui/button";
@@ -165,7 +165,18 @@ export function LaborDialog({
   // La orden del socio elegida para una labor nueva de reparación ("" = reparación de la red, sin socio).
   const [ordenElegida, setOrdenElegida] = useState("");
   const conSelectorOrden = !editando && !ordenInicial && tipo === "REPARACION" && reparaciones.length > 0;
-  const [rutasSel, setRutasSel] = useState<string[]>(() => (labor ? labor.rutas.map((r) => r.id) : rutaInicial ? [rutaInicial] : []));
+  // Los socios elegidos de cada ruta: la labor se hace solo en ellos.
+  const [sociosSel, setSociosSel] = useState<Record<string, string[]>>(() => {
+    const inicial: Record<string, string[]> = {};
+    if (labor) {
+      for (const s of labor.socios) (inicial[s.rutaId] ??= []).push(s.socioId);
+    } else {
+      const ruta = rutas.find((r) => r.id === rutaInicial);
+      if (ruta) inicial[ruta.id] = ruta.socios.map((s) => s.id);
+    }
+    return inicial;
+  });
+  const rutasSel = Object.keys(sociosSel);
   const [responsable, setResponsable] = useState(labor?.responsable ?? "");
   const [lineas, setLineas] = useState<Linea[]>(
     labor
@@ -274,6 +285,7 @@ export function LaborDialog({
           {conSelectorOrden && ordenElegida && <input type="hidden" name="ordenId" value={ordenElegida} />}
           <input type="hidden" name="materiales" value={materiales} />
           <input type="hidden" name="rutas" value={JSON.stringify(rutasSel)} />
+          <input type="hidden" name="rutaSocios" value={JSON.stringify(sociosSel)} />
           <input type="hidden" name="estado" value={estado} />
 
           {/* Encabezado: qué labor es y en qué estado está */}
@@ -485,26 +497,60 @@ export function LaborDialog({
             {/* Dónde y quién */}
             <section aria-label="Dónde y quién" className="space-y-4 border-t border-[#F0EEF6] px-5 py-5 sm:px-7">
               {rutas.length > 0 && (
-                <Fila label="Ruta" opcional ayuda="Socios que se visitan">
+                <Fila label="Ruta" opcional ayuda="Elige los socios">
                   <div className="flex flex-wrap gap-2">
                     {rutas.map((r) => {
                       const activa = rutasSel.includes(r.id);
                       return (
-                        <button key={r.id} type="button" aria-pressed={activa} onClick={() => setRutasSel((l) => (activa ? l.filter((x) => x !== r.id) : [...l, r.id]))} className={cn("flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold transition-colors", activa ? "border-[#3A0CE3] bg-[#F7F5FF] text-[#2A07A8]" : "border-[#E4E1F0] text-[#46435C] hover:bg-[#F8F7FC]")}>
+                        <button key={r.id} type="button" aria-pressed={activa} onClick={() =>
+                            setSociosSel((m) => {
+                              const n = { ...m };
+                              if (activa) delete n[r.id];
+                              else n[r.id] = r.socios.map((s) => s.id);
+                              return n;
+                            })
+                          } className={cn("flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold transition-colors", activa ? "border-[#3A0CE3] bg-[#F7F5FF] text-[#2A07A8]" : "border-[#E4E1F0] text-[#46435C] hover:bg-[#F8F7FC]")}>
                           <span aria-hidden className={cn("size-2 rounded-full", activa ? "bg-[#3A0CE3]" : "bg-[#CFCBE0]")} />
                           {r.nombre}
                         </button>
                       );
                     })}
                   </div>
-                  {rutasSel.length > 0 ? (
-                    <p className="mt-2 flex items-center gap-2 rounded-lg bg-[#F7F5FF] px-3 py-2 text-[13px]">
-                      <Route className="size-4 shrink-0 text-[#6B46F5]" aria-hidden />
-                      <span className={GRIS}>
-                        Se hace en todos los socios de {rutasSel.length === 1 ? "la ruta elegida" : `las ${rutasSel.length} rutas elegidas`}.
-                      </span>
-                    </p>
-                  ) : null}
+                  {rutas
+                    .filter((r) => sociosSel[r.id])
+                    .map((r) => {
+                      const marcados = sociosSel[r.id];
+                      const todos = marcados.length === r.socios.length;
+                      return (
+                        <div key={r.id} className="mt-3 rounded-xl ring-1 ring-[#ECEAF4]">
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                            <span className="min-w-0 truncate font-semibold">{r.nombre}</span>
+                            <span className={cn("shrink-0 tabular-nums", GRIS)}>
+                              {marcados.length} de {r.socios.length}
+                            </span>
+                            <button type="button" onClick={() => setSociosSel((m) => ({ ...m, [r.id]: todos ? [] : r.socios.map((s) => s.id) }))} className="shrink-0 font-semibold text-[#2A07A8] hover:underline">
+                              {todos ? "Ninguno" : "Todos"}
+                            </button>
+                          </div>
+                          <ul className="max-h-52 divide-y divide-[#F3F1F8] overflow-y-auto border-t border-[#F3F1F8]">
+                            {r.socios.map((s) => (
+                              <li key={s.id}>
+                                <label className="flex min-h-10 cursor-pointer items-center gap-2.5 px-3 text-sm hover:bg-[#FAF8FF]">
+                                  <input
+                                    type="checkbox"
+                                    checked={marcados.includes(s.id)}
+                                    onChange={(e) => setSociosSel((m) => ({ ...m, [r.id]: e.target.checked ? [...(m[r.id] ?? []), s.id] : (m[r.id] ?? []).filter((x) => x !== s.id) }))}
+                                    className="size-4 accent-[#3A0CE3]"
+                                  />
+                                  <span className="min-w-0 flex-1 truncate">{s.nombre}</span>
+                                  {s.numeroCliente ? <span className={cn("shrink-0 text-xs tabular-nums", GRIS)}>N° {s.numeroCliente}</span> : null}
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
                 </Fila>
               )}
               <Fila id="lab-lugar" label="Lugar" opcional>
