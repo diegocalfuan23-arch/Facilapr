@@ -3,8 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { socios } from "@/lib/db/schema";
 import { requireApr } from "@/lib/apr-session";
-import { ordenesDelComite } from "@/lib/ordenes-datos";
+import { consultarOrdenes } from "@/app/panel/ordenes/actions";
 import { OrdenesTecnico } from "@/components/panel/ordenes-tecnico";
+import { ConsultasProvider } from "@/components/panel/consultas-provider";
 
 export const metadata: Metadata = {
   title: "Órdenes",
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 export default async function OrdenesPage() {
   const { apr } = await requireApr();
 
-  const abiertas = await ordenesDelComite(apr.id, ["EN_TRAMITE", "POR_CONFIRMAR"]);
+  const inicial = await consultarOrdenes();
   const padron = await db.query.socios.findMany({
     where: eq(socios.aprId, apr.id),
     orderBy: [asc(socios.nombre)],
@@ -22,10 +23,8 @@ export default async function OrdenesPage() {
   });
 
   return (
-    <OrdenesTecnico
-      pendientes={abiertas.filter((o) => o.estado === "EN_TRAMITE")}
-      esperandoAlta={abiertas.filter((o) => o.estado === "POR_CONFIRMAR").length}
-      socios={padron}
-    />
+    <ConsultasProvider>
+      <OrdenesTecnico inicial={inicial} socios={padron} />
+    </ConsultasProvider>
   );
 }

@@ -63,9 +63,9 @@ export function RutasPagina({
   rutas: rutasIniciales,
   laboresPorRuta: laboresIniciales,
   laboresAsignables: asignablesIniciales,
+  ordenesPorSocio: ordenesIniciales,
   insumos,
   conLabores,
-  ordenesPorSocio,
   operadores,
 }: {
   socios: SocioRuta[];
@@ -102,9 +102,9 @@ export function RutasPagina({
   const { data } = useQuery({
     queryKey: CLAVE,
     queryFn: () => consultarRutas(),
-    initialData: { rutas: rutasIniciales, laboresPorRuta: laboresIniciales, laboresAsignables: asignablesIniciales },
+    initialData: { rutas: rutasIniciales, laboresPorRuta: laboresIniciales, ordenesPorSocio: ordenesIniciales, laboresAsignables: asignablesIniciales },
   });
-  const { rutas, laboresPorRuta, laboresAsignables } = data;
+  const { rutas, laboresPorRuta, laboresAsignables, ordenesPorSocio } = data;
   const actualizar = () => void cliente.invalidateQueries({ queryKey: CLAVE });
 
   // Los cambios van al servidor de a uno, en orden, para que subir y bajar rápido no se pisen.

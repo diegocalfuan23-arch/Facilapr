@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { avisosCorte, boletas, evidenciasOrden, ordenes, pagos, socios } from "@/lib/db/schema";
 import { requireAdmin, requireApr } from "@/lib/apr-session";
 import { MAX_FOTO_BASE64, type TipoCampo } from "@/lib/ordenes";
+import { ordenesDelComite, type OrdenFila } from "@/lib/ordenes-datos";
 import { anteriorDelSocio } from "@/lib/lectura-anterior";
 import { crearLaborDeReparacion, limpiarDatosLabor } from "@/lib/labor-orden";
 import type { Plan } from "@/lib/planes";
@@ -16,6 +17,15 @@ import { registrarMensaje } from "@/lib/whatsapp-mensajes";
 import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 
 export type ResultadoOrden = { ok: true } | { ok: false; error: string };
+
+export type DatosOrdenes = { pendientes: OrdenFila[]; esperandoAlta: number };
+
+/** Lo que muestra la pantalla Órdenes; se vuelve a pedir después de cada cambio, sin recargar la página. */
+export async function consultarOrdenes(): Promise<DatosOrdenes> {
+  const { apr } = await requireApr();
+  const abiertas = await ordenesDelComite(apr.id, ["EN_TRAMITE", "POR_CONFIRMAR"]);
+  return { pendientes: abiertas.filter((o) => o.estado === "EN_TRAMITE"), esperandoAlta: abiertas.filter((o) => o.estado === "POR_CONFIRMAR").length };
+}
 
 const ABIERTAS = ["SOLICITADA", "EN_TRAMITE", "POR_CONFIRMAR"];
 /** Lo que se puede pedir además de un corte; la directiva lo aprueba y va a terreno. */

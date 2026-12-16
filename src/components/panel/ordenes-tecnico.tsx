@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ClipboardList, Plus } from "lucide-react";
+import { consultarOrdenes, type DatosOrdenes } from "@/app/panel/ordenes/actions";
+import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { Button } from "@/components/ui/button";
 import { TIPOS_ORDEN } from "@/lib/ordenes";
 import type { OrdenFila } from "@/lib/ordenes-datos";
@@ -18,14 +21,16 @@ const fecha = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short" 
  * aprueba antes de que alguien vaya.
  */
 export function OrdenesTecnico({
-  pendientes,
-  esperandoAlta,
+  inicial,
   socios,
 }: {
-  pendientes: OrdenFila[];
-  esperandoAlta: number;
+  inicial: DatosOrdenes;
   socios: OpcionSocio[];
 }) {
+  const cliente = useQueryClient();
+  const { data } = useQuery({ queryKey: ["ordenes"], queryFn: () => consultarOrdenes(), initialData: inicial, refetchInterval: INTERVALO_RAPIDO });
+  const { pendientes, esperandoAlta } = data;
+  const alCerrar = () => void cliente.invalidateQueries({ queryKey: ["ordenes"] });
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
 
@@ -96,14 +101,20 @@ export function OrdenesTecnico({
           tipos={["REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"]}
           titulo="Pedir a la directiva"
           descripcion="La directiva la revisa y, si la aprueba, vuelve aquí como orden."
-          onCerrar={() => setPidiendo(false)}
+          onCerrar={() => {
+            setPidiendo(false);
+            alCerrar();
+          }}
         />
       )}
 
       {ejecutando && (
         <EvidenciaDialog
           orden={{ id: ejecutando.id, tipo: ejecutando.tipo, socioNombre: ejecutando.socioNombre, direccion: ejecutando.socioDireccion }}
-          onCerrar={() => setEjecutando(null)}
+          onCerrar={() => {
+            setEjecutando(null);
+            alCerrar();
+          }}
         />
       )}
     </div>

@@ -8,9 +8,9 @@ import { labores, paradaLabores, rutaParadas, rutas, socios } from "@/lib/db/sch
 import { agregarLaborARutas, quitarLaborDeRutas } from "@/lib/rutas-labores";
 import { puede, type Plan } from "@/lib/planes";
 import { requireAdmin, requireApr } from "@/lib/apr-session";
-import { laboresPorRuta, rutasDelComite } from "@/lib/rutas";
+import { laboresPorRuta, ordenesPorSocio, rutasDelComite } from "@/lib/rutas";
 import { listarLabores } from "@/lib/labores";
-import type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+import type { LaborEnRuta, OrdenEnParada, RutaVista } from "@/lib/rutas-comun";
 import type { EstadoLabor } from "@/lib/labores-comun";
 
 export type ResultadoRuta = { ok: true } | { ok: false; error: string };
@@ -18,6 +18,8 @@ export type ResultadoRuta = { ok: true } | { ok: false; error: string };
 export type DatosRutas = {
   rutas: RutaVista[];
   laboresPorRuta: Record<string, LaborEnRuta[]>;
+  /** Las órdenes en trámite de cada socio (por id de socio): lo que hay que hacer en su parada. */
+  ordenesPorSocio: Record<string, OrdenEnParada[]>;
   laboresAsignables: { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: EstadoLabor }[];
 };
 
@@ -25,14 +27,16 @@ export type DatosRutas = {
 export async function consultarRutas(): Promise<DatosRutas> {
   const { user, apr } = await requireAdmin({ secretario: true, operador: true });
   const conLabores = puede(apr.plan as Plan, "inventario");
-  const [lista, labs, porRuta] = await Promise.all([
+  const [lista, labs, porRuta, ordenes] = await Promise.all([
     rutasDelComite(apr.id, user.id, "ADMIN", true),
     conLabores ? listarLabores(apr.id) : Promise.resolve([]),
     conLabores ? laboresPorRuta(apr.id) : Promise.resolve({}),
+    ordenesPorSocio(apr.id),
   ]);
   return {
     rutas: lista,
     laboresPorRuta: porRuta,
+    ordenesPorSocio: ordenes,
     laboresAsignables: labs.map((l) => ({ id: l.id, numero: l.numero, titulo: l.titulo, tipo: l.tipo, fecha: l.fecha, estado: l.estado })),
   };
 }
