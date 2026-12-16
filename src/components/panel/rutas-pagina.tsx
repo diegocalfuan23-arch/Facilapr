@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { reordenarAlrededor } from "@/lib/rutas-reorden";
-import { colorRuta, fechaCorta, ubicacionesRepetidas, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type RutaVista } from "@/lib/rutas-comun";
+import { colorRuta, fechaCorta, ubicacionesRepetidas, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type OrdenEnParada, type RutaVista } from "@/lib/rutas-comun";
 
 const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
   ssr: false,
@@ -65,6 +65,7 @@ export function RutasPagina({
   laboresAsignables: asignablesIniciales,
   insumos,
   conLabores,
+  ordenesPorSocio,
   operadores,
 }: {
   socios: SocioRuta[];
@@ -73,6 +74,8 @@ export function RutasPagina({
   operadores: { id: string; nombre: string }[];
   laboresPorRuta: Record<string, LaborEnRuta[]>;
   laboresAsignables: LaborAsignable[];
+  /** Las órdenes en trámite de cada socio: lo que hay que hacer en su parada. */
+  ordenesPorSocio: Record<string, OrdenEnParada[]>;
   insumos: Insumo[];
   /** El plan incluye Labores (desde Estándar). */
   conLabores: boolean;
@@ -175,7 +178,7 @@ export function RutasPagina({
               lat: x.lat,
               lng: x.lng,
               porConfirmar: ubicacionPorConfirmar(x),
-              labores: (laboresPorRuta[r.id] ?? []).filter((l) => l.socioIds.includes(id)).map((l) => `L-${l.numero} ${l.titulo}`),
+              labores: [...(ordenesPorSocio[id] ?? []).map((o) => o.texto), ...(laboresPorRuta[r.id] ?? []).filter((l) => l.socioIds.includes(id)).map((l) => `L-${l.numero} ${l.titulo}`)],
             },
           ]
         : [];
@@ -288,6 +291,7 @@ export function RutasPagina({
       hover={hover}
       onHover={setHover}
       labores={laboresPorRuta[r.id] ?? []}
+      ordenesPorSocio={ordenesPorSocio}
       conLabores={conLabores}
       trabajando={trabajando}
       enHoja={enHoja}
@@ -686,6 +690,7 @@ function Detalle({
   hover,
   onHover,
   labores,
+  ordenesPorSocio,
   conLabores,
   trabajando,
   enHoja,
@@ -713,6 +718,7 @@ function Detalle({
   hover: string | null;
   onHover: (id: string | null) => void;
   labores: LaborEnRuta[];
+  ordenesPorSocio: Record<string, OrdenEnParada[]>;
   conLabores: boolean;
   trabajando: boolean;
   enHoja: boolean;
@@ -911,6 +917,11 @@ function Detalle({
                       {s?.nombre ?? "Socio"}
                       {s?.numeroCliente ? <span className="ml-1.5 text-[11.5px] font-normal text-muted-foreground">N.º {s.numeroCliente}</span> : null}
                     </p>
+                    {(ordenesPorSocio[id] ?? []).map((o) => (
+                      <p key={o.id} className={cn("truncate text-[12px] font-semibold", o.urgente ? "text-[#b3122e]" : "text-[#8a5a00]")}>
+                        {o.texto}
+                      </p>
+                    ))}
                     {!ubicado ? (
                       <button type="button" onClick={() => onUbicar(id)} className="flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline">
                         <MapPinOff className="size-3" />

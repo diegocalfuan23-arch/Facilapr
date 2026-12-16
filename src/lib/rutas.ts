@@ -2,9 +2,11 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { labores, paradaLabores, rutaParadas, rutas } from "@/lib/db/schema";
-import type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+import { ordenesDelComite } from "@/lib/ordenes-datos";
+import { TIPOS_ORDEN } from "@/lib/ordenes";
+import type { LaborEnRuta, OrdenEnParada, RutaVista } from "@/lib/rutas-comun";
 
-export type { LaborEnRuta, RutaVista } from "@/lib/rutas-comun";
+export type { LaborEnRuta, OrdenEnParada, RutaVista } from "@/lib/rutas-comun";
 
 /**
  * Las rutas que ve cada usuario: el administrador, todas; los demás, las aprobadas y las propias aún por aprobar.
@@ -80,4 +82,20 @@ export async function laboresPorRuta(aprId: string): Promise<Record<string, Labo
     console.error("Rutas: no se pudieron leer sus labores:", e);
   }
   return porRuta;
+}
+
+/** Las órdenes de terreno en trámite de cada socio (por id de socio): lo que hay que hacer en su parada, en cualquier plan. */
+export async function ordenesPorSocio(aprId: string): Promise<Record<string, OrdenEnParada[]>> {
+  const porSocio: Record<string, OrdenEnParada[]> = {};
+  try {
+    for (const o of await ordenesDelComite(aprId, ["EN_TRAMITE"])) {
+      if (!["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"].includes(o.tipo)) continue;
+      const deuda = o.tipo === "CORTE" && o.deudaAlOrdenar ? `Deuda $${o.deudaAlOrdenar.toLocaleString("es-CL")}` : null;
+      const texto = [TIPOS_ORDEN[o.tipo].texto, deuda, o.detalle].filter(Boolean).join(" · ");
+      (porSocio[o.socioId] ??= []).push({ id: o.id, tipo: o.tipo, texto, urgente: o.urgente || o.tipo === "REPOSICION" });
+    }
+  } catch (e) {
+    console.error("Rutas: no se pudieron leer las órdenes:", e);
+  }
+  return porSocio;
 }

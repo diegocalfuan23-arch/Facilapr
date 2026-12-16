@@ -17,6 +17,9 @@ export type RutaVista = {
   creada: string;
 };
 
+/** Una orden de terreno en trámite sobre un socio: lo que hay que hacer en su parada (corte, reparación…). */
+export type OrdenEnParada = { id: string; tipo: string; /** «Corte · Deuda $45.000 · detalle». */ texto: string; urgente: boolean };
+
 /** Una labor dentro de una ruta: en cuántas paradas de la ruta se hace y cuántas ya se hicieron. */
 export type LaborEnRuta = { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: "PROGRAMADA" | "EN_CURSO" | "HECHA"; paradas: number; hechas: number; /** Los socios de la ruta donde está la labor. */ socioIds: string[] };
 
