@@ -89,6 +89,7 @@ export function RutasPagina({
   const [editando, setEditando] = useState<{ id: string | null; nombre: string; ids: string[]; operadorId?: string | null } | null>(null);
   const [agregando, setAgregando] = useState<RutaVista | null>(null);
   const [asignando, setAsignando] = useState<RutaVista | null>(null);
+  const [quitando, setQuitando] = useState<{ rutaId: string; labor: LaborEnRuta } | null>(null);
   const [nuevaEn, setNuevaEn] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(0);
   const trabajando = ocupado > 0;
@@ -244,6 +245,19 @@ export function RutasPagina({
     router.push("/panel/lecturas/terreno");
   }
 
+  /** Una labor en varios socios pregunta de cuáles sacarla; en uno solo, la saca directo. */
+  function pedirQuitarLabor(laborId: string, rutaId: string) {
+    const labor = (laboresPorRuta[rutaId] ?? []).find((l) => l.id === laborId);
+    if (labor && labor.socioIds.length > 1) setQuitando({ rutaId, labor });
+    else quitarLabor(laborId, rutaId);
+  }
+
+  function quitarSocios(laborId: string, rutaId: string, socioIds: string[]) {
+    const todos = (laboresPorRuta[rutaId] ?? []).find((l) => l.id === laborId)?.socioIds ?? [];
+    if (socioIds.length >= todos.length) return quitarLabor(laborId, rutaId);
+    cambiar(() => quitarLaborDeRuta(laborId, rutaId, socioIds), { exito: socioIds.length === 1 ? "Labor quitada de 1 socio" : `Labor quitada de ${socioIds.length} socios`, luego: actualizar });
+  }
+
   function quitarLabor(laborId: string, rutaId: string) {
     cambiar(() => quitarLaborDeRuta(laborId, rutaId), {
       optimista: (d) => ({ ...d, laboresPorRuta: { ...d.laboresPorRuta, [rutaId]: (d.laboresPorRuta[rutaId] ?? []).filter((l) => l.id !== laborId) } }),
@@ -289,7 +303,7 @@ export function RutasPagina({
         setAsignando(r);
       }}
       onTomar={() => tomarLecturas(r)}
-      onQuitarLabor={(laborId) => quitarLabor(laborId, r.id)}
+      onQuitarLabor={(laborId) => pedirQuitarLabor(laborId, r.id)}
     />
   );
 
@@ -477,6 +491,20 @@ export function RutasPagina({
           onCerrar={() => {
             setAsignando(null);
             actualizar();
+          }}
+        />
+      ) : null}
+      {quitando ? (
+        <QuitarLabor
+          labor={quitando.labor}
+          socios={quitando.labor.socioIds.flatMap((id) => {
+            const x = porId.get(id);
+            return x ? [{ id, nombre: x.nombre, numeroCliente: x.numeroCliente ?? null }] : [];
+          })}
+          onCerrar={() => setQuitando(null)}
+          onQuitar={(ids) => {
+            quitarSocios(quitando.labor.id, quitando.rutaId, ids);
+            setQuitando(null);
           }}
         />
       ) : null}
@@ -1051,6 +1079,57 @@ function AgregarSocios({
               Agregar
             </Button>
           </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Elegir de qué socios de la ruta se saca una labor. */
+function QuitarLabor({ labor, socios, onQuitar, onCerrar }: { labor: LaborEnRuta; socios: { id: string; nombre: string; numeroCliente: string | null }[]; onQuitar: (ids: string[]) => void; onCerrar: () => void }) {
+  const [elegidos, setElegidos] = useState<string[]>(() => socios.map((s) => s.id));
+  const todos = elegidos.length === socios.length;
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex max-h-[90dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[480px] sm:max-w-[480px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-0">
+        <div className="flex items-start gap-3 border-b border-[#F0EEF6] px-6 pt-5 pb-4">
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="text-lg leading-snug font-semibold">Quitar labor</DialogTitle>
+            <p className={`mt-0.5 truncate text-[13px] ${GRIS}`}>
+              L-{labor.numero} · {labor.titulo}
+            </p>
+          </div>
+          <DialogClose aria-label="Cerrar" className="flex size-9 items-center justify-center rounded-lg text-[#5B5970] hover:bg-[#F4F3F9]">
+            <X className="size-[18px]" />
+          </DialogClose>
+        </div>
+        <div className="flex items-center justify-between gap-2 px-6 py-2 text-[13px]">
+          <span className="font-semibold">Socios</span>
+          <span className={`tabular-nums ${GRIS}`}>
+            {elegidos.length} de {socios.length}
+          </span>
+          <button type="button" onClick={() => setElegidos(todos ? [] : socios.map((s) => s.id))} className="font-semibold text-[#2A07A8] hover:underline">
+            {todos ? "Ninguno" : "Todos"}
+          </button>
+        </div>
+        <ul className="min-h-0 flex-1 divide-y divide-[#F3F1F8] overflow-y-auto border-t border-[#F3F1F8]">
+          {socios.map((s) => (
+            <li key={s.id}>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 px-6 text-sm hover:bg-[#FAF8FF]">
+                <input type="checkbox" checked={elegidos.includes(s.id)} onChange={(e) => setElegidos((l) => (e.target.checked ? [...l, s.id] : l.filter((x) => x !== s.id)))} className="size-4 accent-[#3A0CE3]" />
+                <span className="min-w-0 flex-1 truncate">{s.nombre}</span>
+                {s.numeroCliente ? <span className={`shrink-0 text-xs tabular-nums ${GRIS}`}>N° {s.numeroCliente}</span> : null}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center justify-end gap-3 border-t border-[#F0EEF6] bg-[#FAFAFD] px-6 py-3.5">
+          <Button type="button" variant="outline" onClick={onCerrar} className="h-11 rounded-xl border-[#E4E1F0] bg-white font-semibold">
+            Cancelar
+          </Button>
+          <Button type="button" onClick={() => onQuitar(elegidos)} disabled={elegidos.length === 0} className="h-11 rounded-xl px-5 font-semibold">
+            Quitar
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

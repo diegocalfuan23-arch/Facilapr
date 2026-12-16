@@ -67,6 +67,7 @@ export async function laboresPorRuta(aprId: string): Promise<Record<string, Labo
         estado: labores.estado,
         paradas: sql<number>`count(*)::int`,
         hechas: sql<number>`coalesce(sum(case when ${paradaLabores.hecha} then 1 else 0 end), 0)::int`,
+        socioIds: sql<string[]>`array_agg(${rutaParadas.socioId} order by ${rutaParadas.orden})`,
       })
       .from(paradaLabores)
       .innerJoin(rutaParadas, eq(rutaParadas.id, paradaLabores.paradaId))
@@ -74,7 +75,7 @@ export async function laboresPorRuta(aprId: string): Promise<Record<string, Labo
       .where(eq(paradaLabores.aprId, aprId))
       .groupBy(rutaParadas.rutaId, labores.id, labores.numero, labores.titulo, labores.tipo, labores.fecha, labores.estado)
       .orderBy(asc(labores.numero));
-    for (const f of filas) (porRuta[f.rutaId] ??= []).push({ id: f.id, numero: f.numero, titulo: f.titulo, tipo: f.tipo, fecha: f.fecha, estado: f.estado as LaborEnRuta["estado"], paradas: f.paradas, hechas: f.hechas });
+    for (const f of filas) (porRuta[f.rutaId] ??= []).push({ id: f.id, numero: f.numero, titulo: f.titulo, tipo: f.tipo, fecha: f.fecha, estado: f.estado as LaborEnRuta["estado"], paradas: f.paradas, hechas: f.hechas, socioIds: Array.isArray(f.socioIds) ? f.socioIds : String(f.socioIds ?? "").replace(/[{}"]/g, "").split(",").filter(Boolean) });
   } catch (e) {
     console.error("Rutas: no se pudieron leer sus labores:", e);
   }

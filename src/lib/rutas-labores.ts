@@ -18,10 +18,10 @@ export async function agregarLaborARutas(tx: Tx, aprId: string, laborId: string,
     .onConflictDoNothing();
 }
 
-/** Saca la labor de todas las paradas de una ruta. */
-export async function quitarLaborDeRutas(tx: Tx, laborId: string, rutaIds: string[]) {
-  if (rutaIds.length === 0) return;
-  await tx.delete(paradaLabores).where(and(eq(paradaLabores.laborId, laborId), inArray(paradaLabores.paradaId, tx.select({ id: rutaParadas.id }).from(rutaParadas).where(inArray(rutaParadas.rutaId, rutaIds)))));
+/** Saca la labor de todas las paradas de las rutas, o solo de los socios indicados. */
+export async function quitarLaborDeRutas(tx: Tx, laborId: string, rutaIds: string[], socioIds?: string[]) {
+  if (rutaIds.length === 0 || socioIds?.length === 0) return;
+  await tx.delete(paradaLabores).where(and(eq(paradaLabores.laborId, laborId), inArray(paradaLabores.paradaId, tx.select({ id: rutaParadas.id }).from(rutaParadas).where(and(inArray(rutaParadas.rutaId, rutaIds), socioIds ? inArray(rutaParadas.socioId, socioIds) : undefined)))));
 }
 
 /**

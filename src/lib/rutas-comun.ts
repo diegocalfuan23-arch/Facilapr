@@ -18,7 +18,7 @@ export type RutaVista = {
 };
 
 /** Una labor dentro de una ruta: en cuántas paradas de la ruta se hace y cuántas ya se hicieron. */
-export type LaborEnRuta = { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: "PROGRAMADA" | "EN_CURSO" | "HECHA"; paradas: number; hechas: number };
+export type LaborEnRuta = { id: string; numero: number; titulo: string; tipo: string; fecha: string; estado: "PROGRAMADA" | "EN_CURSO" | "HECHA"; paradas: number; hechas: number; /** Los socios de la ruta donde está la labor. */ socioIds: string[] };
 
 /**
  * Ordena los socios por cercanía: parte del primero y va siempre al más cercano que falta. Usa la ubicación marcada de cada

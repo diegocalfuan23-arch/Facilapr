@@ -157,14 +157,14 @@ export async function asignarLaborARuta(laborId: string, rutaId: string, socioId
   return { ok: true };
 }
 
-/** Saca una labor de una ruta (de todas sus paradas). */
-export async function quitarLaborDeRuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
+/** Saca una labor de una ruta: de todos sus socios o solo de los indicados. */
+export async function quitarLaborDeRuta(laborId: string, rutaId: string, socioIds?: string[]): Promise<ResultadoRuta> {
   const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede quitar labores de una ruta." };
   const [ruta] = await db.select({ id: rutas.id }).from(rutas).where(and(eq(rutas.id, rutaId), eq(rutas.aprId, apr.id))).limit(1);
   if (!ruta) return { ok: true };
   try {
-    await db.transaction((tx) => quitarLaborDeRutas(tx, laborId, [rutaId]));
+    await db.transaction((tx) => quitarLaborDeRutas(tx, laborId, [rutaId], socioIds?.slice(0, 2000)));
   } catch (e) {
     console.error("Rutas: no se pudo quitar la labor:", e);
     return { ok: false, error: "No pudimos quitar la labor. Inténtalo de nuevo en un momento." };
