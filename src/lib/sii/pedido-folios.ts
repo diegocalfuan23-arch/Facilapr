@@ -120,11 +120,11 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
     });
 
   const aqui = (accion: string) => new URL(accion, `${base}/cvc_cgi/dte/`).href;
-  // Rastro de los pasos (solo direcciones, nombres de campos y un texto corto), para saber dónde se desvía el SII.
+  // Rastro de los pasos (solo direcciones, nombres de campos y un texto corto), para saber dÃ³nde se desvÃ­a el SII.
   const traza: string[] = [];
   const rastro = (paso: string, r: { estado: number; html: string }, f?: { action: string; campos: Record<string, string> }) =>
-    traza.push(`${paso}: ${r.estado} ${f ? `${f.action || "sin form"} [${Object.keys(f.campos).join(",")}] ` : ""}«${textoDe(r.html, 90)}»`);
-  const falla = (error: string): Resultado => ({ ok: false, error: traza.length ? `${error} · Detalle: ${traza.join(" | ")}` : error });
+    traza.push(`${paso}: ${r.estado} ${f ? `${f.action || "sin form"} [${Object.keys(f.campos).join(",")}] ` : ""}Â«${textoDe(r.html, 90)}Â»`);
+  const falla = (error: string): Resultado => ({ ok: false, error: traza.length ? `${error} Â· Detalle: ${traza.join(" | ")}` : error });
   const rutaCvc = `${base}/cvc_cgi/dte/of_solicita_folios`;
   let sesion = false;
 
