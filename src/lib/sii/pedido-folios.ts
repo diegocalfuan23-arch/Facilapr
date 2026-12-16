@@ -123,7 +123,7 @@ export async function pedirFoliosSii(e: Entrada): Promise<Resultado> {
   // Rastro de los pasos (solo direcciones, nombres de campos y un texto corto), para saber dónde se desvía el SII.
   const traza: string[] = [];
   const rastro = (paso: string, r: { estado: number; html: string }, f?: { action: string; campos: Record<string, string> }) =>
-    traza.push(`${paso}: ${r.estado} ${f ? `${f.action || "sin form"} [${Object.keys(f.campos).join(",")}] ` : ""}«${textoDe(r.html, 90)}»`);
+    traza.push(`${paso}: ${r.estado} ${f ? `${f.action || "sin form"} [${Object.keys(f.campos).join(",")}] ` : ""}«${textoDe(r.html, 900).replace(/^.*?DOCUMENTOS\s+SOLICITUD DE TIMBRAJE ELECTRONICO DE DOCUMENTOS\s*/i, "").slice(0, 450)}»`);
   const falla = (error: string): Resultado => ({ ok: false, error: traza.length ? `${error} · Detalle: ${traza.join(" | ")}` : error });
   const rutaCvc = `${base}/cvc_cgi/dte/of_solicita_folios`;
   let sesion = false;
