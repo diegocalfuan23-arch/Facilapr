@@ -138,16 +138,17 @@ export async function eliminarRuta(id: string): Promise<ResultadoRuta> {
   return { ok: true };
 }
 
-/** Pone una labor que ya existe en todas las paradas de una ruta. Solo el administrador. */
-export async function asignarLaborARuta(laborId: string, rutaId: string): Promise<ResultadoRuta> {
+/** Pone una labor que ya existe en los socios de una ruta (en todos si no se dice cuáles). Solo el administrador. */
+export async function asignarLaborARuta(laborId: string, rutaId: string, socioIds?: string[]): Promise<ResultadoRuta> {
   const { user, apr } = await requireApr({ secretario: true });
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo el administrador puede asignar labores." };
   if (!puede(apr.plan as Plan, "inventario")) return { ok: false, error: "Labores está disponible desde el plan Estándar." };
   const [labor] = await db.select({ id: labores.id }).from(labores).where(and(eq(labores.id, laborId), eq(labores.aprId, apr.id))).limit(1);
   const [ruta] = await db.select({ id: rutas.id }).from(rutas).where(and(eq(rutas.id, rutaId), eq(rutas.aprId, apr.id), eq(rutas.aprobada, true), eq(rutas.archivada, false))).limit(1);
   if (!labor || !ruta) return { ok: false, error: "La labor o la ruta ya no existe." };
+  if (socioIds && socioIds.length === 0) return { ok: false, error: "Elige al menos un socio." };
   try {
-    await db.transaction((tx) => agregarLaborARutas(tx, apr.id, laborId, [rutaId]));
+    await db.transaction((tx) => agregarLaborARutas(tx, apr.id, laborId, [rutaId], socioIds?.slice(0, 2000)));
   } catch (e) {
     console.error("Rutas: no se pudo asignar la labor:", e);
     return { ok: false, error: "No pudimos asignar la labor. Inténtalo de nuevo en un momento." };

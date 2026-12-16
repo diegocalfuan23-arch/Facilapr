@@ -465,6 +465,10 @@ export function RutasPagina({
       {asignando ? (
         <AsignarLabor
           ruta={asignando}
+          socios={asignando.socioIds.flatMap((id) => {
+            const x = porId.get(id);
+            return x ? [{ id, nombre: x.nombre, numeroCliente: x.numeroCliente ?? null }] : [];
+          })}
           labores={laboresAsignables.filter((l) => l.estado !== "HECHA" && !(laboresPorRuta[asignando.id] ?? []).some((x) => x.id === l.id))}
           onNueva={() => {
             setNuevaEn(asignando.id);
@@ -1054,8 +1058,10 @@ function AgregarSocios({
 }
 
 /** Elegir la labor que va a recorrer la ruta: una que ya existe o una nueva. */
-function AsignarLabor({ ruta, labores, onNueva, onCerrar }: { ruta: RutaVista; labores: LaborAsignable[]; onNueva: () => void; onCerrar: () => void }) {
+function AsignarLabor({ ruta, socios, labores, onNueva, onCerrar }: { ruta: RutaVista; socios: { id: string; nombre: string; numeroCliente: string | null }[]; labores: LaborAsignable[]; onNueva: () => void; onCerrar: () => void }) {
   const [laborId, setLaborId] = useState<string | null>(null);
+  // Los socios de la ruta donde se hará: todos al empezar.
+  const [elegidos, setElegidos] = useState<string[]>(() => socios.map((s) => s.id));
   const [q, setQ] = useState("");
   const [trabajando, iniciar] = useTransition();
   const t = sinTildes(q.trim());
@@ -1064,9 +1070,9 @@ function AsignarLabor({ ruta, labores, onNueva, onCerrar }: { ruta: RutaVista; l
   function asignar() {
     if (!laborId) return;
     iniciar(async () => {
-      const r = await asignarLaborARuta(laborId, ruta.id);
+      const r = await asignarLaborARuta(laborId, ruta.id, elegidos);
       if (r.ok) {
-        toast.success("Labor asignada a los socios de la ruta");
+        toast.success(elegidos.length === 1 ? "Labor asignada a 1 socio" : `Labor asignada a ${elegidos.length} socios`);
         onCerrar();
       } else toast.error(r.error);
     });
@@ -1081,7 +1087,7 @@ function AsignarLabor({ ruta, labores, onNueva, onCerrar }: { ruta: RutaVista; l
           </span>
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-lg leading-snug font-semibold">Asignar labor</DialogTitle>
-            <p className={`mt-0.5 text-[13px] ${GRIS}`}>Se hará en cada socio de «{ruta.nombre}».</p>
+            <p className={`mt-0.5 text-[13px] ${GRIS}`}>{ruta.nombre}</p>
           </div>
           <DialogClose aria-label="Cerrar" className="flex size-9 items-center justify-center rounded-lg text-[#5B5970] hover:bg-[#F4F3F9]">
             <X className="size-[18px]" />
@@ -1130,13 +1136,38 @@ function AsignarLabor({ ruta, labores, onNueva, onCerrar }: { ruta: RutaVista; l
           {lista.length === 0 ? <li className={`py-8 text-center text-sm ${GRIS}`}>{q.trim() ? "Ninguna labor coincide." : "No hay otras labores por asignar."}</li> : null}
         </ul>
 
+        {socios.length > 0 ? (
+          <div className="border-t border-[#F0EEF6]">
+            <div className="flex items-center justify-between gap-2 px-6 py-2 text-[13px]">
+              <span className="font-semibold">Socios</span>
+              <span className={`tabular-nums ${GRIS}`}>
+                {elegidos.length} de {socios.length}
+              </span>
+              <button type="button" onClick={() => setElegidos(elegidos.length === socios.length ? [] : socios.map((s) => s.id))} className="font-semibold text-[#2A07A8] hover:underline">
+                {elegidos.length === socios.length ? "Ninguno" : "Todos"}
+              </button>
+            </div>
+            <ul className="max-h-40 divide-y divide-[#F3F1F8] overflow-y-auto border-t border-[#F3F1F8]">
+              {socios.map((s) => (
+                <li key={s.id}>
+                  <label className="flex min-h-10 cursor-pointer items-center gap-2.5 px-6 text-sm hover:bg-[#FAF8FF]">
+                    <input type="checkbox" checked={elegidos.includes(s.id)} onChange={(e) => setElegidos((l) => (e.target.checked ? [...l, s.id] : l.filter((x) => x !== s.id)))} className="size-4 accent-[#3A0CE3]" />
+                    <span className="min-w-0 flex-1 truncate">{s.nombre}</span>
+                    {s.numeroCliente ? <span className={`shrink-0 text-xs tabular-nums ${GRIS}`}>N° {s.numeroCliente}</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="flex items-center justify-end gap-3 border-t border-[#F0EEF6] bg-[#FAFAFD] px-6 py-3.5">
           <Button type="button" variant="outline" onClick={onCerrar} disabled={trabajando} className="h-11 rounded-xl border-[#E4E1F0] bg-white font-semibold">
             Cancelar
           </Button>
-          <Button type="button" onClick={asignar} disabled={trabajando || !laborId} className="h-11 rounded-xl px-5 font-semibold">
+          <Button type="button" onClick={asignar} disabled={trabajando || !laborId || elegidos.length === 0} className="h-11 rounded-xl px-5 font-semibold">
             {trabajando ? <Loader2 className="animate-spin" /> : <Check className="size-4" />}
-            Asignar ruta
+            Asignar
           </Button>
         </div>
       </DialogContent>
