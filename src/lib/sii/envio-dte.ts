@@ -24,16 +24,19 @@ async function conectar(aprId: string) {
   const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, aprId) });
   if (!config?.rutEmisor) return { ok: false as const, error: "Completa los datos del emisor." };
   if (!config.certificado || !config.certificadoClave) return { ok: false as const, error: "Falta el certificado digital." };
-  if (!config.resolucionFecha) return { ok: false as const, error: "Falta la fecha de resolución que entrega el SII (en Datos del emisor)." };
+  // En el ambiente de pruebas la carátula lleva la resolución fija del SII para certificarse (22-08-2014, número 0). En producción,
+  // la que el SII entregó al comité.
+  const ambiente = ambienteDe(config.ambiente);
+  const resolucion = ambiente === "certificacion" ? { fecha: "2014-08-22", numero: 0 } : { fecha: config.resolucionFecha ?? "", numero: config.resolucionNumero ?? 0 };
+  if (!resolucion.fecha) return { ok: false as const, error: "Falta la fecha de resolución que entrega el SII (en Datos del emisor)." };
   const certificado = abrirCertificado(Buffer.from(descifrarSii(config.certificado), "base64"), descifrarSii(config.certificadoClave));
   if (!certificado.ok) return certificado;
   if (!certificado.vigente) return { ok: false as const, error: "El certificado digital no está vigente." };
   const rutEnvia = certificado.rut ?? config.representanteRut;
   if (!rutEnvia) return { ok: false as const, error: "Falta el RUT del dueño del certificado." };
-  const ambiente = ambienteDe(config.ambiente);
   const token = await pedirTokenDte(ambiente, certificado.firmante);
   if (!token.ok) return token;
-  return { ok: true as const, config, ambiente, rutEmisor: config.rutEmisor, rutEnvia, certificado, token: token.token, resolucionFecha: config.resolucionFecha };
+  return { ok: true as const, config, ambiente, rutEmisor: config.rutEmisor, rutEnvia, certificado, token: token.token, resolucion };
 }
 
 export type ResultadoEnvioDte = { ok: true; enviadas: number; quedan: number } | { ok: false; error: string };
@@ -84,7 +87,7 @@ export async function enviarFacturasPendientes(aprId: string, { solo, juntas }: 
     try {
       const sobre = armarSobreDte(
         tomados.map((d) => ({ id: `T${d.tipo}F${d.folio}`, tipo: d.tipo as 33 | 34 | 56 | 61, folio: d.folio, total: d.monto, xml: d.xml, timbre: "" })),
-        { rutEmisor: c.rutEmisor, rutEnvia: c.rutEnvia, resolucion: { fecha: c.resolucionFecha, numero: (tomados[0].datos as FotoFactura).resolucion.numero }, firmante: c.certificado.firmante }
+        { rutEmisor: c.rutEmisor, rutEnvia: c.rutEnvia, resolucion: c.resolucion, firmante: c.certificado.firmante }
       );
       const r = await enviarSobreDte(c.ambiente, c.token, { rutEnvia: c.rutEnvia, rutEmisor: c.rutEmisor, bytes: sobre.bytes, nombre: "set-facturas.xml" });
       if (!r.ok) return devolverTodas(r.error);
@@ -104,7 +107,7 @@ export async function enviarFacturasPendientes(aprId: string, { solo, juntas }: 
       const sobre = armarSobreDte([{ id: `T${d.tipo}F${d.folio}`, tipo: d.tipo as 33 | 34 | 56 | 61, folio: d.folio, total: d.monto, xml: d.xml, timbre: "" }], {
         rutEmisor: c.rutEmisor,
         rutEnvia: c.rutEnvia,
-        resolucion: { fecha: c.resolucionFecha, numero: foto.resolucion.numero },
+        resolucion: c.resolucion,
         firmante: c.certificado.firmante,
       });
       const r = await enviarSobreDte(c.ambiente, c.token, { rutEnvia: c.rutEnvia, rutEmisor: c.rutEmisor, bytes: sobre.bytes, nombre: `dte-${d.tipo}-${d.folio}.xml` });

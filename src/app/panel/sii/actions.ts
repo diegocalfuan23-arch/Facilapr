@@ -178,9 +178,7 @@ export async function consultarFacturasSii(): Promise<ResultadoConsultaDte> {
 export async function enviarSetFacturaSii(set: string): Promise<{ ok: true; documentos: number } | { ok: false; error: string }> {
   const c = await comite();
   if (!c.ok) return c;
-  // Antes de gastar folios: sin la fecha de resolución no se podría enviar.
-  const config = await db.query.siiConfigs.findFirst({ where: eq(siiConfigs.aprId, c.apr.id), columns: { resolucionFecha: true } });
-  if (!config?.resolucionFecha) return { ok: false, error: "Falta la fecha de resolución (en Datos del emisor)." };
+  // El set de facturas es solo de pruebas, donde la resolución es fija: no hace falta la fecha del comité.
   const emitido = await emitirSetFactura(c.apr.id, String(set).slice(0, 30_000));
   if (!emitido.ok) return emitido;
   const enviado = await enviarFacturasPendientes(c.apr.id, { solo: emitido.ids, juntas: true });
