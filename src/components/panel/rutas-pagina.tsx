@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, Clock, Copy, Ellipsis, Flag, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, TriangleAlert, Users, X, Loader2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ClipboardList, ClipboardPlus, Clock, Copy, Ellipsis, Flag, Gauge, MapPin, MapPinOff, Navigation, Pencil, Plus, RotateCcw, Route, Search, Trash2, TriangleAlert, Users, X, Loader2 } from "lucide-react";
 import { marcarUbicacion } from "@/app/panel/lecturas/ubicacion-actions";
 import { aprobarRuta, archivarRuta, asignarLaborARuta, consultarRutas, eliminarRuta, guardarRuta, quitarLaborDeRuta, type DatosRutas, type ResultadoRuta } from "@/app/panel/lecturas/rutas-actions";
 import { Editor, guardarRutaElegida, type SocioRuta } from "@/components/panel/rutas-panel";
@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import type { Insumo } from "@/lib/inventario-comun";
 import { TEXTO_ESTADO_LABOR, textoTipoLabor, type EstadoLabor, type RutaOpcion } from "@/lib/labores-comun";
 import { reordenarAlrededor } from "@/lib/rutas-reorden";
+import { NuevaOrdenDialog } from "@/components/panel/nueva-orden-dialog";
 import { colorRuta, fechaCorta, ubicacionesRepetidas, medirRuta, textoKm, textoMinutos, ubicacionPorConfirmar, type LaborEnRuta, type OrdenEnParada, type RutaVista } from "@/lib/rutas-comun";
 
 const MapaRutas = dynamic(() => import("@/components/panel/mapa-rutas").then((m) => m.MapaRutas), {
@@ -66,6 +67,7 @@ export function RutasPagina({
   ordenesPorSocio: ordenesIniciales,
   insumos,
   conLabores,
+  esDirectiva,
   operadores,
 }: {
   socios: SocioRuta[];
@@ -79,6 +81,8 @@ export function RutasPagina({
   insumos: Insumo[];
   /** El plan incluye Labores (desde Estándar). */
   conLabores: boolean;
+  /** La directiva puede ordenar también el corte; el operador pide lo demás y la directiva lo aprueba. */
+  esDirectiva: boolean;
 }) {
   const router = useRouter();
   const [pestana, setPestana] = useState<Pestana>("activas");
@@ -94,6 +98,7 @@ export function RutasPagina({
   const [asignando, setAsignando] = useState<RutaVista | null>(null);
   const [quitando, setQuitando] = useState<{ rutaId: string; labor: LaborEnRuta } | null>(null);
   const [nuevaEn, setNuevaEn] = useState<string | null>(null);
+  const [ordenando, setOrdenando] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(0);
   const trabajando = ocupado > 0;
 
@@ -320,6 +325,7 @@ export function RutasPagina({
       }}
       onTomar={() => tomarLecturas(r)}
       onQuitarLabor={(laborId) => pedirQuitarLabor(laborId, r.id)}
+      onOrdenar={setOrdenando}
     />
   );
 
@@ -329,6 +335,19 @@ export function RutasPagina({
   return (
     <div className="@container mx-auto w-full max-w-[1680px]">
       {dialogo}
+      {ordenando ? (
+        <NuevaOrdenDialog
+          socios={[]}
+          tipos={esDirectiva ? ["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"] : ["REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"]}
+          titulo={esDirectiva ? "Ordenar un trabajo" : "Pedir a la directiva"}
+          descripcion={esDirectiva ? "Va a terreno de inmediato, en esta parada de la ruta." : "La directiva la revisa y, si la aprueba, aparece en esta parada."}
+          socioFijo={{ id: ordenando, nombre: porId.get(ordenando)?.nombre ?? "Socio", direccion: null, deuda: null }}
+          onCerrar={() => {
+            setOrdenando(null);
+            actualizar();
+          }}
+        />
+      ) : null}
       <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">Rutas</h1>
@@ -707,6 +726,7 @@ function Detalle({
   onAsignar,
   onTomar,
   onQuitarLabor,
+  onOrdenar,
 }: {
   ruta: RutaVista;
   porId: Map<string, SocioRuta>;
@@ -735,6 +755,8 @@ function Detalle({
   onAsignar: () => void;
   onTomar: () => void;
   onQuitarLabor: (laborId: string) => void;
+  /** Crear una orden para el socio de esa parada. */
+  onOrdenar: (socioId: string) => void;
 }) {
   const [avance, setAvance] = useState(false);
   const movimiento = useRef(0);
@@ -948,6 +970,9 @@ function Detalle({
                       </p>
                     )}
                   </div>
+                  <button type="button" aria-label={`Ordenar un trabajo en ${s?.nombre ?? "socio"}`} title="Ordenar un trabajo aquí" onClick={() => onOrdenar(id)} className={accion}>
+                    <ClipboardPlus className="size-3.5" />
+                  </button>
                   {editable ? (
                     <span className="flex shrink-0 lg:hidden lg:group-focus-within/p:flex lg:group-hover/p:flex">
                       <button type="button" aria-label={`Subir a ${s?.nombre ?? "socio"}`} disabled={i === 0 || trabajando} onClick={() => mover(-1)} className={accion}>

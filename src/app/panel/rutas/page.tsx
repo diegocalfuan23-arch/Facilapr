@@ -38,6 +38,7 @@ export default async function RutasPage() {
         laboresAsignables={labores.map((l) => ({ id: l.id, numero: l.numero, titulo: l.titulo, tipo: l.tipo, fecha: l.fecha, estado: l.estado as EstadoLabor }))}
         insumos={insumos}
         conLabores={conLabores}
+        esDirectiva={user.rol === "ADMIN"}
       />
     </ConsultasProvider>
   );
