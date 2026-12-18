@@ -76,6 +76,10 @@ export function DemoSection() {
     if (state.status !== "ok") return;
     formRef.current?.reset();
     document.getElementById("d-ok")?.focus();
+    // Para medir la conversión en Tag Manager: solo el aviso, sin ningún dato de quien escribió.
+    const w = window as unknown as { dataLayer?: unknown[] };
+    w.dataLayer = w.dataLayer ?? [];
+    w.dataLayer.push({ event: "solicitud_demo" });
   }, [state]);
 
   return (
