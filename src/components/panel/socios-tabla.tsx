@@ -342,7 +342,7 @@ export function SociosTabla({
       <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-[#1d0f86]">Socios</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">Las personas y arranques que atiende el comité.</p>
+          <p className="mt-1 text-[14px] text-muted-foreground max-sm:hidden">Las personas y arranques que atiende el comité.</p>
         </div>
         <Button variant="outline" className="h-10 rounded-xl bg-white" data-tour="socios-invitar" onClick={() => setInvitando(socios)}>
           <Send className="size-4" />
