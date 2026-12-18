@@ -340,7 +340,7 @@ export function SociosTabla({
   return (
     <div className={cn("flex flex-col gap-4", marcados.size > 0 && "pb-20")}>
       <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-[#1d0f86]">Socios</h1>
         </div>
         <Button variant="outline" className="h-10 rounded-xl bg-white" data-tour="socios-invitar" onClick={() => setInvitando(socios)}>
@@ -366,7 +366,7 @@ export function SociosTabla({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button data-tour="socios-nuevo" className="h-10 rounded-xl px-4 shadow-[0_6px_16px_-6px_rgb(54_7_243/0.6)]" onClick={() => setForm({ abierto: true })}>
+        <Button data-tour="socios-nuevo" className="h-10 rounded-xl px-4 max-sm:flex-1 shadow-[0_6px_16px_-6px_rgb(54_7_243/0.6)]" onClick={() => setForm({ abierto: true })}>
           <Plus className="size-4" />
           Nuevo socio
           <kbd className="ml-1 rounded-md bg-white/20 px-1.5 text-[11px] font-semibold max-sm:hidden">N</kbd>
