@@ -2466,3 +2466,26 @@ export const estadoConversacion = pgTable("EstadoConversacion", {
   temas: text("temas"),
   resumenAt: timestamp("resumenAt", { precision: 3 }),
 });
+
+/**
+ * Mensajes automáticos de WhatsApp que se le suman a un comité sobre lo que incluye su plan (recarga). No vencen con el
+ * mes: se gastan cuando el comité pasa el tope mensual de su plan. `total` es lo que se le cobra con IVA (0 si es cortesía).
+ */
+export const recargasWhatsapp = pgTable(
+  "RecargaWhatsapp",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    cantidad: integer("cantidad").notNull(),
+    /** UTILIDAD o MARKETING: según lo que se le cobró por mensaje. */
+    categoria: text("categoria").notNull(),
+    /** COMITE (se le cobra) o CORTESIA (sin costo). */
+    cobro: text("cobro").notNull(),
+    /** CLP con IVA incluido. */
+    total: integer("total").notNull().default(0),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("RecargaWhatsapp_aprId_idx").on(table.aprId)]
+);
