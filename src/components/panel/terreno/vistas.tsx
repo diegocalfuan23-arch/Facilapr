@@ -64,13 +64,13 @@ export function VistaTareas({
   const fila = (t: Tarea) => {
     const tipo = TIPOS[t.tipo];
     return (
-      <li key={t.key}>
-        <button type="button" onClick={() => onIr(t.key)} className={cn("flex w-full items-center gap-3 rounded-xl p-2.5 text-left", t.key === actual ? "bg-[#ECE8FD]/70" : "hover:bg-muted/50")}>
+      <li key={t.key} className="min-w-0">
+        <button type="button" onClick={() => onIr(t.key)} className={cn("flex w-full min-w-0 items-center gap-3 rounded-xl p-2.5 text-left", t.key === actual ? "bg-[#ECE8FD]/70" : "hover:bg-muted/50")}>
           <span className="grid size-10 flex-none place-items-center rounded-xl" style={{ background: tipo.bg, color: tipo.color }}>
             <tipo.icon className="size-[18px]" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-sm font-semibold">{t.nombre}</span>
               {t.estado === "saltada" && <span className="flex-none rounded bg-[#fff1d6] px-1.5 text-[10px] font-bold text-[#8a5a00]">Saltada</span>}
             </span>
@@ -109,7 +109,7 @@ export function VistaTareas({
         )}
       </div>
       {orden !== "ruta" && permiso === "denied" && <p className="mx-3 mb-1 rounded-xl bg-[#fff1d6] px-3 py-2 text-xs font-medium text-[#8a5a00]">Sin tu ubicación no se puede medir la distancia. Actívala en los ajustes del navegador.</p>}
-      <div className="grid gap-2 p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 p-3">
         {urgentes.length > 0 && (
           <section className="rounded-2xl border border-[#f6c7cf] bg-white p-2">
             <p className="px-2 pt-1 pb-1.5 text-xs font-bold text-[#b3122e]">Urgentes</p>
