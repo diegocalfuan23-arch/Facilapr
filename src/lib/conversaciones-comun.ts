@@ -15,4 +15,8 @@ export type ConversacionResumen = {
   deuda: number;
   /** La IA está pausada solo en esta conversación. */
   iaPausada: boolean;
+  /** El equipo la dio por resuelta y nadie ha escrito después. */
+  resuelta: boolean;
+  /** Por dónde llegó el último mensaje; null si aún no hay conversación. */
+  canal: "PORTAL" | "WHATSAPP" | null;
 };

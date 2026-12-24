@@ -2431,3 +2431,38 @@ export const notificacionesLeidas = pgTable(
   },
   (table) => [primaryKey({ columns: [table.notificacionId, table.userId] })]
 );
+
+/** Una nota interna sobre la conversación con un socio: la ve el equipo del comité, el socio nunca. */
+export const notasConversacion = pgTable(
+  "NotaConversacion",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    socioId: text("socioId")
+      .notNull()
+      .references(() => socios.id, { onDelete: "cascade" }),
+    autorId: text("autorId").notNull(),
+    /** El nombre de quien la escribió, tal como se veía al escribirla. */
+    autorNombre: text("autorNombre").notNull(),
+    texto: text("texto").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("NotaConversacion_socioId_createdAt_idx").on(table.socioId, table.createdAt)]
+);
+
+/** Lo que el equipo guarda de una conversación: cuándo la dio por resuelta y el último resumen de la IA. */
+export const estadoConversacion = pgTable("EstadoConversacion", {
+  socioId: text("socioId")
+    .primaryKey()
+    .references(() => socios.id, { onDelete: "cascade" }),
+  aprId: text("aprId")
+    .notNull()
+    .references(() => aprs.id, { onDelete: "cascade" }),
+  resueltaAt: timestamp("resueltaAt", { precision: 3 }),
+  resumen: text("resumen"),
+  /** Los temas del resumen, separados por coma. */
+  temas: text("temas"),
+  resumenAt: timestamp("resumenAt", { precision: 3 }),
+});

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, CreditCard, Hand, Info, Loader2, MessageCircle, Paperclip, Pencil, Phone, Search, SendHorizontal, Sparkles, Trash2, X, Zap } from "lucide-react";
-import { avisarPorWhatsapp, editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa } from "@/app/panel/conversaciones/actions";
+import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, Copy, CreditCard, Globe, Hand, Info, Loader2, MessageCircle, Paperclip, Pencil, Phone, RefreshCw, Search, SendHorizontal, Sparkles, StickyNote, Trash2, X, Zap } from "lucide-react";
+import { avisarPorWhatsapp, editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa, consultarNotas, crearNota, eliminarNota, leerResumen, resolverConversacion, resumirConversacion } from "@/app/panel/conversaciones/actions";
+import type { NotaConv, ResumenConv } from "@/lib/conversaciones-extra";
 import { fichaDelSocio, type FichaSocio } from "@/app/panel/conversaciones/ficha-actions";
 import { escucharChat, escucharComite } from "@/lib/chat/cliente";
 import type { MensajeChat } from "@/lib/chat-socio";
@@ -97,13 +98,18 @@ function agregarSinRepetir(lista: MensajeChat[], m: MensajeChat) {
   return lista.some((x) => x.id === m.id) ? lista : [...lista, m];
 }
 
-function Avatar({ nombre, id, grande, ia }: { nombre: string; id: string; grande?: boolean; ia?: boolean }) {
+function Avatar({ nombre, id, grande, ia, canal }: { nombre: string; id: string; grande?: boolean; ia?: boolean; canal?: "PORTAL" | "WHATSAPP" | null }) {
   return (
-    <span aria-hidden className={cn("relative flex shrink-0 items-center justify-center rounded-full font-bold", grande ? "size-12 text-sm" : "size-10 text-xs", tono(id))}>
+    <span aria-hidden className={cn("relative flex shrink-0 items-center justify-center rounded-full font-bold", grande ? "size-14 text-base" : "size-10 text-xs", tono(id))}>
       {iniciales(nombre)}
       {ia ? (
-        <span className="absolute -right-0.5 -bottom-0.5 flex size-[18px] items-center justify-center rounded-full bg-[#6B46F5] text-white ring-2 ring-white">
+        <span className="absolute -top-0.5 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-[#6B46F5] text-white ring-2 ring-white">
           <Sparkles className="size-2.5" />
+        </span>
+      ) : null}
+      {canal ? (
+        <span className="absolute -right-0.5 -bottom-0.5 grid size-[18px] place-items-center rounded-full bg-white">
+          {canal === "WHATSAPP" ? <MessageCircle className="size-3 text-[#1f9d5c]" strokeWidth={2.4} /> : <Globe className="size-3 text-[#6f6b8f]" strokeWidth={2.4} />}
         </span>
       ) : null}
     </span>
@@ -147,6 +153,8 @@ export function ConversacionesPanel({
   const [fichaAbierta, setFichaAbierta] = useState(false);
   // En pantallas anchas la ficha puede ir fija a un costado; parte cerrada para darle todo el ancho al chat.
   const [fichaVisible, setFichaVisible] = useState(false);
+  const [resumenes, setResumenes] = useState<Record<string, ResumenConv | null>>({});
+  const [resumiendo, setResumiendo] = useState<string | null>(null);
   const [ajustesIa, setAjustesIa] = useState(ia);
   const [configurando, setConfigurando] = useState(false);
   // Un texto que la ficha le pide al chat que ponga en la caja de escribir (el número cambia en cada pedido).
@@ -176,6 +184,39 @@ export function ConversacionesPanel({
       vivo = false;
     };
   }, [seleccionado]);
+
+  // El último resumen guardado de la conversación abierta (leerlo no gasta IA).
+  useEffect(() => {
+    if (!seleccionado) return;
+    let vivo = true;
+    leerResumen(seleccionado)
+      .then((r) => vivo && setResumenes((prev) => ({ ...prev, [seleccionado]: r })))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [seleccionado]);
+
+  const resumir = (id: string) => {
+    setResumiendo(id);
+    void resumirConversacion(id)
+      .then((r) => {
+        if (r.ok) setResumenes((prev) => ({ ...prev, [id]: r.resumen }));
+        else toast.error(r.error);
+      })
+      .catch(() => toast.error("No pudimos resumirla. Inténtalo de nuevo."))
+      .finally(() => setResumiendo(null));
+  };
+
+  const resolver = (id: string) => {
+    // Se ve resuelta al instante; si falla, vuelve como estaba.
+    void cliente.cancelQueries({ queryKey: ["conversaciones"] });
+    cliente.setQueryData<ConversacionResumen[]>(["conversaciones"], (prev) => prev?.map((c) => (c.socioId === id ? { ...c, necesitaHumano: false, resuelta: true } : c)));
+    void resolverConversacion(id).then((ok) => {
+      if (!ok) toast.error("No pudimos marcarla como resuelta.");
+      refrescarLista();
+    });
+  };
 
   // Escape cierra la hoja de la ficha.
   useEffect(() => {
@@ -285,7 +326,7 @@ export function ConversacionesPanel({
                     aria-current={activo ? "true" : undefined}
                     className={cn("flex w-full items-center gap-3 rounded-[14px] px-2.5 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#3A0CE3]/30", activo ? "bg-[#f4f2ff]" : "hover:bg-[#f8f7fc]")}
                   >
-                    <Avatar nombre={c.nombre} id={c.socioId} ia={conMensajes.has(c.socioId) && conIa(c.socioId)} />
+                    <Avatar nombre={c.nombre} id={c.socioId} ia={conMensajes.has(c.socioId) && conIa(c.socioId)} canal={c.canal} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className={cn("min-w-0 flex-1 truncate text-sm", noLeidos ? "font-bold" : "font-semibold")}>{c.nombre}</span>
@@ -325,6 +366,7 @@ export function ConversacionesPanel({
               onFicha={alternarFicha}
               fichaVisible={fichaVisible}
               onActividad={refrescarLista}
+              onResolver={() => resolver(socio.socioId)}
               insertar={insertar}
             />
           ) : (
@@ -335,7 +377,7 @@ export function ConversacionesPanel({
         {/* Ficha */}
         {fichaVisible && (
           <aside className={cn("hidden min-h-0 overflow-hidden xl:block", TARJETA, SOMBRA)}>
-            {socio && <Ficha socio={socio} ficha={fichas[socio.socioId]} onLinkPago={pedirLinkPago} onCerrar={() => setFichaVisible(false)} />}
+            {socio && <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onLinkPago={pedirLinkPago} onCerrar={() => setFichaVisible(false)} />}
           </aside>
         )}
       </div>
@@ -344,7 +386,7 @@ export function ConversacionesPanel({
         <div className="fixed inset-0 z-40 xl:hidden" role="dialog" aria-modal="true" aria-label="Ficha del socio">
           <button type="button" aria-label="Cerrar" onClick={() => setFichaAbierta(false)} className="absolute inset-0 bg-[#15132B]/40" />
           <div className="absolute inset-x-0 bottom-0 h-[85vh] overflow-hidden rounded-t-2xl bg-white lg:inset-y-0 lg:right-0 lg:left-auto lg:h-full lg:w-[340px] lg:rounded-none">
-            <Ficha socio={socio} ficha={fichas[socio.socioId]} onLinkPago={pedirLinkPago} onCerrar={() => setFichaAbierta(false)} />
+            <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onLinkPago={pedirLinkPago} onCerrar={() => setFichaAbierta(false)} />
           </div>
         </div>
       )}
@@ -442,6 +484,7 @@ function ChatConSocio({
   onFicha,
   fichaVisible,
   onActividad,
+  onResolver,
   insertar,
 }: {
   socio: ConversacionResumen;
@@ -458,6 +501,8 @@ function ChatConSocio({
   fichaVisible: boolean;
   /** Pasó algo en este chat (llegó o se envió un mensaje): la lista de conversaciones se pone al día. */
   onActividad: () => void;
+  /** El equipo da por resuelta la conversación que esperaba a una persona. */
+  onResolver: () => void;
   /** Un texto que la ficha pide poner en la caja de escribir. */
   insertar: { n: number; texto: string } | null;
 }) {
@@ -488,6 +533,8 @@ function ChatConSocio({
   const [qm, setQm] = useState("");
   const [pos, setPos] = useState(0);
   const [sugerenciaVista, setSugerenciaVista] = useState(true);
+  const [notas, setNotas] = useState<NotaConv[]>([]);
+  const [modoNota, setModoNota] = useState(false);
   const campoArchivo = useRef<HTMLInputElement>(null);
   const cajaRef = useRef<HTMLTextAreaElement>(null);
   // Se guarda en una referencia para que cambiar la función no vuelva a abrir la conexión en vivo.
@@ -535,6 +582,9 @@ function ChatConSocio({
       .finally(() => setCargando(false));
 
     marcarLeidoDirectiva(socioId);
+    consultarNotas(socioId)
+      .then(setNotas)
+      .catch(() => undefined);
 
     const detener = escucharChat<MensajeChat>(
       socioId,
@@ -561,6 +611,9 @@ function ChatConSocio({
             setMensajes((prev) => (cambio(prev, data as MensajeChat[]) ? (data as MensajeChat[]) : prev));
           }
         })
+        .catch(() => undefined);
+      consultarNotas(socioId)
+        .then((n) => setNotas((prev) => (prev.length === n.length ? prev : n)))
         .catch(() => undefined);
     }, 5_000);
 
@@ -604,8 +657,21 @@ function ChatConSocio({
 
   function enviar() {
     const texto = entrada.trim();
-    const adjunto = editando ? null : archivo;
+    const adjunto = editando || modoNota ? null : archivo;
     if ((!texto && !adjunto) || enviando) return;
+    if (modoNota) {
+      if (!texto) return;
+      setEntrada("");
+      iniciarEnvio(async () => {
+        const r = await crearNota(socioId, texto).catch(() => ({ ok: false as const, error: "No pudimos guardar la nota." }));
+        if (r.ok) setNotas((prev) => [...prev, r.nota]);
+        else {
+          toast.error(r.error);
+          setEntrada(texto);
+        }
+      });
+      return;
+    }
     if (adjunto) {
       alDejarDeEscribir();
       iniciarEnvio(async () => {
@@ -714,17 +780,24 @@ function ChatConSocio({
   const opciones: (readonly [string, string])[] = [...(ficha?.boleta ? ([["Boleta del mes", `Hola ${p}, tu boleta de ${mesDe(ficha.boleta.periodo)} es de ${clp(ficha.boleta.monto)} y vence el ${diaMes(ficha.boleta.vence)}.`]] as const) : []), ...plantillas];
 
   // El chat por días, con una línea cuando la IA pasa la conversación a una persona.
-  type Fila = { tipo: "dia"; clave: string; etiqueta: string } | { tipo: "msg"; m: MensajeChat; primero: boolean } | { tipo: "pase"; clave: string; texto: string };
+  type Fila = { tipo: "dia"; clave: string; etiqueta: string } | { tipo: "msg"; m: MensajeChat; primero: boolean } | { tipo: "pase"; clave: string; texto: string } | { tipo: "nota"; n: NotaConv };
   const filas: Fila[] = [];
   let diaPrevio = "";
   let remitentePrevio = "";
-  for (const m of mensajes) {
-    const f = new Date(m.createdAt);
+  // Mensajes y notas internas, en el orden en que pasaron.
+  const lineaDeTiempo = [...mensajes.map((m) => ({ at: +new Date(m.createdAt), m, n: null as NotaConv | null })), ...notas.map((n) => ({ at: +new Date(n.createdAt), m: null as MensajeChat | null, n }))].sort((a, b) => a.at - b.at);
+  for (const { m, n, at } of lineaDeTiempo) {
+    const f = new Date(at);
     const d = DIA.format(f);
     if (d !== diaPrevio) {
       filas.push({ tipo: "dia", clave: `d-${d}`, etiqueta: etiquetaDia(d) });
       diaPrevio = d;
       remitentePrevio = "";
+    }
+    if (!m) {
+      filas.push({ tipo: "nota", n: n! });
+      remitentePrevio = "";
+      continue;
     }
     filas.push({ tipo: "msg", m, primero: remitentePrevio !== m.remitente });
     remitentePrevio = m.remitente;
@@ -741,7 +814,7 @@ function ChatConSocio({
           <ArrowLeft />
         </Button>
         <span className="hidden sm:flex">
-          <Avatar nombre={nombre} id={socioId} />
+          <Avatar nombre={nombre} id={socioId} canal={socio.canal} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold text-[#1f1d33]">{nombre}</p>
@@ -755,6 +828,12 @@ function ChatConSocio({
               ) : (
                 <span className="rounded-full bg-[#e6f6ef] px-2 py-px text-[11.5px] font-semibold text-[#075A3C]">Al día</span>
               )}
+              {socio.resuelta ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f0f6] px-2 py-px text-[11.5px] font-semibold text-[#5B5970]">
+                  <Check className="size-3" aria-hidden />
+                  Resuelta
+                </span>
+              ) : null}
             </p>
           )}
         </div>
@@ -786,6 +865,12 @@ function ChatConSocio({
         <Button variant="ghost" size="icon" aria-label="Mostrar u ocultar la ficha del socio" title="Ficha del socio" aria-pressed={fichaVisible} onClick={onFicha} className={cn("size-9 shrink-0 rounded-full text-[#6f6b8f]", fichaVisible && "bg-[#f1eefe] text-[#3A0CE3]")}>
           <Info className="size-[18px]" />
         </Button>
+        {socio.necesitaHumano ? (
+          <Button type="button" size="sm" onClick={onResolver} className="ml-1 h-9 shrink-0 gap-1.5 rounded-full px-3.5 text-[13px] font-semibold shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)]">
+            <Check className="size-4" />
+            <span className="hidden sm:inline">Resolver</span>
+          </Button>
+        ) : null}
       </div>
 
       {buscando && (
@@ -837,7 +922,7 @@ function ChatConSocio({
           <div className="flex h-full items-center justify-center text-muted-foreground">
             <Loader2 className="size-5 animate-spin" />
           </div>
-        ) : mensajes.length === 0 ? (
+        ) : mensajes.length === 0 && notas.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-[#8A8799]">
             <MessageCircle className="size-6" />
             <span className="text-[0.85rem]">Sin mensajes todavía</span>
@@ -848,6 +933,30 @@ function ChatConSocio({
               f.tipo === "dia" ? (
                 <li key={f.clave} className="my-3 flex justify-center">
                   <span className="rounded-full bg-white px-3 py-1 text-[11.5px] font-medium text-[#8f8bab] shadow-[0_0_0_1px_#efedf8]">{f.etiqueta}</span>
+                </li>
+              ) : f.tipo === "nota" ? (
+                <li key={f.n.id} className="group mt-4 flex justify-end">
+                  <div className="w-full max-w-[min(78%,560px)] rounded-[16px] border border-[#f1dfb5] bg-[#fffaee] px-4 py-3">
+                    <p className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#a8700a]">
+                      <StickyNote className="size-3.5" aria-hidden />
+                      Nota interna · {f.n.autor} · {HORA.format(new Date(f.n.createdAt))}
+                      {f.n.mia ? (
+                        <button
+                          type="button"
+                          aria-label="Eliminar nota"
+                          onClick={() => {
+                            const id = f.n.id;
+                            setNotas((prev) => prev.filter((x) => x.id !== id));
+                            void eliminarNota(socioId, id).then((ok) => !ok && toast.error("No pudimos eliminar la nota."));
+                          }}
+                          className="ml-auto rounded-full p-1 text-[#a8700a] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      ) : null}
+                    </p>
+                    <p className="text-[14px] leading-relaxed whitespace-pre-line text-[#4a3d1c]">{f.n.texto}</p>
+                  </div>
                 </li>
               ) : f.tipo === "pase" ? (
                 <li key={f.clave} className="my-3 flex justify-center">
@@ -918,13 +1027,13 @@ function ChatConSocio({
             </button>
           </div>
         )}
-        {sinChat && <p className={cn("mb-2 text-xs", GRIS)}>El mensaje se abre en WhatsApp.</p>}
+        {sinChat && !modoNota && <p className={cn("mb-2 text-xs", GRIS)}>El mensaje se abre en WhatsApp.</p>}
         {archivo && !editando && (
           <div className="mb-2">
             <ArchivoPorEnviar archivo={archivo} onQuitar={() => setArchivo(null)} />
           </div>
         )}
-        {!conIa && sugerenciaVista && !entrada && !editando ? (
+        {!conIa && sugerenciaVista && !entrada && !editando && !modoNota ? (
           <div className="mb-2 flex items-center gap-2.5 rounded-full bg-[#f7f5ff] py-1 pr-1 pl-3.5">
             <Sparkles className="size-4 flex-none text-[#3A0CE3]" aria-hidden />
             <p className="min-w-0 flex-1 truncate text-[13.5px] text-[#45415f]" title={sugerencia}>
@@ -943,7 +1052,7 @@ function ChatConSocio({
             e.preventDefault();
             enviar();
           }}
-          className="rounded-[16px] border border-[#e6e4f1] bg-white transition-[border-color,box-shadow] focus-within:border-[#3A0CE3]/50 focus-within:shadow-[0_0_0_4px_rgb(58_12_227/0.08)]"
+          className={cn("rounded-[16px] border transition-[border-color,box-shadow] focus-within:shadow-[0_0_0_4px_rgb(58_12_227/0.08)]", modoNota ? "border-[#f1d9a6] bg-[#fffbf2] focus-within:border-[#e2b75a]" : "border-[#e6e4f1] bg-white focus-within:border-[#3A0CE3]/50")}
         >
           <input
             ref={campoArchivo}
@@ -972,11 +1081,11 @@ function ChatConSocio({
                 enviar();
               }
             }}
-            placeholder={editando ? "Corrige tu mensaje" : `Escribe a ${p}…`}
+            placeholder={editando ? "Corrige tu mensaje" : modoNota ? "Nota interna, el socio no la ve…" : `Escribe a ${p}…`}
             className="block max-h-40 min-h-9 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 text-[14.5px] text-[#1f1d33] [overflow-wrap:anywhere] outline-none placeholder:text-[#aeabc6]"
           />
           <div className="flex items-center gap-0.5 px-2 pb-2">
-            <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar" title="Adjuntar" disabled={sinChat || !!editando || enviando} onClick={() => campoArchivo.current?.click()} className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
+            <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar" title="Adjuntar" disabled={sinChat || !!editando || enviando || modoNota} onClick={() => campoArchivo.current?.click()} className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
               <Paperclip className="size-[18px]" />
             </Button>
             <Button type="button" variant="ghost" size="icon" aria-label="Enviar link de pago" title="Link de pago" onClick={() => poner(textoLinkPago(socio, ficha))} className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
@@ -998,7 +1107,10 @@ function ChatConSocio({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button type="submit" size="icon" aria-label="Enviar" disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className="ml-auto size-9 shrink-0 rounded-full shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)] disabled:opacity-35">
+            <Button type="button" variant="ghost" size="icon" aria-label={modoNota ? "Volver a mensaje" : "Nota interna"} title={modoNota ? "Volver a mensaje" : "Nota interna"} aria-pressed={modoNota} disabled={!!editando} onClick={() => setModoNota((v) => !v)} className={cn("size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]", modoNota && "bg-[#fdf1d8] text-[#a8700a] hover:bg-[#fdf1d8] hover:text-[#a8700a]")}>
+              <StickyNote className="size-[18px]" />
+            </Button>
+            <Button type="submit" size="icon" aria-label={modoNota ? "Guardar nota" : "Enviar"} disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className={cn("ml-2 size-9 shrink-0 rounded-full shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)] disabled:opacity-35", modoNota && "bg-[#c98a12] hover:bg-[#b57a0c]")}>
               {enviando && archivo ? <Loader2 className="size-4 animate-spin" /> : <SendHorizontal className="size-4" />}
             </Button>
           </div>
@@ -1026,7 +1138,66 @@ function ChatConSocio({
 }
 
 /** La ficha del socio al lado de su conversación: lo que debe, su última boleta, su consumo y lo último que le pasó. */
-function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResumen; ficha: FichaSocio | null | undefined; onLinkPago: () => void; onCerrar?: () => void }) {
+function ResumenIa({ resumen, resumiendo, onResumir }: { resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void }) {
+  const [copiado, setCopiado] = useState(false);
+  const copiar = async () => {
+    if (!resumen) return;
+    try {
+      await navigator.clipboard.writeText(resumen.resumen);
+    } catch {}
+    setCopiado(true);
+    window.setTimeout(() => setCopiado(false), 1500);
+  };
+  return (
+    <section aria-label="Resumen de la IA" className="relative overflow-hidden rounded-[16px] border border-[#ebe7fb] bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04)]">
+      <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[linear-gradient(90deg,#22078F_0%,#3A0CE3_38%,#2B5BF5_78%,#3B82F6_100%)]" />
+      <header className="flex items-center gap-2.5 px-4 pt-4">
+        <span className="grid size-7 flex-none place-items-center rounded-[9px] bg-[linear-gradient(90deg,#22078F_0%,#3A0CE3_38%,#2B5BF5_78%,#3B82F6_100%)] text-white">
+          <Sparkles className="size-3.5" />
+        </span>
+        <p className="text-[13.5px] font-semibold text-[#1f1d33]">Resumen IA</p>
+        <div className="ml-auto flex items-center">
+          {resumen ? (
+            <Button type="button" variant="ghost" size="icon" onClick={copiar} aria-label="Copiar resumen" title={copiado ? "Copiado" : "Copiar"} className="size-7 rounded-full text-[#a19eba] hover:text-[#3A0CE3]">
+              {copiado ? <Check className="size-3.5 text-[#1b8a55]" /> : <Copy className="size-3.5" />}
+            </Button>
+          ) : null}
+          {resumen ? (
+            <Button type="button" variant="ghost" size="icon" onClick={onResumir} disabled={resumiendo} aria-label="Actualizar resumen" title="Actualizar" className="size-7 rounded-full text-[#a19eba] hover:text-[#3A0CE3]">
+              <RefreshCw className={cn("size-3.5", resumiendo && "animate-spin")} />
+            </Button>
+          ) : null}
+        </div>
+      </header>
+      {resumen ? (
+        <>
+          <p className={cn("px-4 pt-2.5 pb-4 text-[13.5px] leading-[1.65] text-[#45415f] transition-opacity", resumiendo && "opacity-40")}>{resumen.resumen}</p>
+          {resumen.temas.length > 0 ? (
+            <div className="flex items-center justify-between gap-3 border-t border-[#f2f0fa] bg-[#fbfaff] px-4 py-3 text-[12.5px]">
+              <span className="text-[#8f8bab]">Tema</span>
+              <span className="flex flex-wrap justify-end gap-1">
+                {resumen.temas.map((t) => (
+                  <span key={t} className="rounded-full border border-[#e6e4f1] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#5f5a85]">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <div className="px-4 pt-3 pb-4">
+          <Button type="button" variant="outline" size="sm" onClick={onResumir} disabled={resumiendo} className="h-9 w-full rounded-full border-[#e6e4f1] text-[13px] font-semibold text-[#2a2745]">
+            {resumiendo ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5 text-[#3A0CE3]" />}
+            Resumir conversación
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Ficha({ socio, ficha, resumen, resumiendo, onResumir, onLinkPago, onCerrar }: { socio: ConversacionResumen; ficha: FichaSocio | null | undefined; resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void; onLinkPago: () => void; onCerrar?: () => void }) {
   const consumo = ficha?.consumo ?? [];
   const max = Math.max(1, ...consumo.map((c) => c.m3));
   const COLOR = { morado: "bg-[#6B46F5]", azul: "bg-[#0B8BD3]", verde: "bg-[#2FB386]" } as const;
@@ -1054,6 +1225,10 @@ function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResu
           <Link href="/panel/socios" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 h-9 rounded-full border-[#e6e4f1] px-4 text-[13px] font-semibold text-[#2a2745]")}>
             Ver ficha completa
           </Link>
+        </section>
+
+        <section className="px-5 py-4">
+          <ResumenIa resumen={resumen} resumiendo={resumiendo} onResumir={onResumir} />
         </section>
 
         <section className="px-5 py-4">

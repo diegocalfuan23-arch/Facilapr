@@ -8,6 +8,9 @@ import { requireAdmin } from "@/lib/apr-session";
 import { enviarMensajeChat, type MensajeChat } from "@/lib/chat-socio";
 import { puede, type Plan } from "@/lib/planes";
 import { listarConversaciones } from "@/lib/conversaciones";
+import { generarResumen, marcarResuelta, notasDe, resumenGuardado, type NotaConv, type ResumenConv } from "@/lib/conversaciones-extra";
+import { notasConversacion } from "@/lib/db/schema";
+import { usoIaChat } from "@/lib/ia-chat-cuota";
 import { motivoIaCallada } from "@/lib/ia-chat";
 import { borrarArchivo, subirArchivoDelChat } from "@/lib/adjuntos";
 import { textoDeAdjunto } from "@/lib/adjuntos-comun";
@@ -190,4 +193,76 @@ export async function consultarConversaciones(): Promise<ConversacionResumen[]> 
   const { apr } = await requireAdmin({ secretario: true });
   if (!puede(apr.plan as Plan, "chat")) return [];
   return listarConversaciones(apr.id);
+}
+
+/** Que el socio sea de este comité y el plan tenga chat; si no, null. */
+async function socioDelComite(socioId: string) {
+  const { user, apr } = await requireAdmin({ secretario: true });
+  if (!puede(apr.plan as Plan, "chat")) return null;
+  const socio = await db.query.socios.findFirst({ where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)), columns: { id: true } });
+  return socio ? { user, apr } : null;
+}
+
+/** Da por resuelta (o vuelve a abrir) una conversación que esperaba a una persona. */
+export async function resolverConversacion(socioId: string, resuelta = true): Promise<boolean> {
+  const ctx = await socioDelComite(socioId);
+  if (!ctx) return false;
+  try {
+    await marcarResuelta(ctx.apr.id, socioId, resuelta);
+    return true;
+  } catch (e) {
+    console.error("[conversaciones] no se pudo marcar", e);
+    return false;
+  }
+}
+
+export async function consultarNotas(socioId: string): Promise<NotaConv[]> {
+  const ctx = await socioDelComite(socioId);
+  return ctx ? notasDe(socioId, ctx.user.id) : [];
+}
+
+export async function crearNota(socioId: string, texto: string): Promise<{ ok: true; nota: NotaConv } | { ok: false; error: string }> {
+  const ctx = await socioDelComite(socioId);
+  if (!ctx) return { ok: false, error: "Ese socio no pertenece a tu comité." };
+  const t = mensajeSchema.safeParse(texto);
+  if (!t.success) return { ok: false, error: "Escribe una nota válida." };
+  try {
+    const autor = ctx.user.name?.trim() || "Administración";
+    const [n] = await db.insert(notasConversacion).values({ aprId: ctx.apr.id, socioId, autorId: ctx.user.id, autorNombre: autor, texto: t.data }).returning();
+    return { ok: true, nota: { id: n.id, autor, texto: n.texto, createdAt: n.createdAt, mia: true } };
+  } catch (e) {
+    console.error("[conversaciones] no se pudo guardar la nota", e);
+    return { ok: false, error: "No pudimos guardar la nota." };
+  }
+}
+
+export async function eliminarNota(socioId: string, notaId: string): Promise<boolean> {
+  const ctx = await socioDelComite(socioId);
+  if (!ctx) return false;
+  const r = await db.delete(notasConversacion).where(and(eq(notasConversacion.id, notaId), eq(notasConversacion.socioId, socioId), eq(notasConversacion.autorId, ctx.user.id))).returning({ id: notasConversacion.id });
+  return r.length > 0;
+}
+
+export type ResultadoResumen = { ok: true; resumen: ResumenConv | null } | { ok: false; error: string };
+
+/** El último resumen guardado de la conversación (sin gastar IA). */
+export async function leerResumen(socioId: string): Promise<ResumenConv | null> {
+  const ctx = await socioDelComite(socioId);
+  return ctx ? resumenGuardado(socioId) : null;
+}
+
+/** Pide a la IA un resumen nuevo. Cuenta como una respuesta de la IA del chat. */
+export async function resumirConversacion(socioId: string): Promise<ResultadoResumen> {
+  const ctx = await socioDelComite(socioId);
+  if (!ctx) return { ok: false, error: "Ese socio no pertenece a tu comité." };
+  if (!puede(ctx.apr.plan as Plan, "iaChat")) return { ok: false, error: "El resumen con IA no está en tu plan." };
+  const uso = await usoIaChat(ctx.apr.id, ctx.apr.plan as Plan);
+  if (uso.disponible <= 0) return { ok: false, error: "Se acabaron las respuestas de IA de este mes." };
+  try {
+    const r = await generarResumen(ctx.apr.id, socioId);
+    return r ? { ok: true, resumen: r } : { ok: false, error: "No pudimos resumirla. Inténtalo de nuevo." };
+  } catch (e) {
+    console.error("[conversaciones] resumen", e);
+    return { ok: false, error: "No pudimos resumirla. Inténtalo de nuevo." };
+  }
 }

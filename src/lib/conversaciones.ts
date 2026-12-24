@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { boletas, socios } from "@/lib/db/schema";
 import { telefonoValidoParaWhatsApp } from "@/lib/whatsapp";
 import type { ConversacionResumen } from "@/lib/conversaciones-comun";
+import { resueltasDelComite } from "@/lib/conversaciones-extra";
 
 /**
  * Los socios con un teléfono que sirve para WhatsApp, por nombre, con la forma de una conversación sin mensajes:
@@ -43,6 +44,8 @@ export async function listarContactosWhatsapp(aprId: string): Promise<Conversaci
       telefono: s.telefono,
       deuda: porPersona.get(s.rut ?? s.id) ?? 0,
       iaPausada: s.iaPausada,
+      resuelta: false,
+      canal: null,
     }));
 }
 
@@ -61,6 +64,8 @@ export async function listarConversaciones(aprId: string): Promise<ConversacionR
     telefono: string | null;
     deuda: number;
     iaPausada: boolean;
+    canal: "PORTAL" | "WHATSAPP";
+    ultimaAlerta: string | null;
   }>(sql`
     select distinct on (s.id)
       s.id as "socioId",
@@ -83,6 +88,7 @@ export async function listarConversaciones(aprId: string): Promise<ConversacionR
       ) as deuda,
       m.contenido as "ultimoMensaje",
       m."createdAt" as "ultimaFecha",
+      m.canal as canal,
       (
         select count(*)::int from "MensajeSocio" m2
         where m2."socioId" = s.id
@@ -90,8 +96,8 @@ export async function listarConversaciones(aprId: string): Promise<ConversacionR
           and m2."leidoPorDirectiva" = false
       ) as "sinLeer",
       -- La IA marcó que hace falta una persona y la directiva aún no ha respondido después.
-      exists (
-        select 1 from "MensajeSocio" x
+      (
+        select max(x."createdAt") from "MensajeSocio" x
         where x."socioId" = s.id
           and x."requiereHumano"
           and not exists (
@@ -100,21 +106,30 @@ export async function listarConversaciones(aprId: string): Promise<ConversacionR
               and d.remitente = 'DIRECTIVA'
               and d."createdAt" > x."createdAt"
           )
-      ) as "necesitaHumano"
+      ) as "ultimaAlerta"
     from "Socio" s
     join "MensajeSocio" m on m."socioId" = s.id
     where s."aprId" = ${aprId}
     order by s.id, m."createdAt" desc
   `);
 
+  // Una conversación que el equipo dio por resuelta deja de pedir una persona, hasta que lleguen mensajes nuevos.
+  const resueltas = await resueltasDelComite(aprId);
+  const lista = filas.map((f) => {
+    const r = resueltas.get(f.socioId);
+    const resuelta = !!r && +r >= +new Date(f.ultimaFecha);
+    const alerta = !!f.ultimaAlerta && !(r && +r >= +new Date(f.ultimaAlerta));
+    return { ...f, resuelta, necesitaHumano: alerta };
+  });
+
   // Primero las que esperan a una persona; después, las más recientes.
-  filas.sort(
+  lista.sort(
     (a, b) =>
       Number(b.necesitaHumano) - Number(a.necesitaHumano) ||
       +new Date(b.ultimaFecha) - +new Date(a.ultimaFecha)
   );
 
-  return filas.map((f) => ({
+  return lista.map((f) => ({
     socioId: f.socioId,
     nombre: f.nombre,
     ultimoMensaje: f.ultimoMensaje,
@@ -127,5 +142,7 @@ export async function listarConversaciones(aprId: string): Promise<ConversacionR
     telefono: f.telefono,
     deuda: f.deuda,
     iaPausada: f.iaPausada,
+    resuelta: f.resuelta,
+    canal: f.canal,
   }));
 }
