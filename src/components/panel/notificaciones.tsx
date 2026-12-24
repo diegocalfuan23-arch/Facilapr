@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, Bell, ClipboardList, Droplets, Gift, MessageCircle, Route, Scissors, UserCheck, Wallet, type LucideIcon } from "lucide-react";
-import { marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
+import { consultarCampana, marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import type { NotificacionFila } from "@/lib/notificaciones";
 import { cn } from "@/lib/utils";
 
@@ -35,8 +36,16 @@ type Fila = { id: string; icono: string; titulo: string; detalle: string; href: 
  * La campana del encabezado: lo que está pendiente (se va al resolverlo) y lo que pasó (un pago en línea…), que
  * se marca como visto por cada persona del equipo.
  */
-export function Notificaciones({ pendientes, eventos }: { pendientes: Pendiente[]; eventos: NotificacionFila[] }) {
-  const router = useRouter();
+export function Notificaciones({ pendientes: pendientesIniciales, eventos: eventosIniciales }: { pendientes: Pendiente[]; eventos: NotificacionFila[] }) {
+  const cliente = useQueryClient();
+  // Parte con lo que calculó el servidor y se actualiza sola: cada medio minuto y al volver a la pestaña.
+  const { data } = useQuery({
+    queryKey: ["campana"],
+    queryFn: () => consultarCampana(),
+    initialData: { insignias: {}, pendientes: pendientesIniciales, eventos: eventosIniciales },
+    refetchInterval: INTERVALO_RAPIDO * 3,
+  });
+  const { pendientes, eventos } = data;
   const [abierto, setAbierto] = useState(false);
   const [soloNuevas, setSoloNuevas] = useState(false);
   // Lo que se marcó en esta sesión se ve de inmediato, sin esperar a que el servidor devuelva la página.
@@ -56,7 +65,7 @@ export function Notificaciones({ pendientes, eventos }: { pendientes: Pendiente[
     setVistas((v) => [...v, ...reales]);
     empezar(async () => {
       await marcarNotificacionesVistas(ids);
-      router.refresh();
+      await cliente.invalidateQueries({ queryKey: ["campana"] });
     });
   }
 
