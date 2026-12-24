@@ -2485,6 +2485,8 @@ export const recargasWhatsapp = pgTable(
     cobro: text("cobro").notNull(),
     /** CLP con IVA incluido. */
     total: integer("total").notNull().default(0),
+    /** Por qué se recargó (p. ej. «Felices fiestas»); opcional. */
+    motivo: text("motivo"),
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [index("RecargaWhatsapp_aprId_idx").on(table.aprId)]

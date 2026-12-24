@@ -19,6 +19,7 @@ const cuerpoSchema = z.object({
   cantidad: z.number().int().min(1).max(RECARGA_MAXIMA),
   categoria: z.enum(["UTILIDAD", "MARKETING"]),
   cobro: z.enum(["COMITE", "CORTESIA"]),
+  motivo: z.string().trim().max(120).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -27,14 +28,14 @@ export async function POST(req: NextRequest) {
 
   const parsed = cuerpoSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return respuesta(400, { error: "Datos inválidos." });
-  const { aprId, cantidad, categoria, cobro } = parsed.data;
+  const { aprId, cantidad, categoria, cobro, motivo } = parsed.data;
 
   const apr = await db.query.aprs.findFirst({ where: eq(aprs.id, aprId), columns: { id: true, plan: true } });
   if (!apr) return respuesta(404, { error: "Ese comité no existe." });
 
   const total = totalRecarga(apr.plan as Plan, categoria, cantidad, cobro);
   try {
-    await db.insert(recargasWhatsapp).values({ aprId, cantidad, categoria, cobro, total });
+    await db.insert(recargasWhatsapp).values({ aprId, cantidad, categoria, cobro, total, ...(motivo ? { motivo } : {}) });
   } catch (e) {
     console.error("[recargas-whatsapp] no se pudo guardar", e);
     return respuesta(500, { error: "No se pudo guardar la recarga." });
