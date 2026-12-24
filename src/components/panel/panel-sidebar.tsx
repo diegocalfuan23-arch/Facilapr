@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronRight, ChevronsUpDown, CreditCard, LayoutDashboard, LogOut, Pin, PinOff, UserRound } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, CreditCard, Gem, LayoutDashboard, LogOut, Pin, PinOff, UserRound } from "lucide-react";
 import { gruposDelMenu, type Enlace, type RolMenu } from "@/lib/menu-panel";
 import { cerrarSesionPanel } from "@/components/auth/sign-out-button";
 import { Logo } from "@/components/marca/logo";
@@ -390,7 +390,7 @@ export function PanelSidebar({
 
   return (
     <Sidebar collapsible="icon" className="border-r border-[#ebe9f5] bg-white">
-      <SidebarHeader>
+      <SidebarHeader className="relative">
         <Link
           href={inicio}
           aria-label="Ir al inicio"
@@ -399,6 +399,16 @@ export function PanelSidebar({
           <Logo className="size-[30px] rounded-[9px] shadow-[0_4px_10px_-4px_rgb(58_12_227/0.55)]" />
           <span className="text-[16.5px] font-extrabold tracking-[-0.03em] text-[#1f1d33] group-data-[collapsible=icon]:hidden">Facilapr</span>
         </Link>
+        {rol === "ADMIN" && (
+          <Link
+            href="/panel/plan"
+            title="Ver mi plan"
+            className="absolute top-1/2 right-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full bg-[#f1eefe] px-2.5 text-[11.5px] font-semibold whitespace-nowrap text-primary no-underline ring-1 ring-[#e3ddfd] ring-inset outline-none hover:bg-[#ebe7ff] group-data-[collapsible=icon]:hidden"
+          >
+            <Gem className="size-3" strokeWidth={2.2} />
+            Plan {plan}
+          </Link>
+        )}
       </SidebarHeader>
 
       <SidebarContent>
