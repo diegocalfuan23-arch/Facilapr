@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { ordenes, rutas, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import { requireApr } from "@/lib/apr-session";
 import { PanelSidebar } from "@/components/panel/panel-sidebar";
+import { Notificaciones, type Pendiente } from "@/components/panel/notificaciones";
 import { BuscadorModulos } from "@/components/panel/buscador-modulos";
 import { Logo } from "@/components/marca/logo";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Separator } from "@/components/ui/separator";
 import { Recorrido } from "@/components/panel/recorrido";
 import { NOMBRE_PLAN, puede, type Plan } from "@/lib/planes";
 import { diasDePrueba } from "@/lib/prueba";
@@ -89,6 +89,26 @@ export default async function PanelLayout({
     }
   }
 
+  // La campana junta lo que espera una acción, con los mismos números del menú lateral.
+  const pendientes: Pendiente[] = [];
+  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+  if ((insignias["/panel/socios/solicitudes"] ?? 0) > 0) {
+    const n = insignias["/panel/socios/solicitudes"];
+    pendientes.push({ id: "solicitudes", tipo: "solicitudes", titulo: plural(n, "solicitud por resolver", "solicitudes por resolver"), detalle: "Pedidos de acceso y de clave de los socios", href: "/panel/socios/solicitudes" });
+  }
+  if ((insignias["/panel/cortes"] ?? 0) > 0) {
+    const n = insignias["/panel/cortes"];
+    pendientes.push({ id: "cortes", tipo: "cortes", titulo: plural(n, "orden por resolver", "órdenes por resolver"), detalle: "Cortes y reposiciones", href: "/panel/cortes" });
+  }
+  if ((insignias["/panel/ordenes"] ?? 0) > 0) {
+    const n = insignias["/panel/ordenes"];
+    pendientes.push({ id: "ordenes", tipo: "ordenes", titulo: plural(n, "orden por hacer", "órdenes por hacer"), detalle: "Trabajos de terreno", href: "/panel/ordenes" });
+  }
+  if ((insignias["/panel/rutas"] ?? 0) > 0) {
+    const n = insignias["/panel/rutas"];
+    pendientes.push({ id: "rutas", tipo: "rutas", titulo: plural(n, "ruta por autorizar", "rutas por autorizar"), detalle: "Propuestas de un operador", href: "/panel/rutas" });
+  }
+
   return (
     <TooltipProvider>
       {/* Cambia la fuente de todo el panel, también la de los diálogos, que se dibujan fuera de él. Se quita sola al salir del panel. */}
@@ -121,7 +141,7 @@ export default async function PanelLayout({
         <SidebarInset className="min-w-0 max-w-full overflow-x-clip bg-[radial-gradient(90%_70%_at_50%_50%,color-mix(in_oklch,var(--primary),transparent_90%),transparent_75%)]">
           <header
             className={cn(
-              "flex h-14 shrink-0 items-center gap-2 px-4",
+              "flex h-14 shrink-0 items-center gap-2 px-4 md:h-[68px] md:gap-3 md:px-6",
               esOperador &&
                 "sticky top-0 z-30 border-b border-border/60 bg-background/90 backdrop-blur md:static md:border-b-0 md:bg-transparent md:backdrop-blur-none"
             )}
@@ -162,8 +182,7 @@ export default async function PanelLayout({
               )}
             >
               <SidebarTrigger className="-ml-1" />
-              <Separator orientation="vertical" className="mr-1 h-4" />
-              <span className="truncate text-sm font-medium">{apr.nombre}</span>
+              <span className="truncate text-[15.5px] font-semibold text-[#1f1d33]">{apr.nombre}</span>
               {/* Mientras dura la prueba gratuita, los días que quedan van siempre a la vista. */}
               {rol === "ADMIN" && diasPrueba > 0 && (
                 <Link
@@ -187,6 +206,7 @@ export default async function PanelLayout({
                 conSubsidios={apr.usaSubsidios}
               />
             )}
+            {(rol === "ADMIN" || rol === "OPERADOR") && <div className={cn(esOperador && "hidden md:block")}><Notificaciones pendientes={pendientes} /></div>}
           </header>
 
           <div

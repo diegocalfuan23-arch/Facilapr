@@ -116,19 +116,19 @@ export function BuscadorModulos({
         type="button"
         onClick={() => cambiarApertura(true)}
         aria-label="Buscar módulo"
-        className="hidden h-9 w-64 items-center gap-2 rounded-full border border-border bg-background/60 px-3 text-[0.85rem] text-muted-foreground transition-colors hover:bg-muted sm:flex"
+        className="hidden h-11 w-[min(34vw,320px)] items-center gap-2.5 rounded-full border border-[#e6e4f1] bg-white pr-2 pl-4 text-[13.5px] text-[#9592b0] shadow-[0_1px_2px_rgb(29_15_134/0.04)] outline-none transition-[border-color,box-shadow] hover:border-[#d6d1f0] focus-visible:border-primary/60 focus-visible:shadow-[0_0_0_4px_rgb(58_12_227/0.10)] sm:flex"
       >
         <Search className="size-4 shrink-0" />
         <span className="flex-1 text-left">Buscar módulo…</span>
-        <kbd className="rounded-md border border-border px-1.5 py-0.5 font-sans text-[0.7rem] leading-none">{atajo}</kbd>
+        <kbd className="grid h-6 place-items-center rounded-full border border-[#e6e4f1] bg-[#fafaff] px-2 font-sans text-[11px] leading-none font-medium text-[#8f8bab]">{atajo}</kbd>
       </button>
       <button
         type="button"
         onClick={() => cambiarApertura(true)}
         aria-label="Buscar módulo"
-        className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted sm:hidden"
+        className="flex size-11 items-center justify-center rounded-full border border-[#e6e4f1] bg-white text-[#6f6b8f] shadow-[0_1px_2px_rgb(29_15_134/0.04)] hover:text-primary sm:hidden"
       >
-        <Search className="size-4" />
+        <Search className="size-[18px]" />
       </button>
 
       <Dialog open={abierto} onOpenChange={cambiarApertura}>
