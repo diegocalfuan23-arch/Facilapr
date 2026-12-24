@@ -1090,7 +1090,7 @@ function ChatConSocio({
             <Button type="button" variant="ghost" size="icon" aria-label={modoNota ? "Volver a mensaje" : "Nota interna"} title={modoNota ? "Volver a mensaje" : "Nota interna"} aria-pressed={modoNota} disabled={!!editando} onClick={() => setModoNota((v) => !v)} className={cn("size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]", modoNota && "bg-[#fdf1d8] text-[#a8700a] hover:bg-[#fdf1d8] hover:text-[#a8700a]")}>
               <StickyNote className="size-[18px]" />
             </Button>
-            <Button type="submit" size="icon" aria-label={modoNota ? "Guardar nota" : "Enviar"} disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className={cn("ml-2 size-9 shrink-0 rounded-full shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)] disabled:opacity-35", modoNota && "bg-[#c98a12] hover:bg-[#b57a0c]")}>
+            <Button type="submit" size="icon" aria-label={modoNota ? "Guardar nota" : "Enviar"} disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className={cn("ml-auto size-9 shrink-0 rounded-full shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)] disabled:opacity-35", modoNota && "bg-[#c98a12] hover:bg-[#b57a0c]")}>
               {enviando && archivo ? <Loader2 className="size-4 animate-spin" /> : <SendHorizontal className="size-4" />}
             </Button>
           </div>
