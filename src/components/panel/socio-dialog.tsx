@@ -147,6 +147,8 @@ function Formulario({
   const [numeroTocado, setNumeroTocado] = useState(false);
   const [intento, setIntento] = useState(false);
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  /** El RUT que ya se avisó que es de otra persona: al guardar de nuevo con ese mismo RUT, se da por confirmado. */
+  const [rutConfirmado, setRutConfirmado] = useState<string | null>(null);
   const [guardando, iniciar] = useTransition();
   /** Los guardados con «Guardar y agregar otro», para no volver a sugerir su N.º antes de que llegue la lista nueva. */
   const [recien, setRecien] = useState<{ tipo: Tipo; numeroCliente: string; nombre: string }[]>([]);
@@ -192,6 +194,12 @@ function Formulario({
     correo: exigeFactura && !/^\S+@\S+\.\S+$/.test(f.correo.trim()) ? "Escribe el correo donde llegará la factura." : "",
   };
   const hayError = Object.values(err).some(Boolean);
+  // Una persona con varios arranques repite su RUT, pero con otro nombre es casi seguro un error de digitación.
+  const mismoNombre = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+  const rutDeOtro =
+    f.rut && rutValido(f.rut) && revisar("rut")
+      ? socios.find((s) => s.id !== socio?.id && s.rut && limpiarRut(s.rut) === limpiarRut(f.rut) && !mismoNombre(s.nombre, f.nombre))
+      : undefined;
   // Mientras escribe solo se avisa lo seguro: N.º repetido y RUT completo inválido.
   const ver = (k: keyof typeof err) => (intento || k === "numeroCliente" || (k === "rut" && limpiarRut(f.rut).length >= 9) ? err[k] : "");
 
@@ -199,6 +207,12 @@ function Formulario({
     setIntento(true);
     if (hayError || guardando) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-campo-error] input")?.focus());
+      return;
+    }
+    if (rutDeOtro && rutConfirmado !== limpiarRut(f.rut)) {
+      setRutConfirmado(limpiarRut(f.rut));
+      setErrorServidor(`Ese RUT ya es de ${rutDeOtro.nombre}. Si es otra persona, corrígelo; si es la misma, vuelve a guardar.`);
+      requestAnimationFrame(() => document.getElementById("socio-rut")?.focus());
       return;
     }
     const datos = new FormData();
