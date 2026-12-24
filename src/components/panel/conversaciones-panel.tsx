@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, Copy, CreditCard, Globe, Hand, Info, Loader2, MessageCircle, Paperclip, Pencil, Phone, RefreshCw, Search, SendHorizontal, Sparkles, StickyNote, Trash2, X, Zap } from "lucide-react";
+import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, Copy, CreditCard, Globe, Hand, Info, Loader2, MessageCircle, Paperclip, Pencil, Phone, ReceiptText, RefreshCw, Search, SendHorizontal, Sparkles, StickyNote, Trash2, X, Zap } from "lucide-react";
 import { avisarPorWhatsapp, editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa, consultarNotas, crearNota, eliminarNota, leerResumen, resolverConversacion, resumirConversacion } from "@/app/panel/conversaciones/actions";
 import type { NotaConv, ResumenConv } from "@/lib/conversaciones-extra";
 import { fichaDelSocio, type FichaSocio } from "@/app/panel/conversaciones/ficha-actions";
@@ -157,8 +157,6 @@ export function ConversacionesPanel({
   const [resumiendo, setResumiendo] = useState<string | null>(null);
   const [ajustesIa, setAjustesIa] = useState(ia);
   const [configurando, setConfigurando] = useState(false);
-  // Un texto que la ficha le pide al chat que ponga en la caja de escribir (el número cambia en cada pedido).
-  const [insertar, setInsertar] = useState<{ n: number; texto: string } | null>(null);
 
   const iaActiva = ajustesIa.disponible && ajustesIa.modo !== "APAGADO";
   const estado = estadoIa(ajustesIa);
@@ -261,15 +259,8 @@ export function ConversacionesPanel({
     else setFichaAbierta(true);
   };
 
-  const pedirLinkPago = () => {
-    if (!socio) return;
-    setInsertar({ n: (insertar?.n ?? 0) + 1, texto: textoLinkPago(socio, fichas[socio.socioId]) });
-    setFichaAbierta(false);
-    setVerChat(true);
-  };
-
   return (
-    <div className="flex h-[calc(100dvh-9rem)] flex-col lg:h-[calc(100vh-5rem)]">
+    <div className="flex h-[calc(100dvh-9rem)] flex-col lg:h-[calc(100dvh-68px-3rem)]">
       <div className={cn("mb-3 items-center justify-between gap-3", verChat ? "hidden lg:flex" : "flex")}>
         <div>
           <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#1f1d33]">Conversaciones</h1>
@@ -367,7 +358,6 @@ export function ConversacionesPanel({
               fichaVisible={fichaVisible}
               onActividad={refrescarLista}
               onResolver={() => resolver(socio.socioId)}
-              insertar={insertar}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center px-4 text-center text-[0.9rem] text-muted-foreground">Selecciona un socio para enviar un mensaje</div>
@@ -377,7 +367,7 @@ export function ConversacionesPanel({
         {/* Ficha */}
         {fichaVisible && (
           <aside className={cn("hidden min-h-0 overflow-hidden xl:block", TARJETA, SOMBRA)}>
-            {socio && <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onLinkPago={pedirLinkPago} onCerrar={() => setFichaVisible(false)} />}
+            {socio && <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onCerrar={() => setFichaVisible(false)} />}
           </aside>
         )}
       </div>
@@ -386,7 +376,7 @@ export function ConversacionesPanel({
         <div className="fixed inset-0 z-40 xl:hidden" role="dialog" aria-modal="true" aria-label="Ficha del socio">
           <button type="button" aria-label="Cerrar" onClick={() => setFichaAbierta(false)} className="absolute inset-0 bg-[#15132B]/40" />
           <div className="absolute inset-x-0 bottom-0 h-[85vh] overflow-hidden rounded-t-2xl bg-white lg:inset-y-0 lg:right-0 lg:left-auto lg:h-full lg:w-[340px] lg:rounded-none">
-            <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onLinkPago={pedirLinkPago} onCerrar={() => setFichaAbierta(false)} />
+            <Ficha socio={socio} ficha={fichas[socio.socioId]} resumen={resumenes[socio.socioId]} resumiendo={resumiendo === socio.socioId} onResumir={() => resumir(socio.socioId)} onCerrar={() => setFichaAbierta(false)} />
           </div>
         </div>
       )}
@@ -485,7 +475,6 @@ function ChatConSocio({
   fichaVisible,
   onActividad,
   onResolver,
-  insertar,
 }: {
   socio: ConversacionResumen;
   ficha: FichaSocio | null | undefined;
@@ -503,8 +492,6 @@ function ChatConSocio({
   onActividad: () => void;
   /** El equipo da por resuelta la conversación que esperaba a una persona. */
   onResolver: () => void;
-  /** Un texto que la ficha pide poner en la caja de escribir. */
-  insertar: { n: number; texto: string } | null;
 }) {
   const socioId = socio.socioId;
   const nombre = socio.nombre;
@@ -563,13 +550,6 @@ function ChatConSocio({
     };
   }, [iaActiva, iaPausada, ultimoDelSocio, socioId]);
   const avisoIa = ultimoDelSocio && motivoIa?.id === ultimoDelSocio && motivoIa.texto ? motivoIa.texto : null;
-
-  // Lo que la ficha pide poner en la caja de escribir (por ejemplo, el enlace de pago).
-  const [insertarVisto, setInsertarVisto] = useState(insertar?.n ?? 0);
-  if (insertar && insertar.n !== insertarVisto) {
-    setInsertarVisto(insertar.n);
-    setEntrada(insertar.texto);
-  }
 
   // El chat se vuelve a montar al cambiar de socio (lleva su id como clave), así que `cargando` parte en verdadero.
   useEffect(() => {
@@ -1138,7 +1118,7 @@ function ChatConSocio({
 }
 
 /** La ficha del socio al lado de su conversación: lo que debe, su última boleta, su consumo y lo último que le pasó. */
-function ResumenIa({ resumen, resumiendo, onResumir }: { resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void }) {
+function ResumenIa({ resumen, resumiendo, onResumir, estado }: { resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void; estado: { t: string; cls: string } }) {
   const [copiado, setCopiado] = useState(false);
   const copiar = async () => {
     if (!resumen) return;
@@ -1149,7 +1129,7 @@ function ResumenIa({ resumen, resumiendo, onResumir }: { resumen: ResumenConv | 
     window.setTimeout(() => setCopiado(false), 1500);
   };
   return (
-    <section aria-label="Resumen de la IA" className="relative overflow-hidden rounded-[16px] border border-[#ebe7fb] bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04)]">
+    <section aria-label="Resumen de la IA" className="relative mt-5 overflow-hidden rounded-[16px] border border-[#ebe7fb] bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04)]">
       <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[linear-gradient(90deg,#22078F_0%,#3A0CE3_38%,#2B5BF5_78%,#3B82F6_100%)]" />
       <header className="flex items-center gap-2.5 px-4 pt-4">
         <span className="grid size-7 flex-none place-items-center rounded-[9px] bg-[linear-gradient(90deg,#22078F_0%,#3A0CE3_38%,#2B5BF5_78%,#3B82F6_100%)] text-white">
@@ -1162,155 +1142,105 @@ function ResumenIa({ resumen, resumiendo, onResumir }: { resumen: ResumenConv | 
               {copiado ? <Check className="size-3.5 text-[#1b8a55]" /> : <Copy className="size-3.5" />}
             </Button>
           ) : null}
-          {resumen ? (
-            <Button type="button" variant="ghost" size="icon" onClick={onResumir} disabled={resumiendo} aria-label="Actualizar resumen" title="Actualizar" className="size-7 rounded-full text-[#a19eba] hover:text-[#3A0CE3]">
-              <RefreshCw className={cn("size-3.5", resumiendo && "animate-spin")} />
-            </Button>
-          ) : null}
-        </div>
-      </header>
-      {resumen ? (
-        <>
-          <p className={cn("px-4 pt-2.5 pb-4 text-[13.5px] leading-[1.65] text-[#45415f] transition-opacity", resumiendo && "opacity-40")}>{resumen.resumen}</p>
-          {resumen.temas.length > 0 ? (
-            <div className="flex items-center justify-between gap-3 border-t border-[#f2f0fa] bg-[#fbfaff] px-4 py-3 text-[12.5px]">
-              <span className="text-[#8f8bab]">Tema</span>
-              <span className="flex flex-wrap justify-end gap-1">
-                {resumen.temas.map((t) => (
-                  <span key={t} className="rounded-full border border-[#e6e4f1] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#5f5a85]">
-                    {t}
-                  </span>
-                ))}
-              </span>
-            </div>
-          ) : null}
-        </>
-      ) : (
-        <div className="px-4 pt-3 pb-4">
-          <Button type="button" variant="outline" size="sm" onClick={onResumir} disabled={resumiendo} className="h-9 w-full rounded-full border-[#e6e4f1] text-[13px] font-semibold text-[#2a2745]">
-            {resumiendo ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5 text-[#3A0CE3]" />}
-            Resumir conversación
+          <Button type="button" variant="ghost" size="icon" onClick={onResumir} disabled={resumiendo} aria-label={resumen ? "Actualizar resumen" : "Resumir conversación"} title={resumen ? "Actualizar" : "Resumir"} className="size-7 rounded-full text-[#a19eba] hover:text-[#3A0CE3]">
+            <RefreshCw className={cn("size-3.5", resumiendo && "animate-spin")} />
           </Button>
         </div>
-      )}
+      </header>
+
+      <p className={cn("px-4 pt-2.5 pb-4 text-[13.5px] leading-[1.65] transition-opacity", resumen ? "text-[#45415f]" : "text-[#a19eba]", resumiendo && "opacity-40")}>
+        {resumen ? resumen.resumen : "Sin resumen todavía. Pulsa el botón de arriba para que la IA resuma la conversación."}
+      </p>
+
+      <dl className="grid gap-2.5 border-t border-[#f2f0fa] bg-[#fbfaff] px-4 py-3 text-[12.5px]">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-[#8f8bab]">Estado</dt>
+          <dd>
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold", estado.cls)}>
+              <span aria-hidden className="size-1.5 rounded-full bg-current" />
+              {estado.t}
+            </span>
+          </dd>
+        </div>
+        {resumen && resumen.temas.length > 0 ? (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-[#8f8bab]">Tema</dt>
+            <dd className="flex flex-wrap justify-end gap-1">
+              {resumen.temas.map((t) => (
+                <span key={t} className="rounded-full border border-[#e6e4f1] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#5f5a85]">
+                  {t}
+                </span>
+              ))}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
     </section>
   );
 }
 
-function Ficha({ socio, ficha, resumen, resumiendo, onResumir, onLinkPago, onCerrar }: { socio: ConversacionResumen; ficha: FichaSocio | null | undefined; resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void; onLinkPago: () => void; onCerrar?: () => void }) {
-  const consumo = ficha?.consumo ?? [];
-  const max = Math.max(1, ...consumo.map((c) => c.m3));
-  const COLOR = { morado: "bg-[#6B46F5]", azul: "bg-[#0B8BD3]", verde: "bg-[#2FB386]" } as const;
+/** La ficha del socio al lado de su conversación: quién es, el resumen de la IA y el estado de su cuenta. */
+function Ficha({ socio, ficha, resumen, resumiendo, onResumir, onCerrar }: { socio: ConversacionResumen; ficha: FichaSocio | null | undefined; resumen: ResumenConv | null | undefined; resumiendo: boolean; onResumir: () => void; onCerrar?: () => void }) {
+  const boleta = ficha?.boleta;
+  const ultimoPago = ficha?.actividad.find((a) => a.titulo === "Pago registrado");
+  const mesesConsumo = ficha?.consumo ?? [];
+  const ultimoConsumo = mesesConsumo.length ? mesesConsumo[mesesConsumo.length - 1] : null;
+  const filas: { k: string; v: string; fuerte?: boolean }[] = [
+    { k: "Deuda", v: socio.deuda > 0 ? clp(socio.deuda) : "Al día", fuerte: socio.deuda > 0 },
+    ...(boleta
+      ? [
+          { k: `Boleta ${corto(boleta.periodo)}`, v: clp(boleta.monto) },
+          { k: "Vence", v: diaMes(boleta.vence) },
+        ]
+      : []),
+    ...(ultimoPago ? [{ k: "Último pago", v: ultimoPago.detalle.split(" · ").slice(0, 2).join(" · ") }] : []),
+    ...(ultimoConsumo ? [{ k: "Consumo", v: `${ultimoConsumo.m3} m³` }] : []),
+  ];
+  const estado = socio.resuelta
+    ? { t: "Resuelta", cls: "bg-[#e6f6ef] text-[#075A3C]" }
+    : socio.necesitaHumano
+      ? { t: "Por atender", cls: "bg-[#fff1f2] text-[#c0283f]" }
+      : socio.iaPausada
+        ? { t: "La atiende el comité", cls: "bg-[#f1f0f6] text-[#5B5970]" }
+        : { t: "La atiende la IA", cls: "bg-[#f1eefe] text-[#3A0CE3]" };
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 flex-none items-center justify-between border-b border-[#f0eef8] px-5">
-        <p className="text-[15px] font-semibold text-[#1f1d33]">Ficha del socio</p>
+    <div className="h-full overflow-y-auto p-5">
+      <div className="flex items-start justify-between">
+        <Avatar nombre={socio.nombre} id={socio.socioId} grande />
         {onCerrar ? (
-          <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-8 rounded-full text-[#a19eba]">
-            <X />
+          <Button variant="ghost" size="icon" onClick={onCerrar} aria-label="Cerrar ficha" className="size-8 rounded-full text-[#a19eba]">
+            <X className="size-4" />
           </Button>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 divide-y divide-[#f0eef8] overflow-y-auto">
-        <section className="flex flex-col items-center px-5 py-5 text-center">
-          <Avatar nombre={socio.nombre} id={socio.socioId} grande />
-          <p className="mt-2 font-semibold">{socio.nombre}</p>
-          <p className={cn("text-xs", GRIS)}>{datosDelSocio(socio) || "Sin RUT ni número de cliente"}</p>
-          {socio.telefono ? (
-            <p className={cn("mt-0.5 inline-flex items-center gap-1 text-xs", GRIS)}>
-              <Phone className="size-3" aria-hidden />
-              {formatearTelefono(socio.telefono)}
-            </p>
-          ) : null}
-          <Link href="/panel/socios" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 h-9 rounded-full border-[#e6e4f1] px-4 text-[13px] font-semibold text-[#2a2745]")}>
-            Ver ficha completa
-          </Link>
-        </section>
+      <p className="mt-3 text-[16px] font-semibold text-[#1f1d33]">{socio.nombre}</p>
+      <p className="mt-0.5 text-[13px] text-[#8f8bab]">{datosDelSocio(socio) || "Sin RUT ni número de cliente"}</p>
+      {socio.telefono ? <p className="text-[13px] text-[#8f8bab]">{formatearTelefono(socio.telefono)}</p> : null}
 
-        <section className="px-5 py-4">
-          <ResumenIa resumen={resumen} resumiendo={resumiendo} onResumir={onResumir} />
-        </section>
+      <ResumenIa resumen={resumen} resumiendo={resumiendo} onResumir={onResumir} estado={estado} />
 
-        <section className="px-5 py-4">
-          <div className={cn("rounded-[16px] px-4 py-3.5", socio.deuda ? "bg-[#FDF3F3]" : "bg-[#F3FBF7]")}>
-            <p className={cn("text-xs", socio.deuda ? "text-[#A32020]" : "text-[#0A7A52]")}>{socio.deuda ? "Saldo pendiente" : "Al día"}</p>
-            <p className="mt-0.5 text-[22px] font-semibold tabular-nums">{clp(socio.deuda)}</p>
-            {socio.deuda ? (
-              <Button size="sm" onClick={onLinkPago} className="mt-2.5 h-9 w-full rounded-full text-[13px] font-semibold shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)]">
-                <CreditCard className="size-3.5" />
-                Enviar link de pago
-              </Button>
-            ) : null}
-          </div>
-          {ficha === undefined ? (
-            <p className={cn("mt-3 flex items-center gap-2 text-[13px]", GRIS)}>
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              Cargando la ficha…
-            </p>
-          ) : ficha?.boleta ? (
-            <dl className="mt-3 flex flex-col gap-2 text-[13px]">
-              <div className="flex justify-between">
-                <dt className={GRIS}>Última boleta</dt>
-                <dd className="font-medium capitalize">
-                  {mesDe(ficha.boleta.periodo)} {ficha.boleta.periodo.slice(0, 4)}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className={GRIS}>Monto</dt>
-                <dd className="font-medium tabular-nums">{clp(ficha.boleta.monto)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className={GRIS}>Vence</dt>
-                <dd className="font-medium tabular-nums">{diaMes(ficha.boleta.vence)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className={GRIS}>Estado</dt>
-                <dd className={cn("font-semibold", ficha.boleta.estado === "Pagada" ? "text-[#075A3C]" : ficha.boleta.estado === "Vencida" ? "text-[#A32020]" : "text-[#8A4B00]")}>{ficha.boleta.estado}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className={cn("mt-3 text-[13px]", GRIS)}>Todavía no tiene boletas.</p>
-          )}
-        </section>
-
-        {consumo.length > 0 && (
-          <section className="px-5 py-4">
-            <div className="flex items-baseline justify-between">
-              <p className="text-[12px] font-semibold text-[#a09cb8]">Consumo</p>
-              <p className={cn("text-xs", GRIS)}>últimos {consumo.length} meses</p>
+      <p className="mt-6 mb-1 text-[12px] font-semibold text-[#a09cb8]">Cuenta</p>
+      {ficha === undefined ? (
+        <p className="flex items-center gap-2 py-2.5 text-[13.5px] text-[#8f8bab]">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          Cargando…
+        </p>
+      ) : (
+        <dl className="divide-y divide-[#f0eef8]">
+          {filas.map((f) => (
+            <div key={f.k} className="flex items-baseline justify-between gap-3 py-2.5 text-[13.5px]">
+              <dt className="text-[#8f8bab]">{f.k}</dt>
+              <dd className={cn("text-right font-medium text-[#2a2745]", f.fuerte && "font-semibold text-[#a35d06]")}>{f.v}</dd>
             </div>
-            <div className="mt-3 flex h-16 items-end gap-1.5" role="img" aria-label={`Consumo: ${consumo.map((c) => c.m3).join(", ")} m³`}>
-              {consumo.map((c, i) => (
-                <span key={c.periodo} className={cn("flex-1 rounded-t", i === consumo.length - 1 ? "bg-[#0B8BD3]" : "bg-[#CDE9FA]")} style={{ height: `${Math.max((c.m3 / max) * 100, 4)}%` }} />
-              ))}
-            </div>
-            <div className={cn("mt-1 flex justify-between text-[10px]", GRIS)}>
-              <span>{corto(consumo[0].periodo)}</span>
-              <span>
-                {corto(consumo[consumo.length - 1].periodo)} · {consumo[consumo.length - 1].m3} m³
-              </span>
-            </div>
-          </section>
-        )}
+          ))}
+        </dl>
+      )}
 
-        {ficha && ficha.actividad.length > 0 && (
-          <section className="px-5 py-4">
-            <p className="text-[12px] font-semibold text-[#a09cb8]">Actividad reciente</p>
-            <ol className="relative mt-3 flex flex-col gap-3.5 before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-[#ECEAF4]">
-              {ficha.actividad.map((a) => (
-                <li key={a.titulo} className="relative flex gap-3">
-                  <span aria-hidden className={cn("relative mt-1 size-[11px] shrink-0 rounded-full ring-[3px] ring-white", COLOR[a.color])} />
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium">{a.titulo}</span>
-                    <span className={cn("block text-xs", GRIS)}>{a.detalle}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-
-      </div>
+      <Link href={`/panel/boletas?buscar=${encodeURIComponent(socio.nombre)}`} className={cn(buttonVariants({ variant: "outline" }), "mt-4 h-10 w-full justify-center gap-2 rounded-full border-[#e6e4f1] text-[13.5px] font-semibold text-[#2a2745]")}>
+        <ReceiptText className="size-4" />
+        Ver boletas del socio
+      </Link>
     </div>
   );
 }
