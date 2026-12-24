@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, CreditCard, Hand, Info, Loader2, MessageCircle, MoreVertical, Paperclip, Pencil, Phone, Search, SendHorizontal, Sparkles, Trash2, X, Zap } from "lucide-react";
+import { ArrowLeft, Bot, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, CreditCard, Hand, Info, Loader2, MessageCircle, Paperclip, Pencil, Phone, Search, SendHorizontal, Sparkles, Trash2, X, Zap } from "lucide-react";
 import { avisarPorWhatsapp, editarMensajeDirectiva, eliminarMensajeDirectiva, enviarAdjuntoDirectiva, enviarMensajeDirectiva, marcarLeidoDirectiva, pausarIaConversacion, consultarConversaciones, consultarMotivoIa } from "@/app/panel/conversaciones/actions";
 import { fichaDelSocio, type FichaSocio } from "@/app/panel/conversaciones/ficha-actions";
 import { escucharChat, escucharComite } from "@/lib/chat/cliente";
@@ -29,8 +28,32 @@ import { useEscribiendo } from "@/components/chat/use-escribiendo";
 
 export type { ConversacionResumen };
 
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
+const SOMBRA = "shadow-[0_1px_2px_rgb(29_15_134/0.04)]";
+const TARJETA = "rounded-[20px] border border-[#ebe9f5] bg-white";
 const GRIS = "text-[#5B5970]";
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Resalta las coincidencias de la búsqueda dentro de un texto. */
+function Resaltado({ texto, q }: { texto: string; q: string }) {
+  if (!q) return <>{texto}</>;
+  const n = norm(texto);
+  const k = norm(q);
+  const partes: ReactNode[] = [];
+  let i = 0;
+  let j = n.indexOf(k);
+  while (j !== -1) {
+    partes.push(texto.slice(i, j));
+    partes.push(
+      <mark key={j} className="rounded-[3px] bg-[#ffe39a] text-inherit [box-shadow:0_0_0_1.5px_#ffe39a]">
+        {texto.slice(j, j + k.length)}
+      </mark>
+    );
+    i = j + k.length;
+    j = n.indexOf(k, i);
+  }
+  partes.push(texto.slice(i));
+  return <>{partes}</>;
+}
 const clp = (n: number) => "$" + Math.round(n).toLocaleString("es-CL");
 const TONOS = ["bg-[#ECE8FD] text-[#2A07A8]", "bg-[#E3F3FD] text-[#0B5E94]", "bg-[#E6F6EF] text-[#075A3C]", "bg-[#FFF3E0] text-[#8A4B00]"];
 const tono = (id: string) => TONOS[[...id].reduce((s, c) => s + c.charCodeAt(0), 0) % TONOS.length];
@@ -208,27 +231,31 @@ export function ConversacionesPanel({
     <div className="flex h-[calc(100dvh-9rem)] flex-col lg:h-[calc(100vh-5rem)]">
       <div className={cn("mb-3 items-center justify-between gap-3", verChat ? "hidden lg:flex" : "flex")}>
         <div>
-          <h1 className="text-[24px] leading-tight font-semibold tracking-tight">Conversaciones</h1>
+          <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#1f1d33]">Conversaciones</h1>
         </div>
         <BotonAsistente estado={estado} onClick={() => setConfigurando(true)} />
       </div>
 
       <div
         className={cn(
-          "grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl bg-card lg:grid-cols-[320px_minmax(0,1fr)]",
-          fichaVisible && "xl:grid-cols-[300px_minmax(0,1fr)_300px]",
-          verChat && "max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:rounded-none",
-          SOMBRA
+          "grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]",
+          fichaVisible && "xl:grid-cols-[320px_minmax(0,1fr)_300px]",
+          verChat && "max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:gap-0 max-lg:bg-white"
         )}
       >
         {/* Lista */}
-        <section aria-label="Conversaciones" data-tour="conv-lista" className={cn("min-h-0 flex-col border-r border-[#F0EEF6]", verChat ? "hidden lg:flex" : "flex")}>
-          <div className="flex flex-col gap-3 border-b border-[#F0EEF6] p-4">
+        <section aria-label="Conversaciones" data-tour="conv-lista" className={cn("min-h-0 flex-col", TARJETA, SOMBRA, verChat ? "hidden lg:flex" : "flex")}>
+          <div className="flex flex-col gap-3 p-4 pb-3">
             <div className="relative">
               <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input aria-label="Buscar conversación" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, N° o RUT" className="h-10 rounded-lg border-[#E4E1F0] pl-9 shadow-none" />
+              {busqueda && (
+                <button type="button" onClick={() => setBusqueda("")} aria-label="Limpiar búsqueda" className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-full hover:bg-[#efedf8]">
+                  <X className="size-3.5" />
+                </button>
+              )}
+              <Input aria-label="Buscar conversación" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, N° o RUT" className="h-10 rounded-full border-[#e6e4f1] bg-[#fafaff] pr-9 pl-9 shadow-none" />
             </div>
-            <div role="tablist" aria-label="Filtro" className="grid grid-cols-3 gap-1 rounded-lg bg-[#F4F3F9] p-1">
+            <div role="tablist" aria-label="Filtro" className="grid h-10 grid-cols-3 gap-0.5 rounded-full bg-[#f4f3fa] p-1">
               {(
                 [
                   ["todas", "Todas", todas.length],
@@ -236,13 +263,14 @@ export function ConversacionesPanel({
                   ["atencion", "Para ti", paraTi],
                 ] as const
               ).map(([k, t, n]) => (
-                <button key={k} type="button" role="tab" aria-selected={filtro === k} onClick={() => setFiltro(k)} className={cn("h-8 rounded-md text-[13px] font-semibold", filtro === k ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}>
-                  {t} <span className={cn("text-xs font-medium", filtro === k ? "text-[#6B46F5]" : "text-[#A19FB2]")}>{n}</span>
+                <button key={k} type="button" role="tab" aria-selected={filtro === k} onClick={() => setFiltro(k)} title={k === "atencion" ? "La IA las pasó al comité o las atiendes tú" : undefined} className={cn("flex h-8 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-semibold", filtro === k ? "bg-white text-[#1f1d33] shadow-[0_1px_3px_rgb(29_15_134/0.12)]" : "text-[#7d7a9c] hover:text-[#2a2745]")}>
+                  {t}
+                  <span className={cn("grid h-[18px] min-w-[18px] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums", filtro === k ? "bg-[#f1eefe] text-[#3A0CE3]" : "bg-[#e9e7f3] text-[#8f8bab]")}>{n}</span>
                 </button>
               ))}
             </div>
           </div>
-          <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+          <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
             {lista.map((c) => {
               const activo = c.socioId === seleccionado;
               const noLeidos = noLeidosDe(c);
@@ -255,24 +283,19 @@ export function ConversacionesPanel({
                       setVerChat(true);
                     }}
                     aria-current={activo ? "true" : undefined}
-                    className={cn("flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors", activo ? "bg-[#F1EEFD]" : "hover:bg-[#F8F7FC]")}
+                    className={cn("flex w-full items-center gap-3 rounded-[14px] px-2.5 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#3A0CE3]/30", activo ? "bg-[#f4f2ff]" : "hover:bg-[#f8f7fc]")}
                   >
                     <Avatar nombre={c.nombre} id={c.socioId} ia={conMensajes.has(c.socioId) && conIa(c.socioId)} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className={cn("min-w-0 flex-1 truncate text-sm", noLeidos ? "font-bold" : "font-semibold")}>{c.nombre}</span>
-                        {c.ultimaFecha && <span className={cn("shrink-0 text-[11px]", noLeidos ? "font-semibold text-[#3A0CE3]" : GRIS)}>{cuando(new Date(c.ultimaFecha))}</span>}
+                        {c.ultimaFecha && <span className={cn("shrink-0 text-[11.5px] tabular-nums", noLeidos ? "font-semibold text-[#3A0CE3]" : "text-[#a19eba]")}>{cuando(new Date(c.ultimaFecha))}</span>}
                       </span>
                       <span className="mt-0.5 flex items-center gap-2">
-                        <span className={cn("min-w-0 flex-1 truncate text-[13px]", noLeidos ? "text-[#15132B]" : GRIS)}>{c.ultimoMensaje || c.telefono}</span>
-                        {noLeidos > 0 && <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#3A0CE3] text-[11px] font-bold text-white">{noLeidos}</span>}
+                        <span className={cn("min-w-0 flex-1 truncate text-[13px]", noLeidos ? "text-[#45415f]" : "text-[#8f8bab]")}>{c.ultimoMensaje || c.telefono}</span>
+                        {c.necesitaHumano && <CircleAlert className="size-3.5 shrink-0 text-[#e5484d]" aria-label="Necesita una persona" />}
+                        {noLeidos > 0 && <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#3A0CE3] px-1 text-[10.5px] font-bold text-white">{noLeidos}</span>}
                       </span>
-                      {c.necesitaHumano && (
-                        <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-[#FFF3E0] px-1.5 py-px text-[11px] font-semibold text-[#8A4B00]">
-                          <Hand className="size-3" aria-hidden />
-                          Necesita una persona
-                        </span>
-                      )}
                     </span>
                   </button>
                 </li>
@@ -283,7 +306,7 @@ export function ConversacionesPanel({
         </section>
 
         {/* Chat */}
-        <section aria-label={socio ? `Chat con ${socio.nombre}` : "Chat"} className={cn("min-h-0 flex-col bg-[#F7F6FB]", verChat ? "flex" : "hidden lg:flex")}>
+        <section aria-label={socio ? `Chat con ${socio.nombre}` : "Chat"} className={cn("min-h-0 min-w-0 flex-col overflow-hidden bg-[#fbfbfe] lg:rounded-[20px] lg:border lg:border-[#ebe9f5]", SOMBRA, verChat ? "flex" : "hidden lg:flex")}>
           {socio ? (
             <ChatConSocio
               key={socio.socioId}
@@ -311,7 +334,7 @@ export function ConversacionesPanel({
 
         {/* Ficha */}
         {fichaVisible && (
-          <aside className="hidden min-h-0 border-l border-[#F0EEF6] xl:block">
+          <aside className={cn("hidden min-h-0 overflow-hidden xl:block", TARJETA, SOMBRA)}>
             {socio && <Ficha socio={socio} ficha={fichas[socio.socioId]} onLinkPago={pedirLinkPago} onCerrar={() => setFichaVisible(false)} />}
           </aside>
         )}
@@ -334,7 +357,7 @@ export function ConversacionesPanel({
 /** El botón de la cabecera: dice si el asistente está activo y abre sus ajustes. */
 function BotonAsistente({ estado, onClick }: { estado: { activa: boolean; texto: string }; onClick: () => void }) {
   return (
-    <Button variant="outline" onClick={onClick} className="h-10 shrink-0 rounded-lg border-[#E4E1F0] bg-white font-semibold">
+    <Button variant="outline" onClick={onClick} className="h-10 shrink-0 rounded-full border-[#e6e4f1] bg-white px-4 text-[13.5px] font-semibold text-[#2a2745]">
       <Sparkles className="size-4 text-[#6B46F5]" />
       <span className="hidden sm:inline">Asistente IA</span>
       <span className={cn("rounded-full px-1.5 py-px text-[11px] font-semibold", estado.activa ? "bg-[#E6F6EF] text-[#075A3C]" : "bg-[#F1F0F6] text-[#5B5970]")}>{estado.texto}</span>
@@ -343,19 +366,19 @@ function BotonAsistente({ estado, onClick }: { estado: { activa: boolean; texto:
 }
 
 /** Un mensaje: a la izquierda lo del socio; a la derecha lo de la IA (lila) y lo de la directiva (morado). */
-function Burbuja({ m, primero, acciones, registrarPago, avisar }: { m: MensajeChat; primero: boolean; acciones?: React.ReactNode; registrarPago?: string; avisar?: { enviar: () => void; enviando: boolean } }) {
+function Burbuja({ m, primero, acciones, registrarPago, avisar, q, foco, atenuar }: { m: MensajeChat; primero: boolean; acciones?: ReactNode; registrarPago?: string; avisar?: { enviar: () => void; enviando: boolean }; q: string; foco: boolean; atenuar: boolean }) {
   const mio = m.remitente !== "SOCIO";
   const ia = m.remitente === "IA";
   const f = new Date(m.createdAt);
   return (
-    <li className={cn("group flex", mio ? "justify-end" : "justify-start", primero ? "mt-3" : "mt-1")}>
-      <div className={cn("flex max-w-[85%] flex-col sm:max-w-[min(62%,560px)]", mio ? "items-end" : "items-start")}>
+    <li className={cn("group flex", mio ? "justify-end" : "justify-start", primero ? "mt-4" : "mt-1")}>
+      <div className={cn("flex max-w-[85%] flex-col sm:max-w-[min(78%,560px)]", mio ? "items-end" : "items-start")}>
         {primero && mio ? (
-          <span className={cn("mb-1 inline-flex items-center gap-1 px-1 text-[11px] font-semibold", ia ? "text-[#6B46F5]" : GRIS)}>
+          <span className="mb-1 inline-flex items-center gap-1 px-1 text-[11.5px] font-medium text-[#a19eba]">
             {ia ? (
               <>
-                <Sparkles className="size-3" aria-hidden />
-                Asistente IA
+                <Sparkles className="size-3 text-[#3A0CE3]" aria-hidden />
+                Respondió la IA
               </>
             ) : (
               "Tú · Administración"
@@ -365,18 +388,25 @@ function Burbuja({ m, primero, acciones, registrarPago, avisar }: { m: MensajeCh
         <div className="flex items-start gap-1">
           {acciones ? <span className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">{acciones}</span> : null}
           <div
+            data-msg={m.id}
             className={cn(
-              "rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed",
-              mio ? (ia ? "rounded-tr-md bg-[#EFEBFF] text-[#15132B]" : "rounded-tr-md bg-[#3A0CE3] text-white") : "rounded-tl-md bg-white text-[#15132B] shadow-[0_1px_2px_rgba(21,19,43,0.06)]"
+              "rounded-[18px] px-4 py-2.5 text-[14.5px] leading-relaxed transition-[opacity,box-shadow]",
+              mio ? (ia ? "rounded-br-md border border-[#e3ddfd] bg-white text-[#2a2745]" : "rounded-br-md bg-[#efeaff] text-[#231a5c]") : "rounded-bl-md bg-white text-[#2a2745] shadow-[0_0_0_1px_#efedf8]",
+              foco && "ring-2 ring-[#f0c040] ring-offset-2 ring-offset-[#fbfbfe]",
+              atenuar && "opacity-40"
             )}
           >
-            {m.adjunto && <AdjuntoMensaje adjunto={m.adjunto} oscuro={mio && !ia} />}
-            {textoDelMensaje(m) && <p className="break-words whitespace-pre-line">{textoDelMensaje(m)}</p>}
-            <span className={cn("mt-0.5 flex items-center justify-end gap-1 text-[10.5px]", mio && !ia ? "text-white/70" : "text-[#8A8799]")}>
+            {m.adjunto && <AdjuntoMensaje adjunto={m.adjunto} oscuro={false} />}
+            {textoDelMensaje(m) && (
+              <p className="break-words whitespace-pre-line">
+                <Resaltado texto={textoDelMensaje(m)} q={q} />
+              </p>
+            )}
+            <span className={cn("mt-1 flex items-center justify-end gap-1 text-[11px] tabular-nums", mio ? "text-[#8f88c0]" : "text-[#b0adc6]")}>
               {m.canal === "WHATSAPP" ? "WhatsApp · " : ""}
               {m.editado ? "editado · " : ""}
               {HORA.format(f)}
-              {m.remitente === "DIRECTIVA" ? m.leido ? <CheckCheck className="size-3.5" aria-label="Leído" /> : <Check className="size-3.5" aria-label="Enviado" /> : null}
+              {m.remitente === "DIRECTIVA" ? m.leido ? <CheckCheck className="size-3.5 text-[#4f8ef7]" aria-label="Leído" /> : <Check className="size-3.5" aria-label="Enviado" /> : null}
             </span>
           </div>
         </div>
@@ -431,7 +461,6 @@ function ChatConSocio({
   /** Un texto que la ficha pide poner en la caja de escribir. */
   insertar: { n: number; texto: string } | null;
 }) {
-  const router = useRouter();
   const socioId = socio.socioId;
   const nombre = socio.nombre;
   const conIa = iaActiva && !iaPausada;
@@ -454,6 +483,11 @@ function ChatConSocio({
   const [eliminando, setEliminando] = useState<MensajeChat | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const finRef = useRef<HTMLDivElement>(null);
+  const cajaMensajes = useRef<HTMLDivElement>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [qm, setQm] = useState("");
+  const [pos, setPos] = useState(0);
+  const [sugerenciaVista, setSugerenciaVista] = useState(true);
   const campoArchivo = useRef<HTMLInputElement>(null);
   const cajaRef = useRef<HTMLTextAreaElement>(null);
   // Se guarda en una referencia para que cambiar la función no vuelva a abrir la conexión en vivo.
@@ -538,8 +572,25 @@ function ChatConSocio({
   }, [socioId, alEscribirElOtro, conectar]);
 
   useEffect(() => {
-    finRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [mensajes, otroEscribe]);
+    if (!buscando) finRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [mensajes, otroEscribe, buscando]);
+
+  // Búsqueda dentro de la conversación: lleva al mensaje encontrado.
+  const consulta = buscando ? qm.trim() : "";
+  const hallados = consulta ? mensajes.filter((m) => norm(textoDelMensaje(m) ?? "").includes(norm(consulta))).map((m) => m.id) : [];
+  const enfocado = hallados.length ? hallados[Math.min(pos, hallados.length - 1)] : null;
+  useEffect(() => {
+    if (!enfocado) return;
+    cajaMensajes.current?.querySelector(`[data-msg="${enfocado}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [enfocado]);
+  const mover = (d: number) => {
+    if (hallados.length) setPos((p) => (p + d + hallados.length) % hallados.length);
+  };
+  const cerrarBusqueda = () => {
+    setBuscando(false);
+    setQm("");
+    setPos(0);
+  };
 
   // La caja de escribir crece con el texto (hasta unas 6 líneas): un mensaje largo, como el enlace de pago, se ve completo.
   useEffect(() => {
@@ -685,24 +736,30 @@ function ChatConSocio({
 
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-[#F0EEF6] bg-white px-3 py-2.5 sm:px-5 sm:py-3">
-        <Button variant="ghost" size="icon" aria-label="Volver a las conversaciones" onClick={onVolver} className="size-9 shrink-0 rounded-lg lg:hidden">
+      <div className="flex h-16 flex-none items-center gap-3 border-b border-[#f0eef8] bg-white px-4 sm:px-5">
+        <Button variant="ghost" size="icon" aria-label="Volver a las conversaciones" onClick={onVolver} className="-ml-1 size-9 shrink-0 rounded-full lg:hidden">
           <ArrowLeft />
         </Button>
-        <Avatar nombre={nombre} id={socioId} />
+        <span className="hidden sm:flex">
+          <Avatar nombre={nombre} id={socioId} />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{nombre}</p>
+          <p className="truncate text-[15px] font-semibold text-[#1f1d33]">{nombre}</p>
           {otroEscribe ? (
-            <p className="text-xs font-medium text-[#0A7A52]">escribiendo…</p>
+            <p className="mt-0.5 text-[12.5px] font-medium text-[#0A7A52]">escribiendo…</p>
           ) : (
-            <p className={cn("truncate text-xs", GRIS)}>
-              {socio.numeroCliente ? `N° ${socio.numeroCliente} · ` : ""}
-              {socio.deuda > 0 ? <span className="font-medium text-[#A32020]">Debe {clp(socio.deuda)}</span> : <span className="font-medium text-[#075A3C]">Al día</span>}
+            <p className="mt-0.5 flex items-center gap-2 truncate text-[12.5px] text-[#8f8bab]">
+              {socio.numeroCliente ? `N° ${socio.numeroCliente}` : null}
+              {socio.deuda > 0 ? (
+                <span className="rounded-full bg-[#fff3e0] px-2 py-px text-[11.5px] font-semibold text-[#8A4B00]">Debe {clp(socio.deuda)}</span>
+              ) : (
+                <span className="rounded-full bg-[#e6f6ef] px-2 py-px text-[11.5px] font-semibold text-[#075A3C]">Al día</span>
+              )}
             </p>
           )}
         </div>
         {iaActiva && (
-          <div role="radiogroup" aria-label="Quién responde" title="Quién responde solo en esta conversación" className="hidden rounded-lg bg-[#F4F3F9] p-0.5 sm:flex">
+          <div role="radiogroup" aria-label="Quién responde" title="Quién responde solo en esta conversación" className="hidden h-9 items-center gap-0.5 rounded-full bg-[#f4f3fa] p-0.5 sm:flex">
             {(
               [
                 [true, "IA", Sparkles],
@@ -715,7 +772,7 @@ function ChatConSocio({
                 role="radio"
                 aria-checked={conIa === v}
                 onClick={() => conIa !== v && alternarIa(v)}
-                className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-semibold", conIa === v ? "bg-white text-[#2A07A8] shadow-sm" : GRIS)}
+                className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold", conIa === v ? "bg-white text-[#1f1d33] shadow-[0_1px_3px_rgb(29_15_134/0.12)]" : "text-[#7d7a9c] hover:text-[#2a2745]")}
               >
                 <I className="size-3.5" aria-hidden />
                 {t}
@@ -723,29 +780,49 @@ function ChatConSocio({
             ))}
           </div>
         )}
-        <Button variant="ghost" size="icon" aria-label="Mostrar u ocultar la ficha del socio" title="Ficha del socio" aria-pressed={fichaVisible} onClick={onFicha} className={cn("size-9 shrink-0 rounded-lg", fichaVisible && "bg-[#F1EEFD] text-[#2A07A8]")}>
+        <Button variant="ghost" size="icon" aria-label="Buscar en la conversación" title="Buscar mensajes" aria-pressed={buscando} onClick={() => (buscando ? cerrarBusqueda() : setBuscando(true))} className={cn("size-9 shrink-0 rounded-full text-[#6f6b8f]", buscando && "bg-[#f1eefe] text-[#3A0CE3]")}>
+          <Search className="size-[18px]" />
+        </Button>
+        <Button variant="ghost" size="icon" aria-label="Mostrar u ocultar la ficha del socio" title="Ficha del socio" aria-pressed={fichaVisible} onClick={onFicha} className={cn("size-9 shrink-0 rounded-full text-[#6f6b8f]", fichaVisible && "bg-[#f1eefe] text-[#3A0CE3]")}>
           <Info className="size-[18px]" />
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon" aria-label="Más opciones" className="hidden size-9 shrink-0 rounded-lg sm:inline-flex">
-                <MoreVertical className="size-[18px]" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={onFicha}>
-              <Info />
-              {fichaVisible ? "Ocultar la ficha" : "Ver la ficha"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/panel/socios")}>
-              <Phone />
-              Ir a Socios
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
+
+      {buscando && (
+        <div className="flex-none border-b border-[#f0eef8] bg-white px-4 py-2.5 sm:px-5">
+          <div className="relative flex h-10 items-center gap-1 rounded-full border border-[#e6e4f1] bg-[#fafaff] pr-1.5 pl-3.5">
+            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              autoFocus
+              aria-label="Buscar en esta conversación"
+              value={qm}
+              onChange={(e) => {
+                setQm(e.target.value);
+                setPos(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  mover(e.shiftKey ? -1 : 1);
+                }
+                if (e.key === "Escape") cerrarBusqueda();
+              }}
+              placeholder="Buscar en esta conversación"
+              className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] outline-none placeholder:text-[#9A98AB]"
+            />
+            {consulta && <span className="shrink-0 px-1.5 text-[12.5px] font-medium text-[#8f8bab] tabular-nums">{hallados.length ? `${Math.min(pos, hallados.length - 1) + 1} de ${hallados.length}` : "Sin resultados"}</span>}
+            <Button type="button" variant="ghost" size="icon" onClick={() => mover(-1)} disabled={!hallados.length} aria-label="Anterior" className="size-7 rounded-full">
+              <ChevronUp className="size-4" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" onClick={() => mover(1)} disabled={!hallados.length} aria-label="Siguiente" className="size-7 rounded-full">
+              <ChevronDown className="size-4" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" onClick={cerrarBusqueda} aria-label="Cerrar búsqueda" className="size-7 rounded-full">
+              <X className="size-4" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {iaActiva && (
         <div className={cn("flex items-center gap-2 border-b px-4 py-2 text-xs sm:hidden", conIa ? "border-[#E8E2FD] bg-[#F7F5FF] text-[#3B2A9A]" : "border-[#F6E3C4] bg-[#FFF8EC] text-[#7A4A00]")}>
@@ -755,7 +832,7 @@ function ChatConSocio({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-6">
+      <div ref={cajaMensajes} className="min-h-0 flex-1 overflow-y-auto bg-[#fbfbfe] px-4 py-6 sm:px-8">
         {cargando ? (
           <div className="flex h-full items-center justify-center text-muted-foreground">
             <Loader2 className="size-5 animate-spin" />
@@ -766,16 +843,16 @@ function ChatConSocio({
             <span className="text-[0.85rem]">Sin mensajes todavía</span>
           </div>
         ) : (
-          <ul>
+          <ul className="mx-auto max-w-[820px]">
             {filas.map((f) =>
               f.tipo === "dia" ? (
                 <li key={f.clave} className="my-3 flex justify-center">
-                  <span className={cn("rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold shadow-sm backdrop-blur", GRIS)}>{f.etiqueta}</span>
+                  <span className="rounded-full bg-white px-3 py-1 text-[11.5px] font-medium text-[#8f8bab] shadow-[0_0_0_1px_#efedf8]">{f.etiqueta}</span>
                 </li>
               ) : f.tipo === "pase" ? (
                 <li key={f.clave} className="my-3 flex justify-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3E0] px-3 py-1 text-xs font-medium text-[#7A4A00]">
-                    <Hand className="size-3.5" aria-hidden />
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1f2] px-3 py-1 text-[12px] font-medium text-[#c0283f]">
+                    <CircleAlert className="size-3.5" aria-hidden />
                     {f.texto}
                   </span>
                 </li>
@@ -784,6 +861,9 @@ function ChatConSocio({
                   key={f.m.id}
                   m={f.m}
                   primero={f.primero}
+                  q={consulta}
+                  foco={f.m.id === enfocado}
+                  atenuar={!!consulta && !hallados.includes(f.m.id)}
                   registrarPago={`/panel/pagos?registrar=${encodeURIComponent(socioId)}`}
                   avisar={f.m.id === ultimoSinEntregar ? { enviar: avisarSocio, enviando: avisando } : undefined}
                   acciones={
@@ -822,7 +902,7 @@ function ChatConSocio({
         <div ref={finRef} />
       </div>
 
-      <div className="border-t border-[#F0EEF6] bg-white px-3 py-3 sm:px-5">
+      <div className="flex-none border-t border-[#f0eef8] bg-white px-4 pt-2.5 pb-3.5 sm:px-5">
         {avisoIa && (
           <div className="mb-2.5 flex items-start gap-2 rounded-xl bg-[#FFF6E8] px-3 py-2 text-[13px] text-[#6B4300]">
             <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -844,46 +924,73 @@ function ChatConSocio({
             <ArchivoPorEnviar archivo={archivo} onQuitar={() => setArchivo(null)} />
           </div>
         )}
+        {!conIa && sugerenciaVista && !entrada && !editando ? (
+          <div className="mb-2 flex items-center gap-2.5 rounded-full bg-[#f7f5ff] py-1 pr-1 pl-3.5">
+            <Sparkles className="size-4 flex-none text-[#3A0CE3]" aria-hidden />
+            <p className="min-w-0 flex-1 truncate text-[13.5px] text-[#45415f]" title={sugerencia}>
+              {sugerencia}
+            </p>
+            <Button type="button" size="sm" variant="ghost" onClick={() => poner(sugerencia)} className="h-7 rounded-full px-3 text-[12.5px] font-semibold text-[#3A0CE3] hover:bg-white">
+              Usar
+            </Button>
+            <button type="button" onClick={() => setSugerenciaVista(false)} aria-label="Descartar sugerencia" className="grid size-7 place-items-center rounded-full text-[#a19eba] hover:bg-white hover:text-[#45415f]">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             enviar();
           }}
-          className="rounded-xl border border-[#E4E1F0] bg-white transition-shadow focus-within:border-[#C4B7FA] focus-within:ring-4 focus-within:ring-[#ECE8FD]"
+          className="rounded-[16px] border border-[#e6e4f1] bg-white transition-[border-color,box-shadow] focus-within:border-[#3A0CE3]/50 focus-within:shadow-[0_0_0_4px_rgb(58_12_227/0.08)]"
         >
-          {!conIa && !entrada && !editando ? (
-            <button type="button" onClick={() => poner(sugerencia)} className="flex w-full items-center gap-2 border-b border-[#F3F1F8] px-3.5 py-2 text-left text-[13px] hover:bg-[#FAF8FF]">
-              <Sparkles className="size-3.5 shrink-0 text-[#6B46F5]" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-[#3F3C55]">{sugerencia}</span>
-              <span className="shrink-0 text-xs font-semibold text-[#5530E8]">Usar</span>
-            </button>
-          ) : null}
-          <div className="flex items-end gap-1 p-1.5">
-            <input
-              ref={campoArchivo}
-              type="file"
-              accept={ADJUNTO_ACEPTA}
-              hidden
-              onChange={(e) => {
-                const elegido = archivoElegido(e.currentTarget);
-                if (elegido) setArchivo(elegido);
-              }}
-            />
-            <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar" title="Adjuntar" disabled={sinChat || !!editando || enviando} onClick={() => campoArchivo.current?.click()} className="size-9 shrink-0 rounded-lg text-[#5B5970]">
-              <Paperclip className="size-4" />
+          <input
+            ref={campoArchivo}
+            type="file"
+            accept={ADJUNTO_ACEPTA}
+            hidden
+            onChange={(e) => {
+              const elegido = archivoElegido(e.currentTarget);
+              if (elegido) setArchivo(elegido);
+            }}
+          />
+          <textarea
+            ref={cajaRef}
+            aria-label="Mensaje"
+            rows={1}
+            value={entrada}
+            maxLength={1000}
+            onChange={(e) => {
+              setEntrada(e.target.value);
+              if (e.target.value.trim()) alTeclear();
+              else alDejarDeEscribir();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                enviar();
+              }
+            }}
+            placeholder={editando ? "Corrige tu mensaje" : `Escribe a ${p}…`}
+            className="block max-h-40 min-h-9 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 text-[14.5px] text-[#1f1d33] [overflow-wrap:anywhere] outline-none placeholder:text-[#aeabc6]"
+          />
+          <div className="flex items-center gap-0.5 px-2 pb-2">
+            <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar" title="Adjuntar" disabled={sinChat || !!editando || enviando} onClick={() => campoArchivo.current?.click()} className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
+              <Paperclip className="size-[18px]" />
             </Button>
-            <Button type="button" variant="ghost" size="icon" aria-label="Enviar link de pago" title="Link de pago" onClick={() => poner(textoLinkPago(socio, ficha))} className="size-9 shrink-0 rounded-lg text-[#5B5970]">
-              <CreditCard className="size-4" />
+            <Button type="button" variant="ghost" size="icon" aria-label="Enviar link de pago" title="Link de pago" onClick={() => poner(textoLinkPago(socio, ficha))} className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
+              <CreditCard className="size-[18px]" />
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <Button type="button" variant="ghost" size="icon" aria-label="Plantillas" title="Plantillas" className="size-9 shrink-0 rounded-lg text-[#5B5970]">
-                    <Zap className="size-4" />
+                  <Button type="button" variant="ghost" size="icon" aria-label="Plantillas" title="Respuestas rápidas" className="size-9 shrink-0 rounded-full text-[#8a87a6] hover:text-[#3A0CE3]">
+                    <Zap className="size-[18px]" />
                   </Button>
                 }
               />
-              <DropdownMenuContent align="start">
+              <DropdownMenuContent align="start" side="top">
                 {opciones.map(([t, texto]) => (
                   <DropdownMenuItem key={t} onClick={() => poner(texto)}>
                     {t}
@@ -891,27 +998,7 @@ function ChatConSocio({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <textarea
-              ref={cajaRef}
-              aria-label="Mensaje"
-              rows={1}
-              value={entrada}
-              maxLength={1000}
-              onChange={(e) => {
-                setEntrada(e.target.value);
-                if (e.target.value.trim()) alTeclear();
-                else alDejarDeEscribir();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  enviar();
-                }
-              }}
-              placeholder={editando ? "Corrige tu mensaje" : `Escribe a ${p}…`}
-              className="block max-h-40 min-h-9 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-sm [overflow-wrap:anywhere] outline-none placeholder:text-[#9A98AB]"
-            />
-            <Button type="submit" size="icon" aria-label="Enviar" disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className="size-9 shrink-0 rounded-lg">
+            <Button type="submit" size="icon" aria-label="Enviar" disabled={enviando || (!entrada.trim() && (!archivo || !!editando))} className="ml-auto size-9 shrink-0 rounded-full shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)] disabled:opacity-35">
               {enviando && archivo ? <Loader2 className="size-4 animate-spin" /> : <SendHorizontal className="size-4" />}
             </Button>
           </div>
@@ -945,15 +1032,15 @@ function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResu
   const COLOR = { morado: "bg-[#6B46F5]", azul: "bg-[#0B8BD3]", verde: "bg-[#2FB386]" } as const;
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-[#F0EEF6] px-5 py-4">
-        <p className="text-[15px] font-semibold">Ficha del socio</p>
+      <div className="flex h-16 flex-none items-center justify-between border-b border-[#f0eef8] px-5">
+        <p className="text-[15px] font-semibold text-[#1f1d33]">Ficha del socio</p>
         {onCerrar ? (
-          <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-9 rounded-lg">
+          <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={onCerrar} className="size-8 rounded-full text-[#a19eba]">
             <X />
           </Button>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 divide-y divide-[#F0EEF6] overflow-y-auto">
+      <div className="min-h-0 flex-1 divide-y divide-[#f0eef8] overflow-y-auto">
         <section className="flex flex-col items-center px-5 py-5 text-center">
           <Avatar nombre={socio.nombre} id={socio.socioId} grande />
           <p className="mt-2 font-semibold">{socio.nombre}</p>
@@ -964,17 +1051,17 @@ function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResu
               {formatearTelefono(socio.telefono)}
             </p>
           ) : null}
-          <Link href="/panel/socios" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 h-8 rounded-lg border-[#E4E1F0] text-xs font-semibold")}>
+          <Link href="/panel/socios" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 h-9 rounded-full border-[#e6e4f1] px-4 text-[13px] font-semibold text-[#2a2745]")}>
             Ver ficha completa
           </Link>
         </section>
 
         <section className="px-5 py-4">
-          <div className={cn("rounded-xl px-4 py-3", socio.deuda ? "bg-[#FDF3F3]" : "bg-[#F3FBF7]")}>
+          <div className={cn("rounded-[16px] px-4 py-3.5", socio.deuda ? "bg-[#FDF3F3]" : "bg-[#F3FBF7]")}>
             <p className={cn("text-xs", socio.deuda ? "text-[#A32020]" : "text-[#0A7A52]")}>{socio.deuda ? "Saldo pendiente" : "Al día"}</p>
             <p className="mt-0.5 text-[22px] font-semibold tabular-nums">{clp(socio.deuda)}</p>
             {socio.deuda ? (
-              <Button size="sm" onClick={onLinkPago} className="mt-2 h-8 w-full rounded-lg text-xs font-semibold">
+              <Button size="sm" onClick={onLinkPago} className="mt-2.5 h-9 w-full rounded-full text-[13px] font-semibold shadow-[0_6px_14px_-8px_rgb(58_12_227/0.8)]">
                 <CreditCard className="size-3.5" />
                 Enviar link de pago
               </Button>
@@ -1014,7 +1101,7 @@ function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResu
         {consumo.length > 0 && (
           <section className="px-5 py-4">
             <div className="flex items-baseline justify-between">
-              <p className="text-[13px] font-semibold">Consumo</p>
+              <p className="text-[12px] font-semibold text-[#a09cb8]">Consumo</p>
               <p className={cn("text-xs", GRIS)}>últimos {consumo.length} meses</p>
             </div>
             <div className="mt-3 flex h-16 items-end gap-1.5" role="img" aria-label={`Consumo: ${consumo.map((c) => c.m3).join(", ")} m³`}>
@@ -1033,7 +1120,7 @@ function Ficha({ socio, ficha, onLinkPago, onCerrar }: { socio: ConversacionResu
 
         {ficha && ficha.actividad.length > 0 && (
           <section className="px-5 py-4">
-            <p className="text-[13px] font-semibold">Actividad reciente</p>
+            <p className="text-[12px] font-semibold text-[#a09cb8]">Actividad reciente</p>
             <ol className="relative mt-3 flex flex-col gap-3.5 before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-[#ECEAF4]">
               {ficha.actividad.map((a) => (
                 <li key={a.titulo} className="relative flex gap-3">
