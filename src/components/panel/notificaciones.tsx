@@ -7,6 +7,7 @@ import { Banknote, Bell, ClipboardList, Droplets, Gift, MessageCircle, Route, Sc
 import { consultarCampana, marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
+import { usePreferencia } from "@/lib/preferencia";
 import type { NotificacionFila } from "@/lib/notificaciones";
 import { cn } from "@/lib/utils";
 
@@ -50,23 +51,32 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
   const [soloNuevas, setSoloNuevas] = useState(false);
   // Lo que se marcó en esta sesión se ve de inmediato, sin esperar a que el servidor devuelva la página.
   const [vistas, setVistas] = useState<string[]>([]);
+  // Lo pendiente no se guarda en la base: se recuerda en este navegador con su título, así que si cambia (llegan más) vuelve a ser nuevo.
+  const [pendientesLeidos, guardarPendientesLeidos] = usePreferencia<string[]>("facilapr:campana-leidas");
   const [, empezar] = useTransition();
 
   const filas: Fila[] = [
-    ...pendientes.map((p) => ({ id: `p:${p.id}`, icono: p.tipo, titulo: p.titulo, detalle: p.detalle, href: p.href, leida: false, cuando: null, evento: false })),
+    ...pendientes.map((p) => ({ id: `p:${p.id}`, icono: p.tipo, titulo: p.titulo, detalle: p.detalle, href: p.href, leida: (pendientesLeidos ?? []).includes(`${p.id}|${p.titulo}`), cuando: null, evento: false })),
     ...eventos.map((e) => ({ id: e.id, icono: e.tipo, titulo: e.titulo, detalle: e.detalle ?? "", href: e.href, leida: e.leida || vistas.includes(e.id), cuando: e.cuando, evento: true })),
   ];
   const nuevas = filas.filter((f) => !f.leida).length;
   const lista = soloNuevas ? filas.filter((f) => !f.leida) : filas;
-  const hayEventosNuevos = filas.some((f) => f.evento && !f.leida);
 
   function marcar(ids?: string[]) {
-    const reales = ids ?? filas.filter((f) => f.evento && !f.leida).map((f) => f.id);
-    setVistas((v) => [...v, ...reales]);
-    empezar(async () => {
-      await marcarNotificacionesVistas(ids);
-      await cliente.invalidateQueries({ queryKey: ["campana"] });
-    });
+    const objetivo = filas.filter((f) => !f.leida && (!ids || ids.includes(f.id)));
+    const eventosIds = objetivo.filter((f) => f.evento).map((f) => f.id);
+    const pendientesIds = objetivo.filter((f) => !f.evento).map((f) => f.id.slice(2));
+    if (pendientesIds.length > 0) {
+      const llaves = pendientes.filter((p) => pendientesIds.includes(p.id)).map((p) => `${p.id}|${p.titulo}`);
+      guardarPendientesLeidos([...(pendientesLeidos ?? []).slice(-50), ...llaves]);
+    }
+    if (eventosIds.length > 0) {
+      setVistas((v) => [...v, ...eventosIds]);
+      empezar(async () => {
+        await marcarNotificacionesVistas(ids ? eventosIds : undefined);
+        await cliente.invalidateQueries({ queryKey: ["campana"] });
+      });
+    }
   }
 
   return (
@@ -75,7 +85,7 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
         aria-label={nuevas ? `Notificaciones, ${nuevas} nuevas` : "Notificaciones"}
         className="relative grid size-11 flex-none place-items-center rounded-full border border-[#e6e4f1] bg-white text-[#6f6b8f] shadow-[0_1px_2px_rgb(29_15_134/0.04)] outline-none transition-colors hover:text-primary focus-visible:border-primary/60 focus-visible:shadow-[0_0_0_4px_rgb(58_12_227/0.10)] data-popup-open:border-[#d6d1f0] data-popup-open:text-primary"
       >
-        <Bell className="size-[19px]" />
+        <Bell className={cn("size-[19px]", nuevas > 0 && "origin-top motion-safe:animate-[campana_1.2s_ease-in-out_1]")} />
         {nuevas > 0 && (
           <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white tabular-nums ring-2 ring-white">{nuevas}</span>
         )}
@@ -132,7 +142,7 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
                     className={clase}
                     onClick={() => {
                       setAbierto(false);
-                      if (f.evento && !f.leida) marcar([f.id]);
+                      if (!f.leida) marcar([f.id]);
                     }}
                   >
                     {contenido}
@@ -145,13 +155,14 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
           })}
         </ul>
 
-        {hayEventosNuevos && (
-          <div className="border-t border-[#f0eef8] px-2 py-1.5">
-            <button type="button" onClick={() => marcar()} className="h-8 rounded-lg px-3 text-[12.5px] font-semibold text-primary outline-none hover:bg-[#f6f5fc] focus-visible:bg-[#f6f5fc]">
-              Marcar como leídas
-            </button>
-          </div>
-        )}
+        <div className="flex items-center justify-between border-t border-[#f0eef8] px-2 py-1.5">
+          <button type="button" disabled={!nuevas} onClick={() => marcar()} className="h-8 rounded-lg px-3 text-[12.5px] font-semibold text-primary outline-none hover:bg-[#f6f5fc] focus-visible:bg-[#f6f5fc] disabled:pointer-events-none disabled:opacity-40">
+            Marcar como leídas
+          </button>
+          <Link href="/panel/notificaciones" onClick={() => setAbierto(false)} className="grid h-8 place-items-center rounded-lg px-3 text-[12.5px] font-semibold text-[#6f6b8f] no-underline outline-none hover:bg-[#f6f5fc] focus-visible:bg-[#f6f5fc]">
+            Ver todas
+          </Link>
+        </div>
       </PopoverContent>
     </Popover>
   );

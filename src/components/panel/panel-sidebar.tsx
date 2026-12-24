@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight, ChevronsUpDown, CreditCard, Gem, LayoutDashboard, LogOut, Pin, PinOff, UserRound } from "lucide-react";
@@ -8,6 +8,7 @@ import { gruposDelMenu, type Enlace, type RolMenu } from "@/lib/menu-panel";
 import { cerrarSesionPanel } from "@/components/auth/sign-out-button";
 import { Logo } from "@/components/marca/logo";
 import { iniciales } from "@/lib/formato";
+import { usePreferencia } from "@/lib/preferencia";
 import { cn } from "@/lib/utils";
 import {
   Sidebar,
@@ -39,53 +40,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 /** Índigo → azul de la marca, para el avatar del comité. */
 const DEGRADADO = "linear-gradient(90deg,#22078F 0%,#3A0CE3 38%,#2B5BF5 78%,#3B82F6 100%)";
 const SOMBRA_MENU = "shadow-[0_1px_2px_rgb(29_15_134/0.06),0_18px_40px_-14px_rgb(29_15_134/0.3)]";
-
-/** Guarda una preferencia del usuario en este navegador (sin tocar el servidor): arranca en `inicial` y se lee ya en el cliente. */
-function usePreferencia<T>(clave: string) {
-  const suscribir = useCallback(
-    (aviso: () => void) => {
-      const alCambiar = (e: Event) => {
-        if (e.type === "storage" && (e as StorageEvent).key !== clave) return;
-        aviso();
-      };
-      window.addEventListener("storage", alCambiar);
-      window.addEventListener(`pref:${clave}`, alCambiar);
-      return () => {
-        window.removeEventListener("storage", alCambiar);
-        window.removeEventListener(`pref:${clave}`, alCambiar);
-      };
-    },
-    [clave]
-  );
-  const crudo = useSyncExternalStore(
-    suscribir,
-    () => {
-      try {
-        return localStorage.getItem(clave);
-      } catch {
-        return null;
-      }
-    },
-    () => null
-  );
-  const valor = useMemo<T | null>(() => {
-    try {
-      return crudo ? (JSON.parse(crudo) as T) : null;
-    } catch {
-      return null;
-    }
-  }, [crudo]);
-  const guardar = useCallback(
-    (nuevo: T) => {
-      try {
-        localStorage.setItem(clave, JSON.stringify(nuevo));
-      } catch {}
-      window.dispatchEvent(new Event(`pref:${clave}`));
-    },
-    [clave]
-  );
-  return [valor, guardar] as const;
-}
 
 const FIJADOS_INICIALES = ["/panel", "/panel/socios", "/panel/boletas", "/panel/pagos"];
 const MAXIMO_FIJADOS = 6;
