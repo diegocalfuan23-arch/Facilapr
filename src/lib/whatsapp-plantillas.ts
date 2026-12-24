@@ -34,9 +34,116 @@ export type PlantillaMeta = {
   texto: string | null;
   /** Los ejemplos con que se aprobó cada variable. */
   ejemplos: string[];
+  encabezado: EncabezadoPlantilla;
+  pie: string | null;
+  botones: BotonPlantilla[];
 };
 
-type ComponenteMeta = { type: string; text?: string; example?: { body_text?: string[][] } };
+/** El encabezado de una plantilla. Imagen, video y PDF solo se leen: crearlos pide subir un archivo de muestra a Meta. */
+export type EncabezadoPlantilla = { tipo: "ninguno" } | { tipo: "texto"; texto: string } | { tipo: "imagen" | "video" | "documento" };
+
+export type BotonPlantilla =
+  | { tipo: "respuesta"; texto: string }
+  | { tipo: "enlace"; texto: string; url: string; dinamico: boolean; ejemplo?: string }
+  | { tipo: "llamar"; texto: string; telefono: string }
+  | { tipo: "copiar"; ejemplo: string };
+
+/** Lo que Meta deja poner en una plantilla. */
+export const LIMITES_PLANTILLA = { botones: 10, enlace: 2, llamar: 1, copiar: 1, textoBoton: 25, pie: 60, encabezado: 60 };
+
+type BotonMeta = { type: string; text?: string; url?: string; phone_number?: string; example?: string[] };
+type ComponenteMeta = { type: string; format?: string; text?: string; example?: { body_text?: string[][]; header_text?: string[] }; buttons?: BotonMeta[] };
+
+function leerEncabezado(c?: ComponenteMeta): EncabezadoPlantilla {
+  if (!c) return { tipo: "ninguno" };
+  if (c.format === "TEXT") return { tipo: "texto", texto: c.text ?? "" };
+  if (c.format === "IMAGE") return { tipo: "imagen" };
+  if (c.format === "VIDEO") return { tipo: "video" };
+  if (c.format === "DOCUMENT") return { tipo: "documento" };
+  return { tipo: "ninguno" };
+}
+
+function leerBotones(c?: ComponenteMeta): BotonPlantilla[] {
+  const lista: BotonPlantilla[] = [];
+  for (const b of c?.buttons ?? []) {
+    if (b.type === "QUICK_REPLY") lista.push({ tipo: "respuesta", texto: b.text ?? "" });
+    else if (b.type === "URL") {
+      const url = b.url ?? "";
+      const dinamico = /\{\{1\}\}$/.test(url);
+      const base = url.replace(/\{\{1\}\}$/, "");
+      const completo = b.example?.[0];
+      lista.push({ tipo: "enlace", texto: b.text ?? "", url, dinamico, ...(dinamico && completo?.startsWith(base) ? { ejemplo: completo.slice(base.length) } : {}) });
+    } else if (b.type === "PHONE_NUMBER") lista.push({ tipo: "llamar", texto: b.text ?? "", telefono: b.phone_number ?? "" });
+    else if (b.type === "COPY_CODE") lista.push({ tipo: "copiar", ejemplo: b.example?.[0] ?? "" });
+  }
+  return lista;
+}
+
+/** Encabezado, pie y botones nuevos de una plantilla. `undefined`: no se tocan los que ya tiene. */
+type Extras = { encabezado?: EncabezadoPlantilla; pie?: string | null; botones?: BotonPlantilla[] };
+
+/** Lo que Meta rechazaría sin explicar bien, dicho en claro. Null si está todo bien. */
+function revisarExtras(x: Extras): string | null {
+  const L = LIMITES_PLANTILLA;
+  if (x.encabezado?.tipo === "texto") {
+    const t = x.encabezado.texto.trim();
+    if (!t) return "Escribe el texto del encabezado.";
+    if (t.length > L.encabezado) return `El encabezado admite hasta ${L.encabezado} caracteres.`;
+    if (/\{\{|\}\}/.test(t)) return "El encabezado no admite variables.";
+  }
+  const pie = x.pie?.trim();
+  if (pie) {
+    if (pie.length > L.pie) return `El pie admite hasta ${L.pie} caracteres.`;
+    if (/\{\{|\}\}/.test(pie)) return "El pie no admite variables.";
+  }
+  const botones = x.botones ?? [];
+  if (botones.length > L.botones) return `Hasta ${L.botones} botones.`;
+  const cuenta = (t: BotonPlantilla["tipo"]) => botones.filter((b) => b.tipo === t).length;
+  if (cuenta("enlace") > L.enlace) return `Hasta ${L.enlace} botones de enlace.`;
+  if (cuenta("llamar") > L.llamar) return "Solo un botón de llamada.";
+  if (cuenta("copiar") > L.copiar) return "Solo un botón de copiar código.";
+  for (const b of botones) {
+    if (b.tipo !== "copiar") {
+      const t = b.texto.trim();
+      if (!t) return "Cada botón necesita su texto.";
+      if (t.length > L.textoBoton) return `El texto de un botón admite hasta ${L.textoBoton} caracteres.`;
+    }
+    if (b.tipo === "enlace") {
+      if (!/^https:\/\/\S+\.\S+/.test(b.url)) return "El enlace debe empezar con https://";
+      if (b.dinamico && !b.url.endsWith("{{1}}")) return "En un enlace dinámico, {{1}} va al final.";
+      if (!b.dinamico && /\{\{|\}\}/.test(b.url)) return "Un enlace fijo no lleva variables.";
+      if (b.dinamico && !b.ejemplo?.trim()) return "Falta el ejemplo de la parte variable del enlace.";
+    }
+    if (b.tipo === "llamar" && b.telefono.replace(/\D/g, "").length < 11) return "El teléfono lleva el código de país: +56 9 …";
+    if (b.tipo === "copiar" && (!b.ejemplo.trim() || b.ejemplo.length > 15)) return "El código de ejemplo es obligatorio y admite hasta 15 caracteres.";
+  }
+  return null;
+}
+
+/** Meta pide las respuestas rápidas juntas y aparte de los botones de acción. */
+const ordenarBotones = (b: BotonPlantilla[]) => [...b.filter((x) => x.tipo !== "respuesta"), ...b.filter((x) => x.tipo === "respuesta")];
+
+function componenteEncabezado(e: EncabezadoPlantilla | undefined): ComponenteMeta | null {
+  return e?.tipo === "texto" ? { type: "HEADER", format: "TEXT", text: e.texto.trim() } : null;
+}
+
+const componentePie = (pie: string | null | undefined): ComponenteMeta | null => (pie?.trim() ? { type: "FOOTER", text: pie.trim() } : null);
+
+function componenteBotones(botones: BotonPlantilla[] | undefined): ComponenteMeta | null {
+  if (!botones?.length) return null;
+  return {
+    type: "BUTTONS",
+    buttons: ordenarBotones(botones).map((b): BotonMeta => {
+      if (b.tipo === "respuesta") return { type: "QUICK_REPLY", text: b.texto.trim() };
+      if (b.tipo === "enlace") {
+        const base = b.url.replace(/\{\{1\}\}$/, "");
+        return { type: "URL", text: b.texto.trim(), url: b.url, ...(b.dinamico ? { example: [`${base}${b.ejemplo!.trim()}`] } : {}) };
+      }
+      if (b.tipo === "llamar") return { type: "PHONE_NUMBER", text: b.texto.trim(), phone_number: b.telefono.replace(/[^\d+]/g, "") };
+      return { type: "COPY_CODE", example: [b.ejemplo.trim()] };
+    }),
+  };
+}
 
 const variable = (nombre: string) => process.env[nombre]?.trim() ?? "";
 const graph = (ruta: string) => `https://graph.facebook.com/${variable("WHATSAPP_API_VERSION") || "v21.0"}/${ruta}`;
@@ -76,6 +183,7 @@ export async function plantillasEnMeta(): Promise<Resultado<PlantillaMeta[]>> {
     ok: true,
     datos: r.datos.data.map((p) => {
       const cuerpo = p.components?.find((x) => x.type === "BODY");
+      const pie = p.components?.find((x) => x.type === "FOOTER")?.text?.trim();
       return {
         id: p.id,
         nombre: p.name,
@@ -85,6 +193,9 @@ export async function plantillasEnMeta(): Promise<Resultado<PlantillaMeta[]>> {
         motivo: p.rejected_reason && p.rejected_reason !== "NONE" ? p.rejected_reason : null,
         texto: cuerpo?.text ?? null,
         ejemplos: cuerpo?.example?.body_text?.[0] ?? [],
+        encabezado: leerEncabezado(p.components?.find((x) => x.type === "HEADER")),
+        pie: pie || null,
+        botones: leerBotones(p.components?.find((x) => x.type === "BUTTONS")),
       };
     }),
   };
@@ -97,7 +208,7 @@ export async function crearPlantilla(nombre: string): Promise<Resultado<{ estado
   return enviarAMeta({ ...p, categoria: "UTILITY" });
 }
 
-export type NuevaPlantilla = { nombre: string; categoria: "UTILITY" | "MARKETING"; texto: string; ejemplos: string[] };
+export type NuevaPlantilla = { nombre: string; categoria: "UTILITY" | "MARKETING"; texto: string; ejemplos: string[] } & Extras;
 
 /** Las variables {{n}} del texto, en orden y sin repetir. */
 export const variablesDe = (texto: string) => [...new Set([...texto.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
@@ -112,7 +223,10 @@ export async function crearPlantillaLibre(p: NuevaPlantilla): Promise<Resultado<
   if (/^\{\{\d+\}\}/.test(texto) || /\{\{\d+\}\}$/.test(texto)) return { ok: false, error: "El texto no puede empezar ni terminar con una variable." };
   const ejemplos = p.ejemplos.slice(0, vars.length).map((e) => e.trim());
   if (ejemplos.length !== vars.length || ejemplos.some((e) => !e)) return { ok: false, error: "Falta un ejemplo para cada variable." };
-  return enviarAMeta({ nombre: p.nombre, categoria: p.categoria, texto, ejemplos });
+  if (p.encabezado && p.encabezado.tipo !== "ninguno" && p.encabezado.tipo !== "texto") return { ok: false, error: "Un encabezado con imagen, video o PDF todavía no se puede crear desde aquí." };
+  const error = revisarExtras(p);
+  if (error) return { ok: false, error };
+  return enviarAMeta({ nombre: p.nombre, categoria: p.categoria, texto, ejemplos, encabezado: p.encabezado, pie: p.pie, botones: p.botones });
 }
 
 async function enviarAMeta(p: NuevaPlantilla): Promise<Resultado<{ estado: string }>> {
@@ -125,7 +239,12 @@ async function enviarAMeta(p: NuevaPlantilla): Promise<Resultado<{ estado: strin
       name: p.nombre,
       language: idioma(),
       category: p.categoria,
-      components: [{ type: "BODY", text: p.texto, ...(p.ejemplos.length ? { example: { body_text: [p.ejemplos] } } : {}) }],
+      components: [
+        componenteEncabezado(p.encabezado),
+        { type: "BODY", text: p.texto, ...(p.ejemplos.length ? { example: { body_text: [p.ejemplos] } } : {}) },
+        componentePie(p.pie),
+        componenteBotones(p.botones),
+      ].filter(Boolean),
     }),
   });
   if (!r.ok) return r;
@@ -133,11 +252,12 @@ async function enviarAMeta(p: NuevaPlantilla): Promise<Resultado<{ estado: strin
 }
 
 /**
- * Cambia el texto de una plantilla que ya existe en Meta. El nombre, el idioma y la categoría no cambian; el resto de sus
- * partes (encabezado, pie, botones) se conserva tal cual. Meta la vuelve a revisar y limita las ediciones: una cada 24 horas
+ * Cambia el texto de una plantilla que ya existe en Meta, y su encabezado de texto, pie y botones si se mandan. El nombre, el
+ * idioma y la categoría no cambian; lo que no se manda se conserva tal cual, y un encabezado con imagen, video o PDF también.
+ * Meta la vuelve a revisar y limita las ediciones: una cada 24 horas
  * por plantilla y unas 10 al mes. Mientras se revisa, sigue usándose la versión anterior.
  */
-export async function editarPlantilla(p: { id: string; texto: string; ejemplos: string[] }): Promise<Resultado<{ estado: string }>> {
+export async function editarPlantilla(p: { id: string; texto: string; ejemplos: string[] } & Extras): Promise<Resultado<{ estado: string }>> {
   const c = credenciales();
   if (!c.ok) return c;
   if (!/^\d{5,30}$/.test(p.id)) return { ok: false, error: "Plantilla inválida." };
@@ -149,12 +269,22 @@ export async function editarPlantilla(p: { id: string; texto: string; ejemplos: 
   const ejemplos = p.ejemplos.slice(0, vars.length).map((e) => e.trim());
   if (ejemplos.length !== vars.length || ejemplos.some((e) => !e)) return { ok: false, error: "Falta un ejemplo para cada variable." };
 
+  const errorExtras = revisarExtras(p);
+  if (errorExtras) return { ok: false, error: errorExtras };
+
   const actual = await llamar<{ components?: ComponenteMeta[] }>(graph(`${p.id}?fields=components`), { headers: { Authorization: `Bearer ${c.datos.token}` } });
   if (!actual.ok) return actual;
-  const componentes = (actual.datos.components ?? []).map((x) =>
-    x.type === "BODY" ? { type: "BODY", text: texto, ...(ejemplos.length ? { example: { body_text: [ejemplos] } } : {}) } : x
-  );
-  if (!componentes.some((x) => x.type === "BODY")) return { ok: false, error: "La plantilla no tiene cuerpo." };
+  const hay = (tipo: string) => actual.datos.components?.find((x) => x.type === tipo) ?? null;
+  if (!hay("BODY")) return { ok: false, error: "La plantilla no tiene cuerpo." };
+  const encabezadoActual = hay("HEADER");
+  const conMedio = !!encabezadoActual && encabezadoActual.format !== "TEXT";
+  const componentes = [
+    // Un encabezado con archivo no se puede rehacer desde aquí: se deja como está.
+    p.encabezado === undefined || conMedio ? encabezadoActual : componenteEncabezado(p.encabezado),
+    { type: "BODY", text: texto, ...(ejemplos.length ? { example: { body_text: [ejemplos] } } : {}) },
+    p.pie === undefined ? hay("FOOTER") : componentePie(p.pie),
+    p.botones === undefined ? hay("BUTTONS") : componenteBotones(p.botones),
+  ].filter(Boolean);
   const r = await llamar<{ success?: boolean }>(graph(p.id), {
     method: "POST",
     headers: { Authorization: `Bearer ${c.datos.token}`, "Content-Type": "application/json" },

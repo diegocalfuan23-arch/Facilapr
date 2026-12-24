@@ -10,6 +10,19 @@ export const dynamic = "force-dynamic";
  * `crear`, pide a Meta una de las de PLANTILLAS_FACILAPR; con `nueva`, una escrita a mano; con `editar`, cambia el texto de una existente; con `eliminar`, la borra. Siempre devuelve la lista.
  * El token de Meta no sale de aquí. Protegido por el secreto compartido (SUPERADMIN_API_SECRET).
  */
+const encabezadoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("ninguno") }),
+  z.object({ tipo: z.literal("texto"), texto: z.string().max(200) }),
+  z.object({ tipo: z.enum(["imagen", "video", "documento"]) }),
+]);
+const botonSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("respuesta"), texto: z.string().max(100) }),
+  z.object({ tipo: z.literal("enlace"), texto: z.string().max(100), url: z.string().max(2000), dinamico: z.boolean(), ejemplo: z.string().max(200).optional() }),
+  z.object({ tipo: z.literal("llamar"), texto: z.string().max(100), telefono: z.string().max(40) }),
+  z.object({ tipo: z.literal("copiar"), ejemplo: z.string().max(40) }),
+]);
+const extrasSchema = { encabezado: encabezadoSchema.optional(), pie: z.string().max(200).nullable().optional(), botones: z.array(botonSchema).max(10).optional() };
+
 const cuerpoSchema = z.object({
   crear: z.string().max(100).optional(),
   nueva: z
@@ -18,10 +31,11 @@ const cuerpoSchema = z.object({
       categoria: z.enum(["UTILITY", "MARKETING"]),
       texto: z.string().max(1024),
       ejemplos: z.array(z.string().max(200)).max(30),
+      ...extrasSchema,
     })
     .optional(),
   editar: z
-    .object({ id: z.string().max(40), texto: z.string().max(1024), ejemplos: z.array(z.string().max(200)).max(30) })
+    .object({ id: z.string().max(40), texto: z.string().max(1024), ejemplos: z.array(z.string().max(200)).max(30), ...extrasSchema })
     .optional(),
   eliminar: z.object({ id: z.string().max(40), nombre: z.string().max(512) }).optional(),
 });
