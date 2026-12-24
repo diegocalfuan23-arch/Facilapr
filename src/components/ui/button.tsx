@@ -18,8 +18,8 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
-        // Botón de vidrio índigo de la marca (acceso y portada); los estilos están en components/landing/tokens.css.
-        vidrio: "glass glass-brand",
+        // Botón índigo sólido de la marca (acceso y recuperación de clave).
+        cta: "bg-[linear-gradient(180deg,#4b22fb,#3607f3)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_1px_2px_rgb(29_15_134/0.3),0_10px_22px_-12px_rgb(54_7_243/0.7)] hover:bg-[linear-gradient(180deg,#4216f5,#2c05d1)] hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_1px_2px_rgb(29_15_134/0.3),0_14px_26px_-12px_rgb(54_7_243/0.75)] focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-100 disabled:bg-[linear-gradient(180deg,#7b62f7,#6a4ff2)]",
       },
       size: {
         default:

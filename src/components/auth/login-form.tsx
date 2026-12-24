@@ -134,16 +134,11 @@ export function LoginForm({ desactivada = false }: { desactivada?: boolean }) {
           </p>
         )}
         <Button
-          variant="vidrio"
+          variant="cta"
           type="submit"
           disabled={enviando}
           aria-busy={enviando}
           className="mt-1.5 h-[54px] w-full gap-2.5 rounded-full px-[26px] text-[17px] font-bold"
-          onPointerMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            e.currentTarget.style.setProperty("--x", `${e.clientX - r.left}px`);
-            e.currentTarget.style.setProperty("--y", `${e.clientY - r.top}px`);
-          }}
         >
           {enviando ? (
             <span className="size-[18px] animate-spin rounded-full border-[2.5px] border-white/35 border-t-white" aria-hidden="true" />

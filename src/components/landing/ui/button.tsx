@@ -15,10 +15,10 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground shadow-lp-xs hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        // Variantes de la marca Facilapr (vidrio líquido)
-        glass: "glass glass-light focus-visible:ring-white/60",
-        brand: "glass glass-brand",
-        whatsapp: "glass glass-green focus-visible:ring-white/60",
+        // Variantes de la marca Facilapr (sólidas)
+        glass: "bg-white text-deep shadow-[0_1px_2px_rgb(10_4_60/0.2),0_10px_24px_-12px_rgb(10_4_60/0.55)] hover:bg-[#f4f2ff] focus-visible:ring-white/60",
+        brand: "bg-[linear-gradient(180deg,#4b22fb,#3607f3)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_1px_2px_rgb(29_15_134/0.3),0_10px_22px_-12px_rgb(54_7_243/0.7)] hover:bg-[linear-gradient(180deg,#4216f5,#2c05d1)] focus-visible:ring-primary/25",
+        whatsapp: "bg-[#1f9d5c] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(10_60_30/0.25),0_10px_22px_-12px_rgb(10_60_30/0.6)] hover:bg-[#188a50] focus-visible:ring-white/60",
         outlineLight:
           "bg-transparent text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.45)] hover:bg-white/12 hover:shadow-[inset_0_0_0_1.5px_#fff] focus-visible:ring-white/60",
       },

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { aprDeInvitacion } from "@/lib/invitaciones";
 import { InvitacionForm } from "@/components/auth/invitacion-form";
+import { AccesoShell } from "@/components/auth/acceso-shell";
 
 export const metadata: Metadata = {
   title: "Unirme a mi comité — Facilapr",
@@ -17,15 +18,15 @@ export default async function InvitacionPage({
 
   if (!apr) {
     return (
-      <div className="w-full max-w-[440px] text-center">
-        <h1 className="text-[1.4rem] font-semibold tracking-tight">
+      <AccesoShell>
+        <h1 style={{ fontSize: "clamp(28px, 3.4vw, 38px)" }}>
           Invitación no válida
         </h1>
-        <p className="mt-2 text-[0.95rem] text-muted-foreground">
+        <p className="s">
           Este enlace ya se usó o venció. Pide al administrador de tu comité
           que te envíe uno nuevo desde el panel.
         </p>
-      </div>
+      </AccesoShell>
     );
   }
 
@@ -40,13 +41,13 @@ export default async function InvitacionPage({
         : "Crea tu cuenta para cargar lecturas de terreno. El administrador del comité revisa y aprueba cada lectura antes de que se cobre.";
 
   return (
-    <div className="w-full max-w-[440px]">
-      <h1 className="text-[1.4rem] font-semibold tracking-tight">
+    <AccesoShell>
+      <h1 style={{ fontSize: "clamp(28px, 3.4vw, 38px)" }}>
         Únete como {cargo} de {apr.nombre}
       </h1>
-      <p className="mt-2 text-[0.95rem] text-muted-foreground">{texto}</p>
+      <p className="s">{texto}</p>
 
       <InvitacionForm codigo={codigo} apr={apr} cargo={cargo} />
-    </div>
+    </AccesoShell>
   );
 }

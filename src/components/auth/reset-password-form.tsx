@@ -1,85 +1,137 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Check, KeyRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { CampoClave } from "@/components/auth/campo-clave";
-import { Label } from "@/components/ui/label";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { AvisoAcceso, ClaveAcceso } from "@/components/auth/campos-acceso";
 
+/** Crea la clave nueva con el token del enlace; al terminar muestra «Contraseña actualizada». */
 export function ResetPasswordForm({ token }: { token: string }) {
-  const router = useRouter();
+  const [clave, setClave] = useState("");
+  const [confirmacion, setConfirmacion] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorConfirmar, setErrorConfirmar] = useState<string | undefined>();
+  const [errorClave, setErrorClave] = useState<string | undefined>();
+  const [intentos, setIntentos] = useState(0);
+  const [listo, setListo] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  const coinciden = confirmacion.length > 0 && confirmacion === clave;
+
+  const fallar = () => setIntentos((n) => n + 1);
+
+  async function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setErrorClave(undefined);
+    setErrorConfirmar(undefined);
 
-    const datos = new FormData(e.currentTarget);
-    const clave = String(datos.get("password") ?? "");
-    const confirmacion = String(datos.get("confirmacion") ?? "");
-
+    if (clave.length < 8) {
+      setErrorClave("La contraseña necesita al menos 8 caracteres.");
+      return fallar();
+    }
     if (clave !== confirmacion) {
-      setError("Las contraseñas no coinciden.");
-      return;
+      setErrorConfirmar("Las contraseñas no coinciden.");
+      return fallar();
     }
 
     setEnviando(true);
-
-    const { error: errorReset } = await authClient.resetPassword({
-      newPassword: clave,
-      token,
-    });
+    const { error: errorReset } = await authClient.resetPassword({ newPassword: clave, token });
+    setEnviando(false);
 
     if (errorReset) {
-      setEnviando(false);
-      setError(
-        "Este enlace ya venció o no es válido. Pide uno nuevo desde la página anterior."
-      );
-      return;
+      setError("Este enlace ya venció o no es válido. Pide uno nuevo.");
+      return fallar();
     }
+    setListo(true);
+  }
 
-    router.push("/login");
+  if (listo) {
+    return (
+      <div role="status" className="rv">
+        <span className="grid size-14 place-items-center rounded-[18px] bg-[#e3f7ec] text-[#0b7a46]">
+          <Check className="size-7" strokeWidth={3} aria-hidden />
+        </span>
+        <h1 className="mt-6">Contraseña actualizada</h1>
+        <p className="s">Ya puedes entrar al panel de tu comité con tu contraseña nueva.</p>
+        <Link href="/login" className={buttonVariants({ variant: "cta", className: "mt-8 h-[54px] w-full gap-2.5 rounded-full px-[26px] text-[17px] font-bold no-underline" })}>
+            Entrar al panel
+            <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />
+          </Link>
+      </div>
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-4">
-      <CampoClave
-        id="password"
-        name="password"
-        label="Contraseña nueva"
-        confirmarId="confirmacion"
-      />
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="confirmacion">Repite la contraseña</Label>
-        <Input
-          id="confirmacion"
-          name="confirmacion"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          className="h-10"
-          required
+    <>
+      <h1 className="rv" style={{ "--d": 0 } as React.CSSProperties}>
+        Crea tu contraseña nueva
+      </h1>
+      <p className="s rv" style={{ "--d": 1 } as React.CSSProperties}>
+        Usa una que no hayas usado antes en el comité.
+      </p>
+      <form onSubmit={enviar} noValidate className={`mt-[34px] grid gap-[18px] ${intentos ? (intentos % 2 ? "shake" : "shake2") : ""}`}>
+        <ClaveAcceso
+          id="password"
+          name="password"
+          label="Contraseña nueva"
+          value={clave}
+          onChange={setClave}
+          onSugerida={setConfirmacion}
+          error={errorClave}
         />
-      </div>
+        <div className="grid gap-2">
+          <ClaveAcceso
+            id="confirmacion"
+            name="confirmacion"
+            label="Repite la contraseña"
+            placeholder="Escríbela otra vez"
+            value={confirmacion}
+            onChange={setConfirmacion}
+            sugerir={false}
+            medidor={false}
+            error={errorConfirmar}
+          />
+          <p
+            className={`m-0 flex items-center gap-1.5 text-[13px] font-semibold transition-opacity ${confirmacion ? "opacity-100" : "opacity-0"} ${coinciden ? "text-[#1f9d5c]" : "text-[#a19eba]"}`}
+            aria-live="polite"
+          >
+            {coinciden ? <Check className="size-4" strokeWidth={2.8} aria-hidden /> : <KeyRound className="size-4" aria-hidden />}
+            {coinciden ? "Las contraseñas coinciden" : "Todavía no coinciden"}
+          </p>
+        </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-destructive/10 px-3.5 py-2.5 text-[0.88rem] text-destructive"
+        {error && (
+          <AvisoAcceso>
+            {error}{" "}
+            <Link href="/olvide-clave" className="font-bold no-underline hover:underline">
+              Pedir otro
+            </Link>
+          </AvisoAcceso>
+        )}
+
+        <Button
+          type="submit"
+          variant="cta"
+          disabled={enviando}
+          aria-busy={enviando}
+          className="mt-1.5 h-[54px] w-full gap-2.5 rounded-full px-[26px] text-[17px] font-bold"
         >
-          {error}
-        </p>
-      )}
-
-      <Button type="submit" disabled={enviando} className="mt-2 h-10 w-full">
-        {enviando && <Loader2 className="animate-spin" />}
-        {enviando ? "Guardando…" : "Guardar contraseña"}
-      </Button>
-    </form>
+          {enviando ? (
+            <>
+              <span className="size-[18px] animate-spin rounded-full border-[2.5px] border-white/35 border-t-white" aria-hidden="true" />
+              Guardando…
+            </>
+          ) : (
+            <>
+              Guardar contraseña
+              <ArrowRight className="size-[18px]" strokeWidth={2.4} aria-hidden />
+            </>
+          )}
+        </Button>
+      </form>
+    </>
   );
 }
