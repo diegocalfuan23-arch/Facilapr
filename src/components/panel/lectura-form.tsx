@@ -4,13 +4,15 @@ import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useS
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { CloudOff, Droplet, History, ListTodo, Loader2, Map as IconoMapa, Menu, Users } from "lucide-react";
+import { CloudOff, Droplet, History, ListTodo, Loader2, Map as IconoMapa, MapPin, Menu, Users } from "lucide-react";
 import { omitirLectura, registrarLectura } from "@/app/panel/lecturas/actions";
 import { InstalarApp } from "@/components/socio/instalar-app";
 import { Cabecera, miles, porHacer, TIPOS, type SocioTerreno, type Tarea } from "@/components/panel/terreno/comun";
 import { borrarBorrador, LecturaLabor } from "@/components/panel/terreno/lectura";
 import { contextoDeOrden, OrdenLabor } from "@/components/panel/terreno/orden";
-import { Terminado, VistaHistorial, VistaRuta, VistaTareas, type Registro } from "@/components/panel/terreno/vistas";
+import { Terminado, VistaHistorial, VistaRuta, VistaTareas, type OrdenTareas, type Registro } from "@/components/panel/terreno/vistas";
+import { useUbicacionTerreno } from "@/components/panel/terreno/ubicacion";
+import { distanciaM, type Punto } from "@/lib/ubicacion";
 import { MenuTerreno, type UsuarioTerreno } from "@/components/panel/terreno/menu";
 import type { OrdenFila } from "@/lib/ordenes-datos";
 import { textoTipoLabor, type LaborFila } from "@/lib/labores-comun";
@@ -152,6 +154,7 @@ export function LecturaForm({
   const [marcados, setMarcados] = useState<string[]>([]);
   const [rechazadas, setRechazadas] = useState<Rechazada[]>([]);
   const [hojaUbic, setHojaUbic] = useState(false);
+  const [sinUbicacionOk, setSinUbicacionOk] = useState(false);
   const [ubicEstado, setUbicEstado] = useState<Record<string, string>>({});
   const [distancia, setDistancia] = useState<{ socioId: string; metros: number; precision: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -223,7 +226,7 @@ export function LecturaForm({
 
   // Las labores del día, en el orden del recorrido: la lectura de cada socio y, justo después, sus órdenes y labores.
   // Las de socios fuera de la ruta van al final.
-  const tareas = useMemo(() => {
+  const tareasRuta = useMemo(() => {
     const base = (key: string, s: SocioTerreno | undefined, socioId: string, nombre: string) => ({
       key,
       socioId,
@@ -290,6 +293,40 @@ export function LecturaForm({
     const enRuta = new Set(socios.map((s) => s.id));
     return [...socios.flatMap((s) => [lecturaDe(s), ...otras.filter((t) => t.socioId === s.id)]), ...otras.filter((t) => !enRuta.has(t.socioId))];
   }, [socios, socioPorId, ordenes, labores, omitidas, recientes, periodo, estadoPorClave, hechas, fallidas, saltadas]);
+
+  // El orden de la lista: el de la ruta, o por cercanía medida desde donde estaba el teléfono al elegirlo (no se mueve con
+  // cada paso: así la tarea que sigue no salta mientras se camina).
+  const { permiso, aqui, pedir } = useUbicacionTerreno();
+  const [orden, setOrden] = useState<OrdenTareas>("ruta");
+  const [desde, setDesde] = useState<Punto | null>(null);
+  const medirDesdeAqui = () => {
+    if (aqui) setDesde({ lat: aqui.lat, lng: aqui.lng });
+  };
+  // Con un orden por cercanía ya elegido y sin medida todavía, vale la primera posición que llegue.
+  const origen = desde ?? (orden !== "ruta" && aqui ? { lat: aqui.lat, lng: aqui.lng } : null);
+  const elegirOrden = (o: OrdenTareas) => {
+    setOrden(o);
+    if (o === "ruta") return;
+    if (permiso !== "granted") pedir();
+    else medirDesdeAqui();
+  };
+  const distancias = useMemo(() => {
+    const m = new Map<string, number>();
+    if (!origen) return m;
+    for (const t of tareasRuta) if (t.ubicacion) m.set(t.key, distanciaM(origen, t.ubicacion));
+    return m;
+    // `origen` se rearma en cada render; solo importa cuando cambia de lugar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tareasRuta, origen?.lat, origen?.lng]);
+  const tareas = useMemo(() => {
+    if (orden === "ruta" || distancias.size === 0) return tareasRuta;
+    const signo = orden === "cerca" ? 1 : -1;
+    // Las que no tienen ubicación van al final, en su orden de ruta.
+    return tareasRuta
+      .map((t, i) => ({ t, i, d: distancias.get(t.key) }))
+      .sort((a, b) => (a.d === undefined ? 1 : 0) - (b.d === undefined ? 1 : 0) || (a.d !== undefined && b.d !== undefined ? signo * (a.d - b.d) : 0) || a.i - b.i)
+      .map((x) => x.t);
+  }, [tareasRuta, distancias, orden]);
 
   // Primero las urgentes, después lo que sigue en la ruta desde la última cerrada, y al final las saltadas.
   const siguiente = useMemo(() => {
@@ -591,7 +628,7 @@ export function LecturaForm({
           }}
         />)
   );
-  const tareasEl = <VistaTareas tareas={tareas} actual={actual?.key ?? null} onIr={irA} />;
+  const tareasEl = <VistaTareas tareas={tareas} actual={actual?.key ?? null} onIr={irA} orden={orden} onOrden={elegirOrden} distancias={distancias} permiso={permiso} onActualizar={medirDesdeAqui} />;
   const puntosRuta = socios.flatMap((s, i) => {
     if (!s.ubicacion) return [];
     const t = tareas.find((x) => x.key === claveLectura(s.id));
@@ -641,7 +678,22 @@ export function LecturaForm({
           </>
         }
         mapa={
-          // Con señal, el mapa real; sin señal no cargan las imágenes, así que queda el croquis.
+          // Antes del mapa se pide la ubicación (si aún no se decidió), para marcar dónde está quien lo mira.
+          permiso === "prompt" && !sinUbicacionOk ? (
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-[#F3F4FA] px-6 py-8 text-center ring-1 ring-[#ECEAF4]">
+              <span className="grid size-12 place-items-center rounded-full bg-[#ECE8FD] text-primary">
+                <MapPin className="size-6" aria-hidden />
+              </span>
+              <p className="text-base font-bold">Activa tu ubicación</p>
+              <p className="text-[13px] text-muted-foreground">Así ves dónde estás en el mapa y puedes ordenar las tareas por cercanía.</p>
+              <Button type="button" className="w-full rounded-xl" onClick={pedir}>
+                Activar ubicación
+              </Button>
+              <button type="button" onClick={() => setSinUbicacionOk(true)} className="text-[13px] font-semibold text-muted-foreground">
+                Ahora no
+              </button>
+            </div>
+          ) : // Con señal, el mapa real; sin señal no cargan las imágenes, así que queda el croquis.
           enLinea && puntosRuta.length > 0 ? (
             <>
               <MapaRuta

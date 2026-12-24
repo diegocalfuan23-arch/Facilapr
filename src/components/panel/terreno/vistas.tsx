@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CloudOff, CloudUpload, ExternalLink, LoaderCircle, Smartphone } from "lucide-react";
+import { Check, CloudOff, CloudUpload, ExternalLink, LoaderCircle, MapPin, Smartphone } from "lucide-react";
+import { textoDistancia } from "@/lib/ubicacion";
+import type { PermisoUbicacion } from "@/components/panel/terreno/ubicacion";
 import { ORDEN_TIPOS, porHacer, horaDe, TIPOS, type Tarea, type Tipo } from "@/components/panel/terreno/comun";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,7 +30,31 @@ export function Terminado({ enCola, onHistorial }: { enCola: number; onHistorial
 
 /* ───────────── Tareas ───────────── */
 
-export function VistaTareas({ tareas, actual, onIr }: { tareas: Tarea[]; actual: string | null; onIr: (key: string) => void }) {
+export type OrdenTareas = "ruta" | "cerca" | "lejos";
+
+const ETIQUETA_ORDEN: Record<OrdenTareas, string> = { ruta: "Orden de ruta", cerca: "Más cerca primero", lejos: "Más lejos primero" };
+
+export function VistaTareas({
+  tareas,
+  actual,
+  onIr,
+  orden,
+  onOrden,
+  distancias,
+  permiso,
+  onActualizar,
+}: {
+  tareas: Tarea[];
+  actual: string | null;
+  onIr: (key: string) => void;
+  orden: OrdenTareas;
+  onOrden: (o: OrdenTareas) => void;
+  /** Metros desde donde se ordenó hasta cada tarea con ubicación. */
+  distancias: Map<string, number>;
+  permiso: PermisoUbicacion;
+  /** Vuelve a medir desde donde está ahora. */
+  onActualizar: () => void;
+}) {
   const [filtro, setFiltro] = useState<Tipo | "todas">("todas");
   const pendientes = tareas.filter(porHacer);
   const items = pendientes.filter((t) => filtro === "todas" || t.tipo === filtro);
@@ -50,6 +76,7 @@ export function VistaTareas({ tareas, actual, onIr }: { tareas: Tarea[]; actual:
             </span>
             <span className="block truncate text-xs text-muted-foreground">{t.resultado ?? t.contexto ?? `${tipo.label} · ${t.numero ? `N.º ${t.numero}` : t.direccion}`}</span>
           </span>
+          {orden !== "ruta" && distancias.has(t.key) && <span className="flex-none text-xs font-semibold tabular-nums text-muted-foreground">{textoDistancia(distancias.get(t.key)!)}</span>}
           {t.key === actual && <span className="flex-none text-xs font-semibold text-primary">Actual</span>}
         </button>
       </li>
@@ -69,6 +96,19 @@ export function VistaTareas({ tareas, actual, onIr }: { tareas: Tarea[]; actual:
           );
         })}
       </div>
+      <div className="flex flex-none flex-wrap items-center gap-1.5 bg-white px-3 pb-2.5">
+        {(Object.keys(ETIQUETA_ORDEN) as OrdenTareas[]).map((o) => (
+          <button key={o} type="button" aria-pressed={orden === o} onClick={() => onOrden(o)} className={pillFiltro(orden === o)}>
+            {ETIQUETA_ORDEN[o]}
+          </button>
+        ))}
+        {orden !== "ruta" && permiso === "granted" && (
+          <button type="button" onClick={onActualizar} className="flex flex-none items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-primary">
+            <MapPin className="size-3.5" aria-hidden /> Medir desde aquí
+          </button>
+        )}
+      </div>
+      {orden !== "ruta" && permiso === "denied" && <p className="mx-3 mb-1 rounded-xl bg-[#fff1d6] px-3 py-2 text-xs font-medium text-[#8a5a00]">Sin tu ubicación no se puede medir la distancia. Actívala en los ajustes del navegador.</p>}
       <div className="grid gap-2 p-3">
         {urgentes.length > 0 && (
           <section className="rounded-2xl border border-[#f6c7cf] bg-white p-2">
@@ -77,7 +117,7 @@ export function VistaTareas({ tareas, actual, onIr }: { tareas: Tarea[]; actual:
           </section>
         )}
         <section className="rounded-2xl bg-white p-2">
-          <p className="px-2 pt-1 pb-1.5 text-xs font-bold text-muted-foreground">En orden de ruta</p>
+          <p className="px-2 pt-1 pb-1.5 text-xs font-bold text-muted-foreground">{ETIQUETA_ORDEN[orden]}</p>
           {resto.length ? <ul>{resto.map(fila)}</ul> : <p className="px-2 py-3 text-sm text-muted-foreground">No hay más tareas de este tipo.</p>}
         </section>
       </div>
