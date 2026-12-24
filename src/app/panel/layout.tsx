@@ -3,10 +3,11 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { ClipboardList, Droplets } from "lucide-react";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { ordenes, rutas, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
+import { avisosTransferencia, lecturas, mensajesSocio, ordenes, rutas, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import { requireApr } from "@/lib/apr-session";
 import { PanelSidebar } from "@/components/panel/panel-sidebar";
 import { Notificaciones, type Pendiente } from "@/components/panel/notificaciones";
+import { ultimasNotificaciones } from "@/lib/notificaciones";
 import { BuscadorModulos } from "@/components/panel/buscador-modulos";
 import { Logo } from "@/components/marca/logo";
 import { cn } from "@/lib/utils";
@@ -109,6 +110,38 @@ export default async function PanelLayout({
     pendientes.push({ id: "rutas", tipo: "rutas", titulo: plural(n, "ruta por autorizar", "rutas por autorizar"), detalle: "Propuestas de un operador", href: "/panel/rutas" });
   }
 
+  // Más cosas que esperan a la directiva, para la campana (no se muestran en el menú): lecturas por aprobar, mensajes
+  // sin leer y transferencias por revisar. Si una consulta falla, simplemente no aparece.
+  const extras: Pendiente[] = [];
+  const cuenta = async (q: Promise<{ n: number }[]>) => {
+    try {
+      return (await q)[0]?.n ?? 0;
+    } catch {
+      return 0;
+    }
+  };
+  if (rol === "ADMIN" || rol === "SECRETARIO") {
+    const nLecturas = await cuenta(
+      db.select({ n: count() }).from(lecturas).innerJoin(socios, eq(lecturas.socioId, socios.id)).where(and(eq(socios.aprId, apr.id), eq(lecturas.estado, "PENDIENTE")))
+    );
+    if (nLecturas > 0) extras.push({ id: "lecturas", tipo: "lecturas", titulo: `${nLecturas} ${nLecturas === 1 ? "lectura por aprobar" : "lecturas por aprobar"}`, detalle: "Cargadas desde terreno", href: "/panel/lecturas" });
+    if (puede(apr.plan as Plan, "chat")) {
+      const nMensajes = await cuenta(
+        db.select({ n: count() }).from(mensajesSocio).innerJoin(socios, eq(mensajesSocio.socioId, socios.id)).where(and(eq(socios.aprId, apr.id), eq(mensajesSocio.remitente, "SOCIO"), eq(mensajesSocio.leidoPorDirectiva, false)))
+      );
+      if (nMensajes > 0) extras.push({ id: "mensajes", tipo: "mensajes", titulo: `${nMensajes} ${nMensajes === 1 ? "mensaje nuevo" : "mensajes nuevos"}`, detalle: "De socios, sin leer", href: "/panel/conversaciones" });
+    }
+  }
+  if (rol === "ADMIN" || rol === "SECRETARIO" || rol === "TESORERO") {
+    const nTransf = await cuenta(db.select({ n: count() }).from(avisosTransferencia).where(and(eq(avisosTransferencia.aprId, apr.id), eq(avisosTransferencia.estado, "PENDIENTE"))));
+    if (nTransf > 0) extras.push({ id: "transferencias", tipo: "transferencias", titulo: `${nTransf} ${nTransf === 1 ? "transferencia por revisar" : "transferencias por revisar"}`, detalle: "Comprobantes que enviaron los socios", href: "/panel/pagos" });
+  }
+  pendientes.push(...extras);
+
+  // Lo que ya pasó (un pago en línea…), con si esta persona ya lo vio. Lo ven quienes trabajan con los pagos.
+  const verEventos = rol === "ADMIN" || rol === "TESORERO" || rol === "SECRETARIO";
+  const eventos = verEventos ? await ultimasNotificaciones(apr.id, user.id) : [];
+
   return (
     <TooltipProvider>
       {/* Cambia la fuente de todo el panel, también la de los diálogos, que se dibujan fuera de él. Se quita sola al salir del panel. */}
@@ -206,7 +239,7 @@ export default async function PanelLayout({
                 conSubsidios={apr.usaSubsidios}
               />
             )}
-            {(rol === "ADMIN" || rol === "OPERADOR") && <div className={cn(esOperador && "hidden md:block")}><Notificaciones pendientes={pendientes} /></div>}
+            {rol !== "REVISOR" && <div className={cn(esOperador && "hidden md:block")}><Notificaciones pendientes={pendientes} eventos={eventos} /></div>}
           </header>
 
           <div

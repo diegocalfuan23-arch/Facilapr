@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { aprs, boletas, pagos, socios } from "@/lib/db/schema";
 import { recalcularBoleta } from "@/lib/boleta-saldo";
 import { enviarComprobanteAuto } from "@/lib/whatsapp-comprobante";
+import { notificar } from "@/lib/notificaciones";
+import { pesos } from "@/lib/recibo-hoja";
 import { formatearPeriodo, saldo } from "@/lib/boletas";
 import { BASE_SITIO, estadoConexion, modoMp, mpConfigurado, tokenDelComite } from "@/lib/mercadopago";
 
@@ -198,5 +200,8 @@ export async function procesarPagoMp(aprId: string, paymentId: string): Promise<
     if ((e as { code?: string }).code === "23505") return "DUPLICADO";
     throw e;
   }
+  // Aviso en la campana del equipo: no frena el registro del pago si falla.
+  const [quien] = await db.select({ nombre: socios.nombre }).from(socios).where(eq(socios.id, boleta.socioId)).limit(1);
+  await notificar(aprId, { tipo: "PAGO_ONLINE", titulo: `Pago recibido · ${pesos(recibido)}`, detalle: `${quien?.nombre ?? "Un socio"} · Mercado Pago`, href: "/panel/pagos" });
   return "REGISTRADO";
 }

@@ -10,6 +10,7 @@ import {
   jsonb,
   uniqueIndex,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -2394,4 +2395,39 @@ export const evidenciasLectura = pgTable(
     createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
   },
   (table) => [index("EvidenciaLectura_lecturaId_idx").on(table.lecturaId)]
+);
+
+/**
+ * Lo que le pasó al comité y la directiva quiere saber (un pago en línea, por ahora): alimenta la campana del
+ * encabezado. Las cosas que esperan una acción (solicitudes, órdenes…) no se guardan aquí: se cuentan al vuelo.
+ */
+export const notificaciones = pgTable(
+  "Notificacion",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    /** PAGO_ONLINE */
+    tipo: text("tipo").notNull(),
+    titulo: text("titulo").notNull(),
+    detalle: text("detalle"),
+    /** La pantalla a la que lleva, p. ej. /panel/pagos. */
+    href: text("href"),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("Notificacion_aprId_createdAt_idx").on(table.aprId, table.createdAt)]
+);
+
+/** Quién ya abrió o descartó una notificación (cada integrante del equipo la ve por su cuenta). */
+export const notificacionesLeidas = pgTable(
+  "NotificacionLeida",
+  {
+    notificacionId: text("notificacionId")
+      .notNull()
+      .references(() => notificaciones.id, { onDelete: "cascade" }),
+    userId: text("userId").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.notificacionId, table.userId] })]
 );
