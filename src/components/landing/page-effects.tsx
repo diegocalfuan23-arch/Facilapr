@@ -21,8 +21,18 @@ export function PageEffects() {
     );
     document.querySelectorAll("[data-rv]").forEach((e) => io.observe(e));
 
+    // Brillo que sigue al puntero en el botón de vidrio.
+    const onMove = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>(".glass");
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      b.style.setProperty("--x", `${e.clientX - r.left}px`);
+      b.style.setProperty("--y", `${e.clientY - r.top}px`);
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
     return () => {
       io.disconnect();
+      document.removeEventListener("pointermove", onMove);
     };
   }, []);
   return null;
