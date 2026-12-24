@@ -6,6 +6,7 @@ import { aprs, recargasWhatsapp } from "@/lib/db/schema";
 import { exigirSecreto, respuesta } from "@/lib/interno";
 import type { Plan } from "@/lib/planes";
 import { RECARGA_MAXIMA, totalRecarga } from "@/lib/recargas-whatsapp";
+import { notificar } from "@/lib/notificaciones";
 import { cupoWhatsapp } from "@/lib/whatsapp-cupo";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,14 @@ export async function POST(req: NextRequest) {
     console.error("[recargas-whatsapp] no se pudo guardar", e);
     return respuesta(500, { error: "No se pudo guardar la recarga." });
   }
+
+  // El comité se entera en la campana: cuántos mensajes recibió y, si hay, por qué.
+  await notificar(aprId, {
+    tipo: "RECARGA",
+    titulo: `Recibieron ${cantidad.toLocaleString("es-CL")} ${cantidad === 1 ? "mensaje" : "mensajes"} de WhatsApp`,
+    detalle: motivo || (cobro === "CORTESIA" ? "Cortesía de Facilapr" : "Recarga de mensajes automáticos"),
+    href: "/panel/configuracion",
+  });
 
   const cupo = await cupoWhatsapp(aprId, apr.plan as Plan);
   return respuesta(200, { ok: true, total, limite: cupo.limite, usados: cupo.usados });

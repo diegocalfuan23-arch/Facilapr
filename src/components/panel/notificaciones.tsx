@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Banknote, Bell, ClipboardList, Droplets, MessageCircle, Route, Scissors, UserCheck, Wallet, type LucideIcon } from "lucide-react";
+import { Banknote, Bell, ClipboardList, Droplets, Gift, MessageCircle, Route, Scissors, UserCheck, Wallet, type LucideIcon } from "lucide-react";
 import { marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { NotificacionFila } from "@/lib/notificaciones";
@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 /** Lo que espera una acción de quien mira: sale de los mismos números del menú lateral. Se va solo al resolverlo. */
 export type Pendiente = { id: string; tipo: "solicitudes" | "cortes" | "ordenes" | "rutas" | "lecturas" | "mensajes" | "transferencias"; titulo: string; detalle: string; href: string };
 
-const ICONOS: Record<string, LucideIcon> = { solicitudes: UserCheck, cortes: Scissors, ordenes: ClipboardList, rutas: Route, lecturas: Droplets, mensajes: MessageCircle, transferencias: Banknote, PAGO_ONLINE: Wallet };
-const TONOS: Record<string, string> = { PAGO_ONLINE: "bg-[#e8f7ef] text-[#1f9d5c]" };
+const ICONOS: Record<string, LucideIcon> = { solicitudes: UserCheck, cortes: Scissors, ordenes: ClipboardList, rutas: Route, lecturas: Droplets, mensajes: MessageCircle, transferencias: Banknote, PAGO_ONLINE: Wallet, RECARGA: Gift };
+const TONOS: Record<string, string> = { PAGO_ONLINE: "bg-[#e8f7ef] text-[#1f9d5c]", RECARGA: "bg-[#f1eefe] text-[#3A0CE3]" };
 const TONO_BASE = "bg-[#f1eefe] text-primary";
 
 /** «hace 5 min», «hace 3 h», «ayer», «12 dic». */
