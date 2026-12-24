@@ -148,13 +148,20 @@ export async function editarSocio(
 
   const datos = parsed.data;
 
+  const rutNuevo = datos.rut ? normalizarRut(datos.rut) : null;
+
   let editado: boolean;
   try {
+    const [previo] = await db
+      .select({ rut: socios.rut })
+      .from(socios)
+      .where(and(eq(socios.id, socioId), eq(socios.aprId, apr.id)));
+
     const filas = await db
       .update(socios)
       .set({
         nombre: datos.nombre,
-        rut: datos.rut ? normalizarRut(datos.rut) : null,
+        rut: rutNuevo,
         tipo: datos.tipo,
         uso: datos.uso,
         telefono: telefonoOpcional(datos.telefono),
@@ -172,6 +179,23 @@ export async function editarSocio(
       .where(and(eq(socios.id, socioId), eq(socios.aprId, apr.id)))
       .returning({ id: socios.id });
     editado = filas.length > 0;
+
+    // Cada boleta guarda el RUT del día en que se emitió. Si se corrige el RUT del socio, las que aún se cobran lo
+    // siguen: sin esto la misma persona queda con boletas a nombre de RUT distintos. Las pagadas y las que ya tienen
+    // boleta electrónica del SII se dejan como salieron.
+    if (editado && previo?.rut && previo.rut !== rutNuevo) {
+      await db
+        .update(boletas)
+        .set({ titularRut: rutNuevo })
+        .where(
+          and(
+            eq(boletas.socioId, socioId),
+            eq(boletas.titularRut, previo.rut),
+            inArray(boletas.estado, ["PENDIENTE", "VENCIDA"]),
+            sql`not exists (select 1 from "SiiDocumento" d where d."boletaId" = ${boletas.id} and d."estado" <> 'ANULADA')`
+          )
+        );
+    }
   } catch (error) {
     const mensaje = textoErrorPg(error);
 
