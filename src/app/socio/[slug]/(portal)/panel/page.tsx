@@ -111,7 +111,7 @@ export default async function ResumenSocioPage({ params }: Props) {
           <p className="mt-1 text-[0.88rem] text-[#5B5970]">
             Cuando regularices tu situación, pide que te lo repongan desde{" "}
             <Link href={`${base}/solicitudes`} className="font-medium text-[#2A07A8] hover:underline">
-              Solicitudes
+              Órdenes
             </Link>
             .
           </p>

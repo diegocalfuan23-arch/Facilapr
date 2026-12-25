@@ -10,7 +10,7 @@ const ITEMS = [
   { clave: "resumen", sufijo: "", texto: "Inicio", Icono: Home },
   { clave: "boletas", sufijo: "/boletas", texto: "Boletas", Icono: FileText },
   { clave: "pagos", sufijo: "/pagos", texto: "Pagos", Icono: Wallet },
-  { clave: "solicitudes", sufijo: "/solicitudes", texto: "Solicitudes", Icono: LifeBuoy },
+  { clave: "solicitudes", sufijo: "/solicitudes", texto: "Órdenes", Icono: LifeBuoy },
 ] as const;
 
 /**

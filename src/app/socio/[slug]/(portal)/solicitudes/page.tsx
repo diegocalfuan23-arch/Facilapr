@@ -9,7 +9,7 @@ import { SolicitudesSocio } from "@/components/socio/solicitudes-socio";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const metadata: Metadata = { title: "Mis solicitudes" };
+export const metadata: Metadata = { title: "Mis órdenes" };
 
 export default async function SolicitudesSocioPage({ params }: Props) {
   const { slug } = await params;
@@ -29,7 +29,7 @@ export default async function SolicitudesSocioPage({ params }: Props) {
   return (
     <>
       <TituloPantalla
-        titulo="Tus solicitudes"
+        titulo="Tus órdenes"
         descripcion="Reclamos, reparaciones, reposición del servicio o baja."
       />
       <SolicitudesSocio

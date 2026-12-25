@@ -79,13 +79,13 @@ export function SolicitudesSocio({
       <div className="mb-5 flex justify-end">
         <Button onClick={() => setAbierto(true)}>
           <Plus />
-          Nueva solicitud
+          Nueva orden
         </Button>
       </div>
 
       {solicitudes.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-[0.9rem] text-muted-foreground">
-          Todavía no has hecho ninguna solicitud.
+          Todavía no tienes órdenes.
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border/60 rounded-xl border border-border/60 bg-card">
@@ -153,7 +153,7 @@ function NuevaSolicitud({
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[460px]">
         <DialogHeader>
-          <DialogTitle>Nueva solicitud</DialogTitle>
+          <DialogTitle>Nueva orden</DialogTitle>
           <DialogDescription>El comité la revisa y te responde aquí mismo.</DialogDescription>
         </DialogHeader>
 
@@ -234,7 +234,7 @@ function NuevaSolicitud({
                 setError(null);
                 const r = await crearSolicitudSocio(slug, arranqueId, tipo, detalle);
                 if (r.ok) {
-                  toast.success("Solicitud enviada");
+                  toast.success("Orden enviada");
                   onCerrar();
                 } else {
                   setError(r.error);

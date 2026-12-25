@@ -56,7 +56,7 @@ export async function crearSolicitudSocio(
     columns: { id: true },
   });
   if (abierta && tipo !== "RECLAMO") {
-    return { ok: false, error: "Ya tienes una solicitud de ese tipo en curso." };
+    return { ok: false, error: "Ya tienes una orden de ese tipo en curso." };
   }
 
   await db.insert(ordenes).values({
