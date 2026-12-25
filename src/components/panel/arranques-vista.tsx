@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Gauge, Info, Loader2, Map as MapIcon, MapPin, Pencil, Plus, Search, Trash2, UserRound, X } from "lucide-react";
 import { cambiarTitular, crearArranque, editarArranque, quitarArranque, ubicarArranque, type ResultadoArranques } from "@/app/panel/arranques/actions";
+import { UbicarDialog } from "@/components/panel/ubicar-dialog";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useConfirmar } from "@/components/ui/confirmar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ const ubicado = (a: ArranqueDePersona) => a.lat !== null && a.lng !== null;
 const primero = (n: string) => n.split(" ")[0];
 
 /* ───────── Ficha del titular ───────── */
-function Ficha({ p, ivaComite, ocupado, onAgregar, onEditar, onTransferir, onUbicar, onCerrar }: { p: PersonaConArranques; ivaComite: boolean; ocupado: boolean; onAgregar: () => void; onEditar: (a: ArranqueDePersona) => void; onTransferir: (a: ArranqueDePersona) => void; onUbicar: (a: ArranqueDePersona, punto: Punto) => void; onCerrar?: () => void }) {
+function Ficha({ p, ivaComite, ocupado, onAgregar, onEditar, onTransferir, onUbicar, onBuscarLugar, onCerrar }: { p: PersonaConArranques; ivaComite: boolean; ocupado: boolean; onAgregar: () => void; onEditar: (a: ArranqueDePersona) => void; onTransferir: (a: ArranqueDePersona) => void; onUbicar: (a: ArranqueDePersona, punto: Punto) => void; onBuscarLugar: (a: ArranqueDePersona) => void; onCerrar?: () => void }) {
   const [abierto, setAbierto] = useState<string | null>(p.arranques[0]?.id ?? null);
   const n = p.arranques.length;
   const socio = p.tipo === "SOCIO";
@@ -116,6 +117,10 @@ function Ficha({ p, ivaComite, ocupado, onAgregar, onEditar, onTransferir, onUbi
                       <MapaArranque punto={punto} editable={!punto && !ocupado} onElegir={(x) => onUbicar(a, x)} alto={140} />
                       {!punto && <span className="pointer-events-none absolute bottom-2 left-2 z-[500] rounded-lg bg-white/90 px-2 py-1 text-[11.5px] font-medium text-[#3F3B58] shadow-sm">Toca el mapa para ubicarlo</span>}
                     </div>
+                    <button type="button" disabled={ocupado} onClick={() => onBuscarLugar(a)} className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold disabled:opacity-60 ${punto ? "ring-1 ring-[#E7E5F0] hover:bg-[#F7F6FB]" : "bg-[#EEEAFF] text-[#3A0CE3] hover:bg-[#E4DEFF]"}`}>
+                      {punto ? <MapPin className="size-3.5" /> : <Search className="size-3.5" />}
+                      {punto ? "Cambiar ubicación" : "Buscar lugar"}
+                    </button>
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" onClick={() => onEditar(a)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold ring-1 ring-[#E7E5F0] hover:bg-[#F7F6FB]">
                         <Pencil className="size-3.5" />
@@ -442,6 +447,7 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
   const [pag, setPag] = useState(0);
   const [movil, setMovil] = useState(false);
   const [modal, setModal] = useState<ModalAbierto>(null);
+  const [ubicando, setUbicando] = useState<{ a: ArranqueDePersona; p: PersonaConArranques } | null>(null);
   const [aviso, setAviso] = useState("");
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -486,10 +492,20 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
 
   function ubicar(a: ArranqueDePersona, punto: Punto) {
     iniciar(async () => {
-      const r = await ubicarArranque(a.id, punto);
-      if (r.ok) refrescar();
+      const r = await ubicarArranque(a.id, punto).catch(() => ({ ok: false as const, error: "No pudimos guardar. Revisa la conexión." }));
+      if (r.ok) {
+        setUbicando(null);
+        refrescar();
+      }
       avisar(r.ok ? (r.mensaje ?? "Arranque ubicado") : r.error);
     });
+  }
+
+  /** Dónde abrir el mapa de uno sin punto: junto a otro de su sector o, si no hay, a cualquiera del comité. */
+  function cercaDe(a: ArranqueDePersona): Punto | undefined {
+    const otros = todos.map((x) => x.a).filter((x) => x.id !== a.id && ubicado(x));
+    const otro = (a.sector ? otros.find((x) => x.sector === a.sector) : undefined) ?? otros[0];
+    return otro ? { lat: otro.lat as number, lng: otro.lng as number } : undefined;
   }
 
   async function quitar(a: ArranqueDePersona) {
@@ -516,6 +532,7 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
         onEditar={(a) => setModal({ tipo: "editar", a })}
         onTransferir={(a) => setModal({ tipo: "transferir", a, dueno: actual })}
         onUbicar={ubicar}
+        onBuscarLugar={(a) => setUbicando({ a, p: actual })}
       />
     );
 
@@ -696,10 +713,17 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
                               Ubicado
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-amber-700">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUbicando({ a, p });
+                              }}
+                              className="-mx-2 inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12.5px] font-medium text-amber-700 hover:bg-amber-50"
+                            >
                               <MapPin className="size-3.5" />
                               Ubicar
-                            </span>
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -760,6 +784,15 @@ export function ArranquesVista({ personas: iniciales, siguiente: siguienteInicia
         <Modal titulo={`Cambiar titular del arranque N.º ${num(modal.a)}`} onCerrar={cerrarModal}>
           <Transferir a={modal.a} dueno={modal.dueno} personas={personas} onCerrar={cerrarModal} onListo={listo} />
         </Modal>
+      )}
+      {ubicando && (
+        <UbicarDialog
+          titulo={`Ubicar arranque N.º ${num(ubicando.a)} · ${ubicando.p.nombre}`}
+          socio={{ id: ubicando.a.id, nombre: ubicando.p.nombre, punto: ubicado(ubicando.a) ? { lat: ubicando.a.lat as number, lng: ubicando.a.lng as number } : undefined }}
+          cerca={cercaDe(ubicando.a)}
+          onCerrar={() => setUbicando(null)}
+          onGuardar={(x) => ubicar(ubicando.a, { lat: x.lat, lng: x.lng })}
+        />
       )}
       {dialogo}
 

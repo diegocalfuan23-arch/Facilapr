@@ -23,11 +23,14 @@ const PRECISION_A_MANO_M = 10;
 /** Marcar dónde queda un socio sin estar ahí: buscando el lugar, pegando un enlace o tocando el mapa. */
 export function UbicarDialog({
   socio,
+  titulo,
   cerca,
   onCerrar,
   onGuardar,
 }: {
   socio: { id: string; nombre: string; punto?: Punto };
+  /** En vez de «Ubicar a …». */
+  titulo?: string;
   /** Alrededor de dónde abrir el mapa si el socio todavía no tiene punto. */
   cerca?: Punto;
   onCerrar: () => void;
@@ -93,7 +96,7 @@ export function UbicarDialog({
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="max-h-[94dvh] gap-4 overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="pr-8">Ubicar a {socio.nombre}</DialogTitle>
+          <DialogTitle className="pr-8">{titulo ?? `Ubicar a ${socio.nombre}`}</DialogTitle>
         </DialogHeader>
         <form onSubmit={buscar} className="flex gap-2">
           <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Lugar, coordenadas o enlace de mapa" aria-label="Buscar ubicación" className="h-10" />
