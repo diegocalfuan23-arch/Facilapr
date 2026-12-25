@@ -229,7 +229,7 @@ export function OtraPantalla({ texto, href, enlace }: { texto: string; href: str
   return (
     <p className="mt-7 text-center text-[14.5px] text-[#6f6b8f]">
       {texto}{" "}
-      <Link href={href} className="font-semibold text-[#3A0CE3] underline-offset-4 hover:underline">
+      <Link href={href} prefetch className="font-semibold text-[#3A0CE3] underline-offset-4 hover:underline">
         {enlace}
       </Link>
     </p>
@@ -261,7 +261,7 @@ export function Enviado({ icono: Icono, titulo, texto, pasos, volver }: { icono:
         ))}
       </ol>
 
-      <Link href={volver} className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] border border-[#e6e4f1] bg-white text-base font-semibold text-[#2a2745] transition-colors hover:border-[#cfcbe6] hover:bg-[#faf9ff]">
+      <Link href={volver} prefetch className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] border border-[#e6e4f1] bg-white text-base font-semibold text-[#2a2745] transition-colors hover:border-[#cfcbe6] hover:bg-[#faf9ff]">
         <ArrowLeft className="size-[18px]" />
         Volver a entrar
       </Link>

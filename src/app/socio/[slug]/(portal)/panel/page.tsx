@@ -36,11 +36,13 @@ export default async function ResumenSocioPage({ params }: Props) {
   const { slug } = await params;
   const { socio } = await requireSocio(slug);
   const base = await basePortal(slug);
-  const { cuentas, lista } = await boletasDelPortal(socio);
-  const cortados = cortadosActuales(await ordenesDeSocios(cuentas.map((c) => c.id)));
-  const pagos = await pagosDelPortal(lista);
-  const comunicados = await listarComunicados(socio.aprId, 10, 45);
-  const pagoEnLinea = await pagoEnLineaActivo(socio.apr);
+  const [{ cuentas, lista }, comunicados, pagoEnLinea] = await Promise.all([
+    boletasDelPortal(socio),
+    listarComunicados(socio.aprId, 10, 45),
+    pagoEnLineaActivo(socio.apr),
+  ]);
+  const [ordenesSocio, pagos] = await Promise.all([ordenesDeSocios(cuentas.map((c) => c.id)), pagosDelPortal(lista)]);
+  const cortados = cortadosActuales(ordenesSocio);
 
   const ahora = instante();
   const hoy = DIA.format(new Date(ahora));

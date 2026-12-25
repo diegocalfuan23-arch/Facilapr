@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -14,8 +15,10 @@ import { basePortal } from "@/lib/portal-socio";
  * `slugEsperado` viene del subdominio (ver src/proxy.ts): un socio de
  * pitrelahue no puede usar su sesión para entrar al panel de otro comité
  * aunque de alguna forma consiguiera la cookie.
+ *
+ * Con cache(): el marco y la página la piden en la misma visita y se consulta una sola vez.
  */
-export async function requireSocio(slugEsperado: string) {
+export const requireSocio = cache(async (slugEsperado: string) => {
   const session = await auth.api.getSession({ headers: await headers() });
   const base = await basePortal(slugEsperado);
 
@@ -33,23 +36,23 @@ export async function requireSocio(slugEsperado: string) {
   }
 
   return { user: session.user, socio };
-}
+});
 
 /**
  * Todas las cuentas (arranques) de la misma persona dentro del comité: las que
  * comparten su RUT. Quien tiene dos medidores entra una sola vez y ve las
  * boletas de los dos. Sin RUT, solo la suya.
  */
-export async function cuentasDelSocio(socio: {
+export const cuentasDelSocio = cache(async (socio: {
   id: string;
   nombre: string;
   aprId: string;
   rut: string | null;
-}) {
+}) => {
   if (!socio.rut) return [{ id: socio.id, nombre: socio.nombre }];
 
   return db.query.socios.findMany({
     where: and(eq(socios.aprId, socio.aprId), eq(socios.rut, socio.rut)),
     columns: { id: true, nombre: true },
   });
-}
+});

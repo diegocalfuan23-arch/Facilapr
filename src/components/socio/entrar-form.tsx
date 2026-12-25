@@ -73,7 +73,7 @@ export function EntrarSocioForm({ slug, base }: { slug: string; base: string }) 
               error={errores.clave}
             />
             <p className="mt-2 text-right">
-              <Link href={`${base}/no-puedo-entrar`} className="text-[13.5px] font-semibold text-[#3A0CE3] underline-offset-4 hover:underline">
+              <Link href={`${base}/no-puedo-entrar`} prefetch className="text-[13.5px] font-semibold text-[#3A0CE3] underline-offset-4 hover:underline">
                 ¿Olvidaste tu clave?
               </Link>
             </p>
