@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { avisosTransferencia, lecturas, mensajesSocio, ordenes, rutas, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import type { Pendiente } from "@/components/panel/notificaciones";
 import { ultimasNotificaciones, type NotificacionFila } from "@/lib/notificaciones";
+import { ordenesDelComite } from "@/lib/ordenes-datos";
 import { puede, type Plan } from "@/lib/planes";
 
 export type Rol = "ADMIN" | "OPERADOR" | "TESORERO" | "REVISOR" | "SECRETARIO";
@@ -31,7 +32,9 @@ export async function datosCampana({ apr, rol, userId }: { apr: { id: string; pl
           inArray(ordenes.estado, esOperador ? ["EN_TRAMITE"] : ["SOLICITADA", "POR_CONFIRMAR"])
         )
       );
-    insignias[esOperador ? "/panel/ordenes" : "/panel/cortes"] = f?.n ?? 0;
+    // Al operador no se le cuentan las que le tocan a otro.
+    const ajenas = esOperador && f?.n ? (await ordenesDelComite(apr.id, ["EN_TRAMITE"])).filter((o) => o.operadorId && o.operadorId !== userId).length : 0;
+    insignias[esOperador ? "/panel/ordenes" : "/panel/cortes"] = Math.max(0, (f?.n ?? 0) - ajenas);
   } catch {
     // Sin número en el menú.
   }

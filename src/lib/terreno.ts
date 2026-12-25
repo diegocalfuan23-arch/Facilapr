@@ -156,7 +156,8 @@ export async function datosModoTerreno(usuario: { id: string; name: string; rol?
 
   return {
     ...datos,
-    ordenes: enTramite.filter((o) => ["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"].includes(o.tipo)),
+    // Al operador no se le mezclan en su recorrido las que le tocan a otro.
+    ordenes: enTramite.filter((o) => ["CORTE", "REPOSICION", "REPARACION", "REVISION", "CAMBIO_MEDIDOR"].includes(o.tipo) && (rol !== "OPERADOR" || !o.operadorId || o.operadorId === usuario.id)),
     labores: labores.filter((l) => l.estado !== "HECHA" && l.rutas.length > 0).sort((a, b) => a.fecha.localeCompare(b.fecha)),
     ejecutadas: ejecutadas.map((o) => ({ id: o.id, tipo: o.tipo, nota: o.nota, nombre: o.nombre, cuando: o.ejecutada!.getTime() })),
     usuario: { nombre: usuario.name, rol, comite: apr.nombre },

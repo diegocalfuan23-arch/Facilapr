@@ -27,6 +27,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  UserRound,
   Wallet,
   Wrench,
   X,
@@ -34,6 +35,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  asignarOperador,
   cancelarOrden,
   darDeAlta,
   editarNotaOrden,
@@ -85,6 +87,7 @@ import {
 } from "@/lib/whatsapp";
 import { SituacionSocioDialog } from "@/components/panel/situacion-socio-dialog";
 import { EvidenciaDialog } from "@/components/panel/evidencia-dialog";
+import { OperadorSelect, type Operador } from "@/components/panel/operador-select";
 import { NuevaOrdenDialog } from "@/components/panel/nueva-orden-dialog";
 import { LaborDialog } from "@/components/panel/labor-dialog";
 import { CamposLaborReparacion, datosDeLaborReparacion, laborReparacionInicial } from "@/components/panel/labor-reparacion-campos";
@@ -200,6 +203,7 @@ export function CortesPanel({
   conLabores,
   insumos,
   responsables,
+  operadores,
   repactaciones,
   sociosConDeuda,
   socios,
@@ -215,6 +219,8 @@ export function CortesPanel({
   conLabores: boolean;
   insumos: Insumo[];
   responsables: string[];
+  /** A quién se le puede asignar una orden. Vacío mientras no se pueda asignar. */
+  operadores: Operador[];
   /** Los acuerdos de pago con socios morosos, y con quién se puede hacer uno nuevo. */
   repactaciones: RepactacionFila[];
   sociosConDeuda: SocioConDeuda[];
@@ -241,6 +247,7 @@ export function CortesPanel({
   const [avisando, setAvisando] = useState<MorosoFila | null>(null);
   const [ordenPara, setOrdenPara] = useState<{ fila: Pick<Fila, "socioId" | "nombre" | "dir" | "deuda">; tipo: TipoCampo; moroso?: MorosoFila } | null>(null);
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
+  const [asignando, setAsignando] = useState<OrdenFila | null>(null);
   const [viendo, setViendo] = useState<OrdenFila | null>(null);
   const [laborDe, setLaborDe] = useState<OrdenFila | null>(null);
   const [notaDe, setNotaDe] = useState<OrdenFila | null>(null);
@@ -417,7 +424,7 @@ export function CortesPanel({
       principal = { label: "Dar de alta", icono: Check, run: () => ejecutar(() => darDeAlta(o.id), "Orden dada de alta") };
       secundarias = [{ label: "Pedir otra foto", icono: Camera, run: () => ejecutar(() => pedirOtraEvidencia(o.id), "La orden vuelve al operador") }, cancelar];
     } else if (tab === "terreno") {
-      estado = { t: "Esperando foto", tono: "info", sub: o.laborNumero ? `Labor L-${o.laborNumero}` : `Pedida el ${dia(o.creada)}` };
+      estado = { t: "Esperando foto", tono: "info", sub: o.operadorNombre ? `Operador ${o.operadorNombre}` : o.laborNumero ? `Labor L-${o.laborNumero}` : `Pedida el ${dia(o.creada)}` };
       principal = {
         label: "Avisar operador",
         icono: BellRing,
@@ -433,6 +440,7 @@ export function CortesPanel({
       };
       secundarias = [
         { label: "Subir foto manual", icono: Camera, run: () => setEjecutando(o) },
+        ...(operadores.length > 0 ? [{ label: o.operadorId ? "Reasignar operador" : "Asignar operador", icono: UserRound, run: () => setAsignando(o) }] : []),
         ...(o.tipo === "REPARACION" && conLabores && !o.laborId ? [{ label: "Crear labor", icono: Hammer, run: () => setLaborDe(o) }] : []),
         { label: "Editar", icono: Pencil, run: () => editarOrden(o) },
         cancelar,
@@ -717,6 +725,7 @@ export function CortesPanel({
           titulo="Nueva orden"
           descripcion="El operador la recibe en su app."
           laborDe={conLabores ? { insumos, responsables } : undefined}
+          operadores={operadores}
           onCerrar={() => setCreando(false)}
         />
       )}
@@ -735,6 +744,7 @@ export function CortesPanel({
                 ? "Reposición del servicio."
                 : undefined
           }
+          operadores={operadores}
           onCerrar={() => setOrdenPara(null)}
         />
       )}
@@ -795,11 +805,24 @@ export function CortesPanel({
         />
       )}
 
+      {asignando && (
+        <AsignarDialog
+          orden={asignando}
+          operadores={operadores}
+          onCerrar={() => setAsignando(null)}
+          onGuardar={(operadorId) => {
+            const id = asignando.id;
+            setAsignando(null);
+            ejecutar(() => asignarOperador(id, operadorId), operadorId ? "Operador asignado" : "La puede hacer cualquiera");
+          }}
+        />
+      )}
+
       {viendo && <SituacionSocioDialog ordenId={viendo.id} titulo={viendo.socioNombre} onCerrar={() => setViendo(null)} />}
 
       {dialogo}
 
-      {resolviendo && <ResolverDialog orden={resolviendo.orden} aprobar={resolviendo.aprobar} laborDe={conLabores ? { insumos, responsables } : undefined} onCerrar={() => setResolviendo(null)} />}
+      {resolviendo && <ResolverDialog orden={resolviendo.orden} aprobar={resolviendo.aprobar} operadores={operadores} laborDe={conLabores ? { insumos, responsables } : undefined} onCerrar={() => setResolviendo(null)} />}
 
       {ejecutando && (
         <EvidenciaDialog
@@ -1150,16 +1173,19 @@ function ResolverDialog({
   orden,
   aprobar,
   laborDe,
+  operadores,
   onCerrar,
 }: {
   orden: OrdenFila;
   aprobar: boolean;
   /** Al aprobar una reparación se piden además los datos de su labor. */
   laborDe?: { insumos: Insumo[]; responsables: string[] };
+  operadores: Operador[];
   onCerrar: () => void;
 }) {
   const [respuesta, setRespuesta] = useState("");
   const [labor, setLabor] = useState(laborReparacionInicial);
+  const [operadorId, setOperadorId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   // Solo para bajas: lo que debe hoy el arranque, y si la directiva ya lo vio.
@@ -1181,6 +1207,8 @@ function ResolverDialog({
   }, [orden.tipo, orden.socioId, aprobar]);
 
   const conDeuda = baja && aprobar && (deuda ?? 0) > 0;
+  // Solo lo que va a terreno se asigna; en una reparación con labor, manda su responsable.
+  const asignable = aprobar && !reclamo && !baja && !reanudacion && !(orden.tipo === "REPARACION" && laborDe) && operadores.length > 0;
   const pideTexto = reclamo || !aprobar || baja || reanudacion;
 
   const titulo = !aprobar
@@ -1236,6 +1264,7 @@ function ResolverDialog({
             </div>
           )}
           {aprobar && orden.tipo === "REPARACION" && laborDe ? <CamposLaborReparacion valor={labor} onCambio={setLabor} insumos={laborDe.insumos} responsables={laborDe.responsables} /> : null}
+          {asignable ? <OperadorSelect operadores={operadores} valor={operadorId} onCambio={setOperadorId} /> : null}
           {conDeuda && (
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-[0.84rem]">
               <input
@@ -1265,7 +1294,7 @@ function ResolverDialog({
             onClick={() =>
               iniciar(async () => {
                 setError(null);
-                const r = await resolverSolicitud(orden.id, aprobar, respuesta, confirmaDeuda, aprobar && orden.tipo === "REPARACION" && laborDe ? datosDeLaborReparacion(labor) : undefined);
+                const r = await resolverSolicitud(orden.id, aprobar, respuesta, confirmaDeuda, aprobar && orden.tipo === "REPARACION" && laborDe ? datosDeLaborReparacion(labor) : undefined, operadorId);
                 if (r.ok) {
                   toast.success(aprobar ? "Listo" : "Solicitud rechazada");
                   onCerrar();
@@ -1299,6 +1328,30 @@ function NotaOrdenDialog({ orden, onCerrar, onGuardar }: { orden: OrdenFila; onC
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancelar</DialogClose>
           <Button onClick={() => onGuardar(detalle)}>Guardar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Elegir quién hace una orden que ya está en terreno. */
+function AsignarDialog({ orden, operadores, onCerrar, onGuardar }: { orden: OrdenFila; operadores: Operador[]; onCerrar: () => void; onGuardar: (operadorId: string | null) => void }) {
+  const [operadorId, setOperadorId] = useState(orden.operadorId);
+  return (
+    <Dialog open onOpenChange={(v) => !v && onCerrar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{orden.operadorId ? "Reasignar operador" : "Asignar operador"}</DialogTitle>
+          <DialogDescription>
+            {TIPOS_ORDEN[orden.tipo].texto} · {orden.socioNombre}
+          </DialogDescription>
+        </DialogHeader>
+        <OperadorSelect operadores={operadores} valor={operadorId} onCambio={setOperadorId} />
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancelar</DialogClose>
+          <Button disabled={operadorId === orden.operadorId} onClick={() => onGuardar(operadorId)}>
+            Guardar
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

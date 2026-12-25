@@ -2491,3 +2491,19 @@ export const recargasWhatsapp = pgTable(
   },
   (table) => [index("RecargaWhatsapp_aprId_idx").on(table.aprId)]
 );
+
+/** A qué operador le toca una orden de terreno. Sin fila, la puede hacer cualquiera. */
+export const asignacionesOrden = pgTable(
+  "AsignacionOrden",
+  {
+    ordenId: text("ordenId")
+      .primaryKey()
+      .references(() => ordenes.id, { onDelete: "cascade" }),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    operadorId: text("operadorId").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [index("AsignacionOrden_aprId_idx").on(table.aprId)]
+);

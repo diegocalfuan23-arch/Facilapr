@@ -29,7 +29,7 @@ export function OrdenesTecnico({
 }) {
   const cliente = useQueryClient();
   const { data } = useQuery({ queryKey: ["ordenes"], queryFn: () => consultarOrdenes(), initialData: inicial, refetchInterval: INTERVALO_RAPIDO });
-  const { pendientes, esperandoAlta } = data;
+  const { pendientes, esperandoAlta, yo } = data;
   const alCerrar = () => void cliente.invalidateQueries({ queryKey: ["ordenes"] });
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
@@ -83,9 +83,10 @@ export function OrdenesTecnico({
               {o.detalle && <p className="text-[0.86rem] text-muted-foreground">{o.detalle}</p>}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[0.76rem] text-muted-foreground">
+                  {o.operadorId ? <span className={o.operadorId === yo ? "font-semibold text-primary" : "font-semibold"}>{o.operadorId === yo ? "Para ti" : `De ${o.operadorNombre}`} · </span> : null}
                   Pedida el {fecha.format(new Date(o.creada))}
                 </span>
-                <Button onClick={() => setEjecutando(o)}>
+                <Button variant={o.operadorId && o.operadorId !== yo ? "outline" : "default"} onClick={() => setEjecutando(o)}>
                   <Camera />
                   Subir evidencia
                 </Button>

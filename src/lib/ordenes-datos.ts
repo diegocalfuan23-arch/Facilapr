@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { avisosCorte, boletas, ordenes, repactaciones, socios } from "@/lib/db/schema";
+import { user as userTable } from "@/lib/db/auth-schema";
+import { asignacionesOrden, avisosCorte, boletas, ordenes, repactaciones, socios } from "@/lib/db/schema";
 import { seguimientoRepactacion } from "@/lib/repactaciones";
 import type { EstadoOrden, TipoOrden } from "@/lib/ordenes";
 
@@ -28,6 +29,9 @@ export type OrdenFila = {
   /** La labor creada para esta orden (reparaciones), si la hay. */
   laborId: string | null;
   laborNumero: number | null;
+  /** A quién se le asignó; null si la puede hacer cualquiera. */
+  operadorId: string | null;
+  operadorNombre: string | null;
 };
 
 export type MorosoFila = {
@@ -76,6 +80,23 @@ export async function acuerdosActivosPorSocio(aprId: string): Promise<Map<string
   return new Map(filas.map((f) => [f.socioId, seguimientoRepactacion(f, f.pagado).atraso]));
 }
 
+/**
+ * El operador a cargo de cada orden del comité. Si el operador ya no está activo, la orden vuelve a ser de cualquiera.
+ * Sin la tabla todavía, ninguna tiene.
+ */
+async function operadorPorOrden(aprId: string): Promise<Map<string, { id: string; nombre: string }>> {
+  try {
+    const filas = await db
+      .select({ ordenId: asignacionesOrden.ordenId, id: userTable.id, nombre: userTable.name })
+      .from(asignacionesOrden)
+      .innerJoin(userTable, and(eq(userTable.id, asignacionesOrden.operadorId), eq(userTable.rol, "OPERADOR"), eq(userTable.aprId, aprId)))
+      .where(eq(asignacionesOrden.aprId, aprId));
+    return new Map(filas.map((f) => [f.ordenId, { id: f.id, nombre: f.nombre }]));
+  } catch {
+    return new Map();
+  }
+}
+
 /** Las órdenes del comité, de la más nueva a la más antigua. */
 export async function ordenesDelComite(aprId: string, estados?: EstadoOrden[]): Promise<OrdenFila[]> {
   const filas = await db
@@ -109,9 +130,12 @@ export async function ordenesDelComite(aprId: string, estados?: EstadoOrden[]): 
     )
     .orderBy(desc(ordenes.createdAt))
     .limit(300);
+  const operadores = await operadorPorOrden(aprId);
 
   return filas.map((f) => ({
     ...f,
+    operadorId: operadores.get(f.id)?.id ?? null,
+    operadorNombre: operadores.get(f.id)?.nombre ?? null,
     tipo: f.tipo as TipoOrden,
     estado: f.estado as EstadoOrden,
     creada: f.creada.toISOString(),
@@ -247,6 +271,8 @@ export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & 
     tieneFoto: false,
     laborId: null,
     laborNumero: null,
+    operadorId: null,
+    operadorNombre: null,
     // En reclamos y bajas, la nota es la respuesta de la directiva.
     respuesta: f.nota,
   }));

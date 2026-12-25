@@ -9,7 +9,8 @@ import { MAX_FOTO_BASE64, type TipoCampo } from "@/lib/ordenes";
 import { ordenesDelComite, type OrdenFila } from "@/lib/ordenes-datos";
 import { anteriorDelSocio } from "@/lib/lectura-anterior";
 import { crearLaborDeReparacion, limpiarDatosLabor } from "@/lib/labor-orden";
-import type { Plan } from "@/lib/planes";
+import { asignarSegunResponsable, guardarAsignacion, responsableDeLaLabor } from "@/lib/asignacion-ordenes";
+import { puede, type Plan } from "@/lib/planes";
 import { enviarPlantilla, envioAutomaticoActivo } from "@/lib/whatsapp-api";
 import { parametrosAvisoCorteApi } from "@/lib/whatsapp";
 import { plantillaAvisoCorteActiva } from "@/lib/whatsapp-plantillas-activas";
@@ -18,13 +19,16 @@ import { cupoWhatsapp, MENSAJE_SIN_CUPO } from "@/lib/whatsapp-cupo";
 
 export type ResultadoOrden = { ok: true } | { ok: false; error: string };
 
-export type DatosOrdenes = { pendientes: OrdenFila[]; esperandoAlta: number };
+/** `yo`: quien mira, para separar sus órdenes de las de otro operador. */
+export type DatosOrdenes = { pendientes: OrdenFila[]; esperandoAlta: number; yo: string };
 
 /** Lo que muestra la pantalla Órdenes; se vuelve a pedir después de cada cambio, sin recargar la página. */
 export async function consultarOrdenes(): Promise<DatosOrdenes> {
-  const { apr } = await requireApr();
+  const { user, apr } = await requireApr();
   const abiertas = await ordenesDelComite(apr.id, ["EN_TRAMITE", "POR_CONFIRMAR"]);
-  return { pendientes: abiertas.filter((o) => o.estado === "EN_TRAMITE"), esperandoAlta: abiertas.filter((o) => o.estado === "POR_CONFIRMAR").length };
+  // Primero las suyas, después las de cualquiera y al final las que le tocan a otro.
+  const turno = (o: OrdenFila) => (o.operadorId === user.id ? 0 : o.operadorId ? 2 : 1);
+  return { yo: user.id, pendientes: abiertas.filter((o) => o.estado === "EN_TRAMITE").sort((a, b) => turno(a) - turno(b)), esperandoAlta: abiertas.filter((o) => o.estado === "POR_CONFIRMAR").length };
 }
 
 const ABIERTAS = ["SOLICITADA", "EN_TRAMITE", "POR_CONFIRMAR"];
@@ -34,6 +38,12 @@ const PEDIBLES: Exclude<TipoCampo, "CORTE">[] = ["REPOSICION", "REPARACION", "RE
 function refrescar() {
   revalidatePath("/panel/cortes");
   revalidatePath("/panel/ordenes");
+}
+
+/** A quién le toca una orden que pasa a terreno: el responsable de su labor si la lleva, o el operador elegido. */
+async function asignarNueva(apr: { id: string; plan: string }, ordenId: string, tipo: string, operadorId: string | null, laborDatos: unknown) {
+  if (tipo === "REPARACION" && puede(apr.plan as Plan, "inventario")) return asignarSegunResponsable(apr.id, ordenId, limpiarDatosLabor(laborDatos)?.responsable ?? null);
+  if (operadorId) await guardarAsignacion(apr.id, ordenId, operadorId);
 }
 
 /** El arranque, si es del comité del usuario. */
@@ -131,7 +141,7 @@ export async function enviarAvisoCorteWhatsApp(socioId: string): Promise<Resulta
 }
 
 /** Solo la directiva decide a quién se le corta el servicio. */
-export async function ordenarCorte(socioId: string, detalle?: string, urgente = false): Promise<ResultadoOrden> {
+export async function ordenarCorte(socioId: string, detalle?: string, urgente = false, operadorId: string | null = null): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede ordenar un corte." };
   if (!(await socioDelComite(apr.id, socioId))) {
@@ -148,7 +158,7 @@ export async function ordenarCorte(socioId: string, detalle?: string, urgente = 
   });
   if (abierta) return { ok: false, error: "Ese socio ya tiene un corte en trámite." };
 
-  await db.insert(ordenes).values({
+  const [creada] = await db.insert(ordenes).values({
     aprId: apr.id,
     socioId,
     tipo: "CORTE",
@@ -158,7 +168,8 @@ export async function ordenarCorte(socioId: string, detalle?: string, urgente = 
     urgente: urgente === true,
     deudaAlOrdenar: await deudaDe(socioId),
     solicitadaPorId: user.id,
-  });
+  }).returning({ id: ordenes.id });
+  if (operadorId) await guardarAsignacion(apr.id, creada.id, operadorId);
   refrescar();
   return { ok: true };
 }
@@ -173,7 +184,9 @@ export async function solicitarOrden(
   detalle?: string,
   /** Solo en una reparación que pide la directiva: responsable, fecha y materiales de su labor. */
   laborDatos?: unknown,
-  urgente = false
+  urgente = false,
+  /** Solo si la pide la directiva. En una reparación con labor manda el responsable de la labor. */
+  operadorId: string | null = null
 ): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
   if (!PEDIBLES.includes(tipo)) {
@@ -202,6 +215,7 @@ export async function solicitarOrden(
   }).returning({ id: ordenes.id });
   // Una reparación que la directiva pide va directo a terreno: se crea su labor.
   if (esDirectiva && tipo === "REPARACION") await crearLaborDeReparacion(apr.id, apr.plan as Plan, creada.id, limpiarDatosLabor(laborDatos));
+  if (esDirectiva) await asignarNueva(apr, creada.id, tipo, operadorId, laborDatos);
   refrescar();
   return { ok: true };
 }
@@ -228,7 +242,8 @@ export async function resolverSolicitud(
   /** La directiva sabe que el arranque tiene deuda y igual lo da de baja. */
   confirmaDeuda = false,
   /** Solo al aprobar una reparación: responsable, fecha y materiales de su labor. */
-  laborDatos?: unknown
+  laborDatos?: unknown,
+  operadorId: string | null = null
 ): Promise<ResultadoOrden> {
   const { user, apr } = await requireApr();
   if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede resolver solicitudes." };
@@ -265,6 +280,7 @@ export async function resolverSolicitud(
 
   // Una reparación aprobada pasa a terreno: se crea su labor.
   if (aTerreno && orden.tipo === "REPARACION") await crearLaborDeReparacion(apr.id, apr.plan as Plan, ordenId, limpiarDatosLabor(laborDatos));
+  if (aTerreno) await asignarNueva(apr, ordenId, orden.tipo, operadorId, laborDatos);
 
   // La baja aprobada deja el arranque inactivo; la reanudación aprobada lo vuelve a activar.
   if (aprobar && (orden.tipo === "BAJA" || orden.tipo === "REANUDACION")) {
@@ -391,6 +407,23 @@ export async function pedirOtraEvidencia(ordenId: string): Promise<ResultadoOrde
     .returning({ id: ordenes.id });
   if (r.length === 0) return { ok: false, error: "Esa orden no está esperando el alta." };
   refrescar();
+  return { ok: true };
+}
+
+/** Deja una orden en terreno a cargo de un operador, o de cualquiera. Su labor, si tiene, queda con el mismo responsable. */
+export async function asignarOperador(ordenId: string, operadorId: string | null): Promise<ResultadoOrden> {
+  const { user, apr } = await requireApr();
+  if (user.rol !== "ADMIN") return { ok: false, error: "Solo la directiva puede asignar una orden." };
+
+  const orden = await db.query.ordenes.findFirst({
+    where: and(eq(ordenes.id, ordenId), eq(ordenes.aprId, apr.id), eq(ordenes.estado, "EN_TRAMITE")),
+    columns: { id: true },
+  });
+  if (!orden) return { ok: false, error: "Esa orden ya no está en trámite." };
+  if (!(await guardarAsignacion(apr.id, ordenId, operadorId))) return { ok: false, error: "No pudimos asignar la orden." };
+  await responsableDeLaLabor(apr.id, ordenId, operadorId);
+  refrescar();
+  revalidatePath("/panel/labores");
   return { ok: true };
 }
 

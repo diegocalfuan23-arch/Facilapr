@@ -8,6 +8,7 @@ import { acuerdosDelComite, sociosParaRepactar } from "@/lib/repactaciones-datos
 import { puede, type Plan } from "@/lib/planes";
 import { listarInsumos } from "@/lib/inventario";
 import { operadoresDelComite } from "@/lib/rutas";
+import { asignacionDisponible } from "@/lib/asignacion-ordenes";
 import { CortesPanel } from "@/components/panel/cortes-panel";
 import { envioAutomaticoActivo } from "@/lib/whatsapp-api";
 import { plantillaAvisoCorteActiva } from "@/lib/whatsapp-plantillas-activas";
@@ -49,7 +50,7 @@ export default async function CortesPage() {
 
   // Una reparación aprobada puede convertirse en labor (con fecha, responsable y materiales) desde el plan que incluye Labores.
   const conLabores = puede(apr.plan as Plan, "inventario");
-  const [insumos, operadores] = conLabores ? await Promise.all([listarInsumos(apr.id), operadoresDelComite(apr.id)]) : [[], []];
+  const [insumos, operadores, asignable] = await Promise.all([conLabores ? listarInsumos(apr.id) : [], operadoresDelComite(apr.id), asignacionDisponible()]);
 
   const arranques = await db.query.socios.findMany({
     where: eq(socios.aprId, apr.id),
@@ -70,6 +71,7 @@ export default async function CortesPage() {
       conLabores={conLabores}
       insumos={insumos}
       responsables={operadores.map((o) => o.nombre)}
+      operadores={asignable ? operadores : []}
       repactaciones={repactaciones}
       sociosConDeuda={sociosConDeuda}
       socios={padron}

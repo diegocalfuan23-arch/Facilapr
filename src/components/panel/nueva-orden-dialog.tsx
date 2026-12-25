@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { OperadorSelect, type Operador } from "@/components/panel/operador-select";
 import { SocioBuscador, type OpcionSocio } from "@/components/panel/socio-buscador";
 import { CamposLaborReparacion, datosDeLaborReparacion, laborReparacionInicial } from "@/components/panel/labor-reparacion-campos";
 import type { Insumo } from "@/lib/inventario-comun";
@@ -39,6 +40,7 @@ export function NuevaOrdenDialog({
   socioFijo,
   detalleBase,
   laborDe,
+  operadores = [],
   onCerrar,
 }: {
   socios: OpcionSocio[];
@@ -51,17 +53,22 @@ export function NuevaOrdenDialog({
   detalleBase?: string;
   /** Si viene, una reparación pide además los datos de su labor (la directiva, en planes con Labores). */
   laborDe?: { insumos: Insumo[]; responsables: string[] };
+  /** A quién se le puede dejar a cargo (solo la directiva). */
+  operadores?: Operador[];
   onCerrar: () => void;
 }) {
   const [socioId, setSocioId] = useState<string | null>(socioFijo?.id ?? null);
   const [tipo, setTipo] = useState<TipoCampo>(tipos[0]);
   const [nota, setNota] = useState("");
   const [urgente, setUrgente] = useState(false);
+  const [operadorId, setOperadorId] = useState<string | null>(null);
   const [labor, setLabor] = useState(laborReparacionInicial);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const T = TIPO[tipo];
   const TipoIcono = T.icono;
+  // En una reparación con labor, quien la hace es el responsable de la labor.
+  const conLabor = Boolean(laborDe) && tipo === "REPARACION";
 
   return (
     <Dialog open onOpenChange={(v) => !v && onCerrar()}>
@@ -125,6 +132,8 @@ export function NuevaOrdenDialog({
             <Input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={250} placeholder={T.ejemplo} className="h-11 rounded-xl border-[#E4E1F0] shadow-none" />
           </label>
 
+          {operadores.length > 0 && !conLabor ? <OperadorSelect operadores={operadores} valor={operadorId} onCambio={setOperadorId} /> : null}
+
           <label className="flex items-center justify-between gap-3 text-[13px] font-semibold">
             Urgente
             <Switch checked={urgente} onCheckedChange={setUrgente} />
@@ -157,7 +166,7 @@ export function NuevaOrdenDialog({
                 if (!socioId) return;
                 setError(null);
                 const detalle = [detalleBase, nota.trim()].filter(Boolean).join(" ").slice(0, 300);
-                const r = tipo === "CORTE" ? await ordenarCorte(socioId, detalle, urgente) : await solicitarOrden(socioId, tipo, detalle, laborDe && tipo === "REPARACION" ? datosDeLaborReparacion(labor) : undefined, urgente);
+                const r = tipo === "CORTE" ? await ordenarCorte(socioId, detalle, urgente, operadorId) : await solicitarOrden(socioId, tipo, detalle, laborDe && tipo === "REPARACION" ? datosDeLaborReparacion(labor) : undefined, urgente, conLabor ? null : operadorId);
                 if (r.ok) {
                   toast.success("Orden creada");
                   onCerrar();

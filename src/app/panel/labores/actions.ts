@@ -12,6 +12,7 @@ import { laboresDelOperador } from "@/lib/labores-operador";
 import { listarLabores } from "@/lib/labores";
 import type { LaborFila } from "@/lib/labores-comun";
 import { mensajeError } from "@/lib/db-errores";
+import { asignarSegunResponsable } from "@/lib/asignacion-ordenes";
 import { puede, type Plan } from "@/lib/planes";
 import { hoyEnChile } from "@/lib/finanzas-comun";
 import { ErrorLabor, descontarStock, devolverStock } from "@/lib/labores-stock";
@@ -196,6 +197,9 @@ export async function guardarLabor(_prev: ResultadoLabores | null, formData: For
       if (rutasElegidas) await sincronizarRutasDeLabor(tx, apr.id, laborId, rutasElegidas, sociosPorRuta);
       return { ok: true as const };
     });
+    // La orden de la que nació la labor queda a cargo del mismo responsable.
+    const deOrden = ordenElegida ?? (id ? (await db.select({ ordenId: labores.ordenId }).from(labores).where(and(eq(labores.id, id), eq(labores.aprId, apr.id))).limit(1))[0]?.ordenId : null);
+    if (deOrden) await asignarSegunResponsable(apr.id, deOrden, d.responsable ?? null);
     refrescar();
     return r;
   } catch (e) {
