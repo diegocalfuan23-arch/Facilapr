@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Banknote, Bell, ClipboardList, Droplets, Gift, MessageCircle, Route, Scissors, UserCheck, Wallet, type LucideIcon } from "lucide-react";
-import { consultarCampana, marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
+import { marcarNotificacionesVistas } from "@/app/panel/notificaciones-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { usePreferencia } from "@/lib/preferencia";
-import type { NotificacionFila } from "@/lib/notificaciones";
+import { useCampana } from "@/components/panel/use-campana";
+import type { DatosCampana } from "@/lib/campana";
 import { cn } from "@/lib/utils";
 
 /** Lo que espera una acción de quien mira: sale de los mismos números del menú lateral. Se va solo al resolverlo. */
@@ -47,16 +47,9 @@ type Fila = { id: string; icono: string; titulo: string; detalle: string; href: 
  * La campana del encabezado: lo que está pendiente (se va al resolverlo) y lo que pasó (un pago en línea…), que
  * se marca como visto por cada persona del equipo.
  */
-export function Notificaciones({ pendientes: pendientesIniciales, eventos: eventosIniciales }: { pendientes: Pendiente[]; eventos: NotificacionFila[] }) {
+export function Notificaciones({ inicial }: { inicial: DatosCampana }) {
   const cliente = useQueryClient();
-  // Parte con lo que calculó el servidor y se actualiza sola: cada medio minuto y al volver a la pestaña.
-  const { data } = useQuery({
-    queryKey: ["campana"],
-    queryFn: () => consultarCampana(),
-    initialData: { insignias: {}, pendientes: pendientesIniciales, eventos: eventosIniciales },
-    refetchInterval: INTERVALO_RAPIDO * 3,
-  });
-  const { pendientes, eventos } = data;
+  const { pendientes, eventos } = useCampana(inicial);
   const [abierto, setAbierto] = useState(false);
   const [soloNuevas, setSoloNuevas] = useState(false);
   // Lo que se marcó en esta sesión se ve de inmediato, sin esperar a que el servidor devuelva la página.

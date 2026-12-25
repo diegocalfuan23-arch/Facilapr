@@ -39,7 +39,7 @@ export default async function PanelLayout({
   const esOperador = rol === "OPERADOR";
 
   // Los números del menú y lo de la campana salen de un mismo cálculo (lo vuelve a pedir la campana sola).
-  const { insignias, pendientes, eventos } = await datosCampana({ apr, rol, userId: user.id });
+  const campana = await datosCampana({ apr, rol, userId: user.id });
 
   return (
     <TooltipProvider>
@@ -50,12 +50,13 @@ export default async function PanelLayout({
       {revisor && (
         <style>{`body button:has(>[class*="lucide-plus"]),body button:has(>[class*="lucide-pencil"]),body button:has(>[class*="lucide-pen"]),body button:has(>[class*="lucide-square-pen"]),body button:has(>[class*="lucide-trash"]),body a:has(>[class*="lucide-plus"]),body a[href$="/nueva"],body [data-solo-edicion]{display:none!important}`}</style>
       )}
+      <ConsultasProvider>
       <SidebarProvider>
         <PanelSidebar
           apr={apr.nombre}
           comuna={apr.comuna}
           rol={rol}
-          insignias={insignias}
+          campana={campana}
           plan={NOMBRE_PLAN[apr.plan as Plan]}
           usuario={{ nombre: user.name, correo: user.email }}
           chat={puede(apr.plan as Plan, "chat")}
@@ -138,7 +139,7 @@ export default async function PanelLayout({
                 conSubsidios={apr.usaSubsidios}
               />
             )}
-            {rol !== "REVISOR" && <div className={cn(esOperador && "hidden md:block")}><ConsultasProvider><Notificaciones pendientes={pendientes} eventos={eventos} /></ConsultasProvider></div>}
+            {rol !== "REVISOR" && <div className={cn(esOperador && "hidden md:block")}><Notificaciones inicial={campana} /></div>}
           </header>
 
           <div
@@ -151,6 +152,7 @@ export default async function PanelLayout({
           </div>
         </SidebarInset>
       </SidebarProvider>
+      </ConsultasProvider>
     </TooltipProvider>
   );
 }

@@ -26,6 +26,8 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useCampana } from "@/components/panel/use-campana";
+import type { DatosCampana } from "@/lib/campana";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -286,7 +288,7 @@ export function PanelSidebar({
   rol,
   plan,
   usuario,
-  insignias = {},
+  campana,
   chat = false,
   conFinanzas = false,
   conRrhh = false,
@@ -299,8 +301,8 @@ export function PanelSidebar({
   /** Nombre comercial del plan (Pequeño, Estándar, Grande). */
   plan: string;
   usuario: { nombre: string; correo: string };
-  /** Cuántas cosas esperan en cada pantalla (por dirección): se ven como un número al lado. */
-  insignias?: Record<string, number>;
+  /** Cuántas cosas esperan en cada pantalla (por dirección) se ven como un número al lado, siempre al día. */
+  campana: DatosCampana;
   /** El plan incluye el chat en tiempo real: sin él, Conversaciones no aparece. */
   chat?: boolean;
   /** El plan incluye Finanzas (Estándar y Grande): aparece su grupo y Pagos se muda a él. */
@@ -313,6 +315,8 @@ export function PanelSidebar({
   conSubsidios?: boolean;
 }) {
   const pathname = usePathname();
+  // El revisor de cuentas no tiene pendientes.
+  const { insignias } = useCampana(campana, rol !== "REVISOR");
   const { state, isMobile } = useSidebar();
   const compacto = state === "collapsed" && !isMobile;
   const inicio = rol === "ADMIN" || rol === "SECRETARIO" ? "/panel" : rol === "TESORERO" || rol === "REVISOR" ? "/panel/caja" : "/panel/lecturas";
