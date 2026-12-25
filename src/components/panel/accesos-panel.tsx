@@ -236,7 +236,7 @@ export function AccesosPanel({ inicial, comite, sinCorreo }: { inicial: AccesoFi
 
         {lista.length > 0 ? (
           <>
-            <div className={cn("hidden gap-4 border-b border-[#f4f2fa] bg-[#fbfaff] px-5 py-2.5 text-[12px] font-semibold text-[#8f8bab] lg:grid", COLUMNAS)}>
+            <div className={cn("hidden gap-4 border-b border-[#f4f2fa] bg-[#fbfaff] px-5 py-2.5 text-[12px] font-semibold text-[#9a97b5] lg:grid", COLUMNAS)}>
               <span className={cn(aprobables.length > 0 && "pl-7")}>Socio</span>
               <span>{pestana === "historial" ? "Resultado" : "Padrón"}</span>
               <span className="text-right">{pestana === "historial" ? "Fecha" : "Acción"}</span>
@@ -329,7 +329,7 @@ function Fila({
           <span className={cn("block truncate text-[14.5px] font-semibold", socio ? "text-[#1f1d33]" : "text-[#b3122e]")}>{socio?.nombre ?? "RUT sin inscribir"}</span>
           <span className="block truncate text-[12.5px] text-[#8f8bab] tabular-nums">
             {formatearRut(s.rut)}
-            <span className={cn(resultado && "lg:hidden")}> · {resultado ? fechaCorta(s.updatedAt) : tiempoRelativo(s.createdAt)}</span>
+            <span className={cn(resultado && "lg:hidden")}> · {resultado ? fechaCorta(s.updatedAt) : tiempoRelativo(s.updatedAt)}</span>
           </span>
         </span>
       </div>

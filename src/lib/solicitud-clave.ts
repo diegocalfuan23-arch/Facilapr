@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import { normalizarRut } from "@/lib/formato";
-import { anotarMotivo, anotarPedido } from "@/lib/pedidos-acceso";
+import { anotarMotivo, anotarPedido, MINUTOS_PARA_INSISTIR } from "@/lib/pedidos-acceso";
 import type { MotivoAcceso } from "@/lib/solicitudes-comun";
 import { cuentaDeSocio } from "@/lib/socios-acceso";
 import { avisarSolicitudDeSocio } from "@/lib/correo/solicitud-socio";
@@ -40,6 +40,16 @@ export async function pedirRestablecerClave({ aprId, rut, motivo }: { aprId: str
   // Se anota en el registro del servidor (sin el RUT) por qué no se creó la solicitud: a quien la pide se le responde igual siempre.
   if (!(await cuentaDeSocio(conCuenta.id, aprId))) {
     console.log(`Clave nueva: el socio ${conCuenta.id} no tiene una cuenta válida; no se creó la solicitud.`);
+    return;
+  }
+
+  // Ya hay una pendiente: no se crea otra, pero quien insiste actualiza el motivo y vuelve a avisar en la campana.
+  const suya = and(eq(solicitudesClave.socioId, conCuenta.id), eq(solicitudesClave.estado, "PENDIENTE"));
+  const previa = await db.query.solicitudesClave.findFirst({ where: suya, columns: { id: true, updatedAt: true } });
+  if (previa) {
+    if (Date.now() - previa.updatedAt.getTime() < MINUTOS_PARA_INSISTIR * 60_000) return;
+    await db.update(solicitudesClave).set({ updatedAt: new Date() }).where(and(suya, eq(solicitudesClave.id, previa.id)));
+    await anotarMotivo({ aprId, rut, solicitudClaveId: previa.id, motivo });
     return;
   }
 

@@ -17,7 +17,7 @@ export default async function NotificacionesPage() {
   const eventos = verEventos ? await ultimasNotificaciones(apr.id, user.id, 100) : [];
 
   const filas = [
-    ...pendientes.map((p) => ({ id: `p:${p.id}`, titulo: p.titulo, detalle: p.detalle, href: p.href, cuando: null as number | null })),
+    ...pendientes.map((p) => ({ id: `p:${p.id}`, titulo: p.titulo, detalle: p.detalle, href: p.href, cuando: (p.cuando ?? null) as number | null })),
     ...eventos.map((e) => ({ id: e.id, titulo: e.titulo, detalle: e.detalle ?? "", href: e.href, cuando: e.cuando as number | null })),
   ];
 

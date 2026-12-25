@@ -47,7 +47,8 @@ async function quitarCuenta(tx: Parameters<Parameters<typeof db.transaction>[0]>
 export async function deshacerAcceso(origen: "solicitud" | "clave" | "pedido", id: string, aprId: string): Promise<ResultadoAprobacion> {
   const aTiempo = (fecha: Date) => Date.now() - fecha.getTime() < MINUTOS_PARA_DESHACER * 60_000;
   const TARDE = `Solo se puede deshacer durante ${MINUTOS_PARA_DESHACER} minutos.`;
-  const pendiente = { estado: "PENDIENTE" as const, updatedAt: new Date() };
+  // Vuelve con la fecha en que se pidió: deshacer no es un aviso nuevo.
+  const pendiente = { estado: "PENDIENTE" as const };
 
   try {
     if (origen === "clave") {
@@ -55,7 +56,7 @@ export async function deshacerAcceso(origen: "solicitud" | "clave" | "pedido", i
       if (!s) return error("Solicitud no encontrada.");
       if (s.estado === "PENDIENTE") return { ok: true };
       if (!aTiempo(s.updatedAt)) return error(TARDE);
-      await db.update(solicitudesClave).set({ ...pendiente, atendidaPorId: null }).where(eq(solicitudesClave.id, id));
+      await db.update(solicitudesClave).set({ ...pendiente, updatedAt: s.createdAt, atendidaPorId: null }).where(eq(solicitudesClave.id, id));
       return { ok: true };
     }
 
@@ -66,7 +67,7 @@ export async function deshacerAcceso(origen: "solicitud" | "clave" | "pedido", i
       if (!aTiempo(p.updatedAt)) return error(TARDE);
       const cuentaId = p.estado === "APROBADA" ? (await sociosPorRut(aprId, [p.rut])).get(p.rut)?.userId : null;
       await db.transaction(async (tx) => {
-        await tx.update(pedidosAcceso).set({ ...pendiente, resueltaPorId: null }).where(eq(pedidosAcceso.id, id));
+        await tx.update(pedidosAcceso).set({ ...pendiente, updatedAt: p.createdAt, resueltaPorId: null }).where(eq(pedidosAcceso.id, id));
         if (cuentaId) await quitarCuenta(tx, aprId, cuentaId);
       });
       return { ok: true };
@@ -77,7 +78,7 @@ export async function deshacerAcceso(origen: "solicitud" | "clave" | "pedido", i
     if (s.estado === "PENDIENTE") return { ok: true };
     if (!aTiempo(s.updatedAt)) return error(TARDE);
     await db.transaction(async (tx) => {
-      await tx.update(solicitudesAcceso).set({ ...pendiente, revisadaPorId: null, motivoRechazo: null }).where(and(eq(solicitudesAcceso.id, id), inArray(solicitudesAcceso.estado, ["APROBADA", "RECHAZADA"])));
+      await tx.update(solicitudesAcceso).set({ ...pendiente, updatedAt: s.createdAt, revisadaPorId: null, motivoRechazo: null }).where(and(eq(solicitudesAcceso.id, id), inArray(solicitudesAcceso.estado, ["APROBADA", "RECHAZADA"])));
       if (s.estado === "APROBADA" && s.socio.userId) await quitarCuenta(tx, aprId, s.socio.userId);
     });
     return { ok: true };

@@ -12,7 +12,7 @@ import type { NotificacionFila } from "@/lib/notificaciones";
 import { cn } from "@/lib/utils";
 
 /** Lo que espera una acción de quien mira: sale de los mismos números del menú lateral. Se va solo al resolverlo. */
-export type Pendiente = { id: string; tipo: "solicitudes" | "cortes" | "ordenes" | "rutas" | "lecturas" | "mensajes" | "transferencias"; titulo: string; detalle: string; href: string };
+export type Pendiente = { id: string; tipo: "solicitudes" | "cortes" | "ordenes" | "rutas" | "lecturas" | "mensajes" | "transferencias"; titulo: string; detalle: string; href: string; /** Cuándo llegó lo último (ms). */ cuando?: number };
 
 const ICONOS: Record<string, LucideIcon> = { solicitudes: UserCheck, cortes: Scissors, ordenes: ClipboardList, rutas: Route, lecturas: Droplets, mensajes: MessageCircle, transferencias: Banknote, PAGO_ONLINE: Wallet, RECARGA: Gift };
 const TONOS: Record<string, string> = { PAGO_ONLINE: "bg-[#e8f7ef] text-[#1f9d5c]", RECARGA: "bg-[#f1eefe] text-[#3A0CE3]" };
@@ -29,6 +29,16 @@ function hace(ms: number) {
   if (d === 1) return "ayer";
   if (d < 7) return `hace ${d} días`;
   return new Date(ms).toLocaleDateString("es-CL", { day: "numeric", month: "short" });
+}
+
+/** Con qué se recuerda que un pendiente ya se leyó. */
+const llaveDe = (p: Pendiente) => `${p.id}|${p.cuando ?? p.titulo}`;
+
+/** Leído hasta cierto momento: si después llega otro, vuelve a ser nuevo aunque la cantidad sea la misma. */
+function yaLeido(p: Pendiente, leidos: string[]) {
+  if (!p.cuando) return leidos.includes(llaveDe(p));
+  const cuando = p.cuando;
+  return leidos.some((l) => l.startsWith(`${p.id}|`) && Number(l.slice(p.id.length + 1)) >= cuando);
 }
 
 type Fila = { id: string; icono: string; titulo: string; detalle: string; href: string | null; leida: boolean; cuando: number | null; evento: boolean };
@@ -51,12 +61,12 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
   const [soloNuevas, setSoloNuevas] = useState(false);
   // Lo que se marcó en esta sesión se ve de inmediato, sin esperar a que el servidor devuelva la página.
   const [vistas, setVistas] = useState<string[]>([]);
-  // Lo pendiente no se guarda en la base: se recuerda en este navegador con su título, así que si cambia (llegan más) vuelve a ser nuevo.
+  // Lo pendiente no se guarda en la base: se recuerda en este navegador hasta cuándo se leyó, así que lo que llegue después vuelve a ser nuevo.
   const [pendientesLeidos, guardarPendientesLeidos] = usePreferencia<string[]>("facilapr:campana-leidas");
   const [, empezar] = useTransition();
 
   const filas: Fila[] = [
-    ...pendientes.map((p) => ({ id: `p:${p.id}`, icono: p.tipo, titulo: p.titulo, detalle: p.detalle, href: p.href, leida: (pendientesLeidos ?? []).includes(`${p.id}|${p.titulo}`), cuando: null, evento: false })),
+    ...pendientes.map((p) => ({ id: `p:${p.id}`, icono: p.tipo, titulo: p.titulo, detalle: p.detalle, href: p.href, leida: yaLeido(p, pendientesLeidos ?? []), cuando: p.cuando ?? null, evento: false })),
     ...eventos.map((e) => ({ id: e.id, icono: e.tipo, titulo: e.titulo, detalle: e.detalle ?? "", href: e.href, leida: e.leida || vistas.includes(e.id), cuando: e.cuando, evento: true })),
   ];
   const nuevas = filas.filter((f) => !f.leida).length;
@@ -67,7 +77,7 @@ export function Notificaciones({ pendientes: pendientesIniciales, eventos: event
     const eventosIds = objetivo.filter((f) => f.evento).map((f) => f.id);
     const pendientesIds = objetivo.filter((f) => !f.evento).map((f) => f.id.slice(2));
     if (pendientesIds.length > 0) {
-      const llaves = pendientes.filter((p) => pendientesIds.includes(p.id)).map((p) => `${p.id}|${p.titulo}`);
+      const llaves = pendientes.filter((p) => pendientesIds.includes(p.id)).map(llaveDe);
       guardarPendientesLeidos([...(pendientesLeidos ?? []).slice(-50), ...llaves]);
     }
     if (eventosIds.length > 0) {

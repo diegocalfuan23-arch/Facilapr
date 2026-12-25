@@ -44,7 +44,6 @@ export async function solicitarAccesoSocio({
 
   // No está en el padrón: igual le llega a la directiva, que puede inscribirlo y aprobarlo con esta misma clave.
   if (!socio) {
-    if (await pedidoPendiente(aprId, rutNormalizado)) return YA_PEDIDO;
     const r = await anotarPedido({ aprId, tipo: "acceso", rut: rutNormalizado, claveHash: await hashPassword(clave) });
     if (r === "repetido") return YA_PEDIDO;
     if (r === "no") return { ok: false, error: ERROR_GENERICO };

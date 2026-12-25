@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
@@ -15,22 +15,22 @@ function socioDe(s: { id: string; nombre: string; medidor: string | null; direcc
   return { id: s.id, nombre: s.nombre, medidor: s.medidor, direccion: s.direccion, telefono: s.telefono, conCuenta: s.userId !== null };
 }
 
-/** Los accesos y las claves nuevas que han pedido al comité: lo pendiente y su historial, lo más nuevo primero. */
-export async function listarSolicitudes(aprId: string): Promise<AccesoFila[]> {
+/** Los accesos y las claves nuevas que han pedido al comité: lo pendiente y su historial (o solo lo pendiente), lo más nuevo primero. */
+export async function listarSolicitudes(aprId: string, soloPendientes = false): Promise<AccesoFila[]> {
   const [accesos, claves, todosPedidos] = await Promise.all([
     db
       .select({ s: solicitudesAcceso, socio: DEL_SOCIO })
       .from(solicitudesAcceso)
       .innerJoin(socios, eq(solicitudesAcceso.socioId, socios.id))
-      .where(eq(socios.aprId, aprId))
+      .where(and(eq(socios.aprId, aprId), soloPendientes ? eq(solicitudesAcceso.estado, "PENDIENTE") : undefined))
       .orderBy(desc(solicitudesAcceso.createdAt)),
     db
       .select({ s: solicitudesClave, socio: DEL_SOCIO })
       .from(solicitudesClave)
       .innerJoin(socios, eq(solicitudesClave.socioId, socios.id))
-      .where(eq(solicitudesClave.aprId, aprId))
+      .where(and(eq(solicitudesClave.aprId, aprId), soloPendientes ? eq(solicitudesClave.estado, "PENDIENTE") : undefined))
       .orderBy(desc(solicitudesClave.createdAt)),
-    pedidosDelComite(aprId),
+    pedidosDelComite(aprId, soloPendientes),
   ]);
 
   const motivos = new Map(todosPedidos.filter((p) => p.solicitudClaveId).map((p) => [p.solicitudClaveId, p.motivo]));
@@ -86,5 +86,5 @@ export async function listarSolicitudes(aprId: string): Promise<AccesoFila[]> {
       };
     }),
   ];
-  return filas.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return filas.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
