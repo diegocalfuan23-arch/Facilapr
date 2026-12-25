@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { solicitudesAcceso, socios } from "@/lib/db/schema";
 import { user as userTable, account as accountTable } from "@/lib/db/auth-schema";
 import { normalizarRut } from "@/lib/formato";
+import { anotarPedido, pedidoPendiente } from "@/lib/pedidos-acceso";
 import { avisarSolicitudDeSocio } from "@/lib/correo/solicitud-socio";
 import { createId } from "@paralleldrive/cuid2";
 
@@ -39,7 +40,17 @@ export async function solicitarAccesoSocio({
   const ERROR_GENERICO =
     "No pudimos verificar ese RUT con el padrón del comité. Si el problema persiste, contacta a tu comité.";
 
-  if (!socio) return { ok: false, error: ERROR_GENERICO };
+  const YA_PEDIDO = { ok: false as const, error: "Ya hay una solicitud pendiente para este RUT. Espera a que tu comité la revise." };
+
+  // No está en el padrón: igual le llega a la directiva, que puede inscribirlo y aprobarlo con esta misma clave.
+  if (!socio) {
+    if (await pedidoPendiente(aprId, rutNormalizado)) return YA_PEDIDO;
+    const r = await anotarPedido({ aprId, tipo: "acceso", rut: rutNormalizado, claveHash: await hashPassword(clave) });
+    if (r === "repetido") return YA_PEDIDO;
+    if (r === "no") return { ok: false, error: ERROR_GENERICO };
+    await avisarSolicitudDeSocio({ aprId, rut: rutNormalizado, tipo: "ACCESO" });
+    return { ok: true };
+  }
   if (delRut.some((s) => s.userId)) {
     return {
       ok: false,
@@ -54,12 +65,7 @@ export async function solicitarAccesoSocio({
     ),
     columns: { id: true },
   });
-  if (pendiente) {
-    return {
-      ok: false,
-      error: "Ya hay una solicitud pendiente para este RUT. Espera a que tu comité la revise.",
-    };
-  }
+  if (pendiente || (await pedidoPendiente(aprId, rutNormalizado))) return YA_PEDIDO;
 
   const claveHash = await hashPassword(clave);
 
@@ -139,7 +145,8 @@ export type ResultadoAprobacion = { ok: true } | { ok: false; error: string };
  */
 export async function aprobarSolicitudAcceso(
   solicitudId: string,
-  aprId: string
+  aprId: string,
+  revisadaPorId: string
 ): Promise<ResultadoAprobacion> {
   const solicitud = await db.query.solicitudesAcceso.findFirst({
     where: eq(solicitudesAcceso.id, solicitudId),
@@ -173,7 +180,7 @@ export async function aprobarSolicitudAcceso(
 
   await db
     .update(solicitudesAcceso)
-    .set({ estado: "APROBADA", updatedAt: new Date() })
+    .set({ estado: "APROBADA", revisadaPorId, updatedAt: new Date() })
     .where(eq(solicitudesAcceso.id, solicitudId));
 
   return { ok: true };
@@ -182,7 +189,7 @@ export async function aprobarSolicitudAcceso(
 export async function rechazarSolicitudAcceso(
   solicitudId: string,
   aprId: string,
-  motivo: string
+  revisadaPorId: string
 ): Promise<ResultadoAprobacion> {
   const solicitud = await db.query.solicitudesAcceso.findFirst({
     where: eq(solicitudesAcceso.id, solicitudId),
@@ -198,7 +205,7 @@ export async function rechazarSolicitudAcceso(
 
   await db
     .update(solicitudesAcceso)
-    .set({ estado: "RECHAZADA", motivoRechazo: motivo, updatedAt: new Date() })
+    .set({ estado: "RECHAZADA", revisadaPorId, updatedAt: new Date() })
     .where(eq(solicitudesAcceso.id, solicitudId));
 
   return { ok: true };

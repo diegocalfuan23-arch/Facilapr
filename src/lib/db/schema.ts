@@ -2507,3 +2507,35 @@ export const asignacionesOrden = pgTable(
   },
   (table) => [index("AsignacionOrden_aprId_idx").on(table.aprId)]
 );
+
+/**
+ * Lo que pide en el portal alguien que no tiene cómo entrar: un RUT fuera del padrón (acceso o clave) o un socio sin
+ * cuenta. Con `solicitudClaveId` no es un pedido: solo guarda el motivo de esa clave nueva.
+ */
+export const pedidosAcceso = pgTable(
+  "PedidoAcceso",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    aprId: text("aprId")
+      .notNull()
+      .references(() => aprs.id, { onDelete: "cascade" }),
+    tipo: text("tipo").$type<"acceso" | "clave">().notNull(),
+    rut: text("rut").notNull(),
+    /** La clave que eligió, ya hasheada: se usa si lo inscriben y lo aprueban. */
+    claveHash: text("claveHash"),
+    /** clave | rut | otro (ver MOTIVOS_ACCESO). */
+    motivo: text("motivo"),
+    solicitudClaveId: text("solicitudClaveId").references(() => solicitudesClave.id, { onDelete: "cascade" }),
+    /** PENDIENTE | APROBADA | RECHAZADA | ATENDIDA | DESCARTADA. */
+    estado: text("estado").notNull().default("PENDIENTE"),
+    resueltaPorId: text("resueltaPorId"),
+    createdAt: timestamp("createdAt", { precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("PedidoAcceso_aprId_estado_idx").on(table.aprId, table.estado),
+    uniqueIndex("PedidoAcceso_rut_pendiente_key")
+      .on(table.aprId, table.rut)
+      .where(sql`${table.estado} = 'PENDIENTE' AND ${table.solicitudClaveId} IS NULL`),
+  ]
+);

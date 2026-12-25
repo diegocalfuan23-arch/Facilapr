@@ -15,7 +15,7 @@ export default async function SolicitudesPage() {
 
   return (
     <ConsultasProvider>
-      <AccesosPanel inicial={datos} comite={{ nombre: apr.nombre }} />
+      <AccesosPanel inicial={datos} comite={{ nombre: apr.nombre }} sinCorreo={!apr.email?.trim()} />
     </ConsultasProvider>
   );
 }

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { avisosTransferencia, lecturas, mensajesSocio, ordenes, rutas, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import type { Pendiente } from "@/components/panel/notificaciones";
 import { ultimasNotificaciones, type NotificacionFila } from "@/lib/notificaciones";
+import { contarPedidosPendientes } from "@/lib/pedidos-acceso";
 import { ordenesDelComite } from "@/lib/ordenes-datos";
 import { puede, type Plan } from "@/lib/planes";
 
@@ -64,7 +65,7 @@ export async function datosCampana({ apr, rol, userId }: { apr: { id: string; pl
         .select({ n: count() })
         .from(solicitudesClave)
         .where(and(eq(solicitudesClave.aprId, apr.id), eq(solicitudesClave.estado, "PENDIENTE")));
-      insignias["/panel/socios/solicitudes"] = (acceso?.n ?? 0) + (clave?.n ?? 0);
+      insignias["/panel/socios/solicitudes"] = (acceso?.n ?? 0) + (clave?.n ?? 0) + (await contarPedidosPendientes(apr.id));
     } catch {
       // Sin número en el menú.
     }

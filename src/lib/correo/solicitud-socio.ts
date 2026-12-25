@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { remitente } from "@/lib/correo/remitente";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { formatearRut, normalizarRut } from "@/lib/formato";
 import { aprs, socios } from "@/lib/db/schema";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
@@ -15,7 +16,7 @@ const escapar = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
  * (el de Configuración → Datos del comité); si no tiene uno, no se envía nada y la solicitud se ve igual en el panel.
  * No lleva datos sensibles del socio (solo su nombre) y nunca debe impedir la solicitud: cualquier falla se anota y se sigue.
  */
-export async function avisarSolicitudDeSocio({ aprId, socioId, tipo }: { aprId: string; socioId: string; tipo: "ACCESO" | "CLAVE" }): Promise<void> {
+export async function avisarSolicitudDeSocio({ aprId, tipo, ...quien }: { aprId: string; tipo: "ACCESO" | "CLAVE" } & ({ socioId: string } | { rut: string })): Promise<void> {
   if (!resend) {
     console.error("RESEND_API_KEY no configurada: no se pudo avisar de la solicitud del socio.");
     return;
@@ -27,15 +28,19 @@ export async function avisarSolicitudDeSocio({ aprId, socioId, tipo }: { aprId: 
       console.warn(`Solicitud de socio (${tipo}): el comité ${aprId} no tiene correo en Configuración; no se envió el aviso.`);
       return;
     }
-    const [socio] = await db.select({ nombre: socios.nombre }).from(socios).where(eq(socios.id, socioId)).limit(1);
+    // Con RUT es alguien que no está en el padrón: no hay nombre que mostrar.
+    const inscrito = "socioId" in quien;
+    const [socio] = inscrito ? await db.select({ nombre: socios.nombre }).from(socios).where(eq(socios.id, quien.socioId)).limit(1) : [{ nombre: `El RUT ${formatearRut(normalizarRut(quien.rut))}` }];
     if (!socio) return;
 
     const dominio = process.env.NEXT_PUBLIC_DOMINIO_RAIZ ?? "facilapr.cl";
     const enlace = `https://${dominio}/panel/socios/solicitudes`;
     const clave = tipo === "CLAVE";
-    const titulo = clave ? "Un socio pide una clave nueva" : "Un socio pide acceso a su cuenta";
-    const detalle = clave
-      ? `${socio.nombre} no puede entrar a su cuenta y pidió una clave nueva. Ábrela en Accesos y mándale el enlace por WhatsApp, al teléfono que tienes registrado de él.`
+    const titulo = clave ? "Un socio no puede entrar a su cuenta" : "Un socio pide acceso a su cuenta";
+    const detalle = !inscrito
+      ? `${socio.nombre} no está en el padrón y ${clave ? "avisó que no puede entrar" : "pidió acceso a una cuenta"}. Si lo reconoces, inscríbelo desde Accesos.`
+      : clave
+      ? `${socio.nombre} no puede entrar a su cuenta y pidió ayuda. Abre la solicitud en Accesos y mándale el enlace por WhatsApp, al teléfono que tienes registrado de él.`
       : `${socio.nombre} pidió acceso a su cuenta en línea. Revísala en Accesos y apruébala o recházala.`;
 
     const { error } = await resend.emails.send({

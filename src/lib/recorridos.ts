@@ -434,7 +434,7 @@ export const RECORRIDOS: Recorrido[] = [
         selector: enMenu("sol-acciones"),
         titulo: "Aprobar o rechazar",
         texto:
-          "Aprueba solo si reconoces el RUT como parte del comité. Puedes rechazar con un motivo, o marcar varias y aprobarlas juntas. Al aprobar, el socio ya puede entrar con su RUT y su clave.",
+          "Aprueba solo si reconoces el RUT como parte del comité. Puedes marcar varias y aprobarlas juntas. Si el RUT no está en el padrón, inscríbelo primero. Lo recién resuelto se puede deshacer. Al aprobar, el socio ya puede entrar con su RUT y su clave.",
         lado: "left",
       },
     ],

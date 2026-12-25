@@ -8,7 +8,7 @@ import { boletas, lecturas, socioFacturas, socios } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { cuentaDeSocio } from "@/lib/socios-acceso";
 import { borrarArchivos, clavesDeSocios } from "@/lib/adjuntos";
-import { huellaDeClave, urlRestablecerClave } from "@/lib/invitacion-socio";
+import { huellaDeClave, urlInvitacionSocio, urlRestablecerClave } from "@/lib/invitacion-socio";
 import { normalizarRut, normalizarTelefono } from "@/lib/formato";
 import { codigoPg, mensajeError, restriccionPg, textoErrorPg } from "@/lib/db-errores";
 
@@ -369,6 +369,16 @@ export async function generarEnlaceRestablecerClave(
     ok: true,
     url: urlRestablecerClave(apr.slug, cuenta.socio.id, huellaDeClave(cuenta.claveHash)),
   };
+}
+
+/** El enlace para que un socio que todavía no tiene cuenta elija su clave (el mismo de «Invitar al portal»). */
+export async function generarEnlaceInvitacion(socioId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const { apr } = await requireAdmin();
+  if (!apr.slug) return { ok: false, error: "Primero define el enlace de tu comité en Configuración: va dentro del mensaje." };
+  const socio = await db.query.socios.findFirst({ where: and(eq(socios.id, socioId), eq(socios.aprId, apr.id)), columns: { id: true, rut: true } });
+  if (!socio) return { ok: false, error: "Socio no encontrado." };
+  if (!socio.rut) return { ok: false, error: "Este socio no tiene RUT en el padrón." };
+  return { ok: true, url: urlInvitacionSocio(apr.slug, socio.id) };
 }
 
 /**

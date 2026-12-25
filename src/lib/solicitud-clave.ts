@@ -1,7 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { solicitudesClave, socios } from "@/lib/db/schema";
+import { socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import { normalizarRut } from "@/lib/formato";
+import { anotarMotivo, anotarPedido } from "@/lib/pedidos-acceso";
+import type { MotivoAcceso } from "@/lib/solicitudes-comun";
 import { cuentaDeSocio } from "@/lib/socios-acceso";
 import { avisarSolicitudDeSocio } from "@/lib/correo/solicitud-socio";
 
@@ -12,10 +14,10 @@ import { avisarSolicitudDeSocio } from "@/lib/correo/solicitud-socio";
  * solicitud y es ella quien manda el enlace al teléfono que tiene registrado
  * del socio: eso es lo que confirma que es la persona.
  *
- * Solo se anota si el RUT es de un socio que ya tiene cuenta; el que todavía no
- * la tiene debe pedir acceso. Un socio no puede tener dos solicitudes pendientes.
+ * Si el RUT es de un socio con cuenta, es una SolicitudClave. Si no está en el padrón o no tiene cuenta, va como
+ * PedidoAcceso, salvo que ya tenga un acceso esperando aprobación. No puede haber dos pendientes del mismo RUT.
  */
-export async function pedirRestablecerClave({ aprId, rut }: { aprId: string; rut: string }): Promise<void> {
+export async function pedirRestablecerClave({ aprId, rut, motivo }: { aprId: string; rut: string; motivo: MotivoAcceso }): Promise<void> {
   const delRut = await db.query.socios.findMany({
     where: and(eq(socios.aprId, aprId), eq(socios.rut, normalizarRut(rut))),
     columns: { id: true, userId: true },
@@ -23,18 +25,27 @@ export async function pedirRestablecerClave({ aprId, rut }: { aprId: string; rut
 
   // Una persona con varios arranques comparte una sola cuenta.
   const conCuenta = delRut.find((s) => s.userId);
-  // Se anota en el registro del servidor (sin el RUT) por qué no se creó la solicitud: a quien la pide se le responde igual siempre.
   if (!conCuenta) {
-    console.log(`Clave nueva: el comité ${aprId} no tiene un socio con cuenta para ese RUT; no se creó la solicitud.`);
+    // Si ya pidió acceso, no puede entrar porque falta aprobarlo: esa solicitud ya está a la vista de la directiva.
+    const ids = delRut.map((s) => s.id);
+    const esperando = ids.length
+      ? await db.query.solicitudesAcceso.findFirst({ where: and(inArray(solicitudesAcceso.socioId, ids), eq(solicitudesAcceso.estado, "PENDIENTE")), columns: { id: true } })
+      : undefined;
+    if (esperando) return;
+    if ((await anotarPedido({ aprId, tipo: "clave", rut, motivo })) === "anotado") {
+      await avisarSolicitudDeSocio(ids[0] ? { aprId, socioId: ids[0], tipo: "CLAVE" } : { aprId, rut, tipo: "CLAVE" });
+    }
     return;
   }
+  // Se anota en el registro del servidor (sin el RUT) por qué no se creó la solicitud: a quien la pide se le responde igual siempre.
   if (!(await cuentaDeSocio(conCuenta.id, aprId))) {
     console.log(`Clave nueva: el socio ${conCuenta.id} no tiene una cuenta válida; no se creó la solicitud.`);
     return;
   }
 
   try {
-    await db.insert(solicitudesClave).values({ aprId, socioId: conCuenta.id });
+    const [creada] = await db.insert(solicitudesClave).values({ aprId, socioId: conCuenta.id }).returning({ id: solicitudesClave.id });
+    await anotarMotivo({ aprId, rut, solicitudClaveId: creada.id, motivo });
     // Recién creada (no una repetida): se avisa por correo a la directiva, además del número que ve en el panel.
     await avisarSolicitudDeSocio({ aprId, socioId: conCuenta.id, tipo: "CLAVE" });
   } catch (e) {

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { boletas, insumos, lecturas, pagos, socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
 import { hoyEnChile, libroDelMes, mesVecino, resumenPeriodo, tendenciaDisponible } from "@/lib/finanzas";
 import { textoMedioPago } from "@/lib/pagos";
+import { contarPedidosPendientes } from "@/lib/pedidos-acceso";
 import { listarComunicados } from "@/lib/comunicados";
 import { tiempoRelativo } from "@/lib/formato";
 import type { DatosResumen, EstadoBoletaResumen } from "@/lib/resumen-comun";
@@ -180,6 +181,7 @@ export async function datosResumen(opts: {
       .select({ n: count() })
       .from(solicitudesClave)
       .where(and(eq(solicitudesClave.aprId, aprId), eq(solicitudesClave.estado, "PENDIENTE")))
+      .then(async (f) => [{ n: (f[0]?.n ?? 0) + (await contarPedidosPendientes(aprId)) }])
       .catch(() => [{ n: 0 }]),
 
     opts.conInventario

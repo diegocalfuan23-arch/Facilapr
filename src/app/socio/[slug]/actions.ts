@@ -13,6 +13,7 @@ import {
 } from "@/lib/invitacion-socio";
 import { cuentaDeSocio } from "@/lib/socios-acceso";
 import { pedirRestablecerClave } from "@/lib/solicitud-clave";
+import { MOTIVOS_ACCESO, type MotivoAcceso } from "@/lib/solicitudes-comun";
 import {
   account as accountTable,
   session as sessionTable,
@@ -180,7 +181,7 @@ export async function restablecerClaveConEnlace(
  * respuesta es siempre la misma, sea o no socio, para no confirmar RUT ajenos.
  * El slug viene de la URL, nunca del formulario.
  */
-export async function avisarNoPuedoEntrar(slug: string, rut: string): Promise<{ ok: boolean }> {
+export async function avisarNoPuedoEntrar(slug: string, rut: string, motivo: MotivoAcceso): Promise<{ ok: boolean }> {
   const texto = String(rut ?? "").trim();
   if (texto.length < 7 || texto.length > 14) return { ok: false };
 
@@ -190,6 +191,6 @@ export async function avisarNoPuedoEntrar(slug: string, rut: string): Promise<{ 
   });
   if (!apr) return { ok: false };
 
-  await pedirRestablecerClave({ aprId: apr.id, rut: texto });
+  await pedirRestablecerClave({ aprId: apr.id, rut: texto, motivo: Object.hasOwn(MOTIVOS_ACCESO, motivo) ? motivo : "otro" });
   return { ok: true };
 }

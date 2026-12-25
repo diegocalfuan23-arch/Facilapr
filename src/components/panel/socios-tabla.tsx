@@ -123,9 +123,12 @@ export function SociosTabla({
   comite,
   urlSolicitud,
   conSii,
+  rutInicial,
 }: {
   socios: SocioFila[];
   conSii: boolean;
+  /** Abre el formulario de socio nuevo con este RUT. */
+  rutInicial?: string;
   comite: { nombre: string; slug: string | null };
   urlSolicitud: string | null;
 }) {
@@ -146,7 +149,11 @@ export function SociosTabla({
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(12);
   const [fichaId, setFichaId] = useState<string | null>(null);
-  const [form, setForm] = useState<{ abierto: boolean; socio?: SocioFila }>({ abierto: false });
+  const [form, setForm] = useState<{ abierto: boolean; socio?: SocioFila }>({ abierto: Boolean(rutInicial) });
+  // Sin el RUT en la dirección, recargar no vuelve a abrir el formulario.
+  useEffect(() => {
+    if (rutInicial) window.history.replaceState(null, "", window.location.pathname);
+  }, [rutInicial]);
   const [importando, setImportando] = useState(false);
   const [invitando, setInvitando] = useState<SocioFila[] | null>(null);
   const [restableciendo, setRestableciendo] = useState<SocioFila | null>(null);
@@ -829,7 +836,7 @@ export function SociosTabla({
           setForm({ abierto: true, socio: elegido });
         }}
       />
-      <SocioDialog abierto={form.abierto} onAbiertoChange={(v) => setForm((f) => ({ ...f, abierto: v }))} socio={form.socio} socios={socios} conSii={conSii} />
+      <SocioDialog abierto={form.abierto} onAbiertoChange={(v) => setForm((f) => ({ ...f, abierto: v }))} socio={form.socio} socios={socios} conSii={conSii} rutInicial={rutInicial} />
       <ImportarSociosDialog abierto={importando} onAbiertoChange={setImportando} />
       <InvitarPortalDialog abierto={invitando !== null} onAbiertoChange={(v) => !v && setInvitando(null)} socios={invitando ?? []} comite={comite} urlSolicitud={urlSolicitud} />
       {comunicando && <ComunicadoSociosDialog socios={comunicando} comite={comite.nombre} onCerrar={() => setComunicando(null)} />}

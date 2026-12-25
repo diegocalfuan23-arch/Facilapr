@@ -85,13 +85,15 @@ type Props = {
   socios: (SocioEditable & { id: string })[];
   /** El comité emite boletas al SII. */
   conSii: boolean;
+  /** Un socio nuevo parte con este RUT. */
+  rutInicial?: string;
 };
 
-export function SocioDialog({ abierto, onAbiertoChange, socio, socios, conSii }: Props) {
+export function SocioDialog({ abierto, onAbiertoChange, socio, socios, conSii, rutInicial }: Props) {
   return (
     <Dialog open={abierto} onOpenChange={onAbiertoChange}>
       <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[640px] sm:p-0">
-        {abierto && <Formulario socio={socio} socios={socios} conSii={conSii} cerrar={() => onAbiertoChange(false)} />}
+        {abierto && <Formulario socio={socio} socios={socios} conSii={conSii} rutInicial={rutInicial} cerrar={() => onAbiertoChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -101,11 +103,13 @@ function Formulario({
   socio,
   socios,
   conSii,
+  rutInicial,
   cerrar,
 }: {
   socio?: SocioEditable;
   socios: Props["socios"];
   conSii: boolean;
+  rutInicial?: string;
   cerrar: () => void;
 }) {
   const editando = Boolean(socio);
@@ -141,7 +145,7 @@ function Formulario({
           giro: "",
           correo: "",
         }
-      : vacio("SOCIO", "RESIDENCIAL", siguientesNumeros(socios).SOCIO)
+      : { ...vacio("SOCIO", "RESIDENCIAL", siguientesNumeros(socios).SOCIO), rut: rutInicial && !socios.some((s) => s.rut && limpiarRut(s.rut) === limpiarRut(rutInicial)) ? escribirRut(rutInicial) : "" }
   );
   const [f, setF] = useState<Campos>(base);
   const [numeroTocado, setNumeroTocado] = useState(false);

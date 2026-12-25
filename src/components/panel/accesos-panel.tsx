@@ -1,16 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardList, Gauge, KeyRound, Loader2, MessageCircle, Phone, Search, UserCheck, X, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, ClipboardList, Gauge, KeyRound, Loader2, MailWarning, MessageCircle, Phone, Search, UserCheck, UserPlus, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { aprobarSolicitud, consultarSolicitudes, rechazarSolicitud, resolverSolicitudClave } from "@/app/panel/socios/solicitudes/actions";
-import { Modal } from "@/components/panel/boletas/dialogos";
+import { aprobarAcceso, consultarSolicitudes, deshacer, rechazarAcceso, resolverClave } from "@/app/panel/socios/solicitudes/actions";
 import { RestablecerClaveDialog } from "@/components/panel/restablecer-clave-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { INTERVALO_RAPIDO } from "@/lib/avisos-datos";
 import { formatearRut, iniciales, tiempoRelativo } from "@/lib/formato";
 import type { AccesoFila, EstadoAcceso } from "@/lib/solicitudes-comun";
@@ -38,6 +36,7 @@ const BOTON = "h-9 rounded-xl px-3.5 text-[13px] font-semibold";
 const PILDORA = "inline-flex items-center rounded-full px-2.5 py-1 text-[12.5px] leading-4 font-semibold whitespace-nowrap";
 const SIN_CONEXION = "No pudimos conectarnos. Inténtalo de nuevo.";
 
+const quien = (s: AccesoFila) => s.socio?.nombre ?? formatearRut(s.rut);
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const soloRut = (s: string) => s.replace(/[.\-\s]/g, "").toLowerCase();
 
@@ -53,7 +52,7 @@ function fechaCorta(fecha: Date) {
 }
 
 /** Los socios que piden entrar al portal o una clave nueva, y lo que ya se resolvió. */
-export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comite: { nombre: string } }) {
+export function AccesosPanel({ inicial, comite, sinCorreo }: { inicial: AccesoFila[]; comite: { nombre: string }; /** Al comité no le llegan estos avisos por correo. */ sinCorreo: boolean }) {
   const cliente = useQueryClient();
   // Parte con lo que trajo el servidor y se actualiza sola: lo nuevo aparece sin recargar.
   const { data } = useQuery({ queryKey: ["accesos"], queryFn: () => consultarSolicitudes(), initialData: inicial, refetchInterval: INTERVALO_RAPIDO });
@@ -67,7 +66,6 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
   const [pestana, setPestana] = useState<Pestana>(pendientes.acceso.length === 0 && pendientes.clave.length > 0 ? "clave" : "acceso");
   const [busqueda, setBusqueda] = useState("");
   const [elegidas, setElegidas] = useState<string[]>([]);
-  const [rechazando, setRechazando] = useState<AccesoFila | null>(null);
   const [enviando, setEnviando] = useState<AccesoFila | null>(null);
   const [ocupadas, setOcupadas] = useState<string[]>([]);
   const [trabajando, iniciar] = useTransition();
@@ -75,50 +73,68 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
   const base = pestana === "historial" ? data.filter((s) => s.estado !== "pendiente").sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()) : pendientes[pestana];
   const q = sinTildes(busqueda.trim());
   const qRut = soloRut(busqueda);
-  const lista = q ? base.filter((s) => sinTildes(s.nombre).includes(q) || (qRut !== "" && soloRut(s.rut ?? "").includes(qRut))) : base;
+  const lista = q ? base.filter((s) => (s.socio !== null && sinTildes(s.socio.nombre).includes(q)) || (qRut !== "" && soloRut(s.rut ?? "").includes(qRut))) : base;
 
   // Si otra persona de la directiva resolvió una marcada, deja de contar.
-  const marcadas = pestana === "acceso" ? lista.filter((s) => elegidas.includes(s.id)).map((s) => s.id) : [];
-  const todas = lista.length > 0 && marcadas.length === lista.length;
+  const aprobables = pestana === "acceso" ? lista.filter((s) => s.socio) : [];
+  const marcadas = aprobables.filter((s) => elegidas.includes(s.id));
+  const todas = aprobables.length > 0 && marcadas.length === aprobables.length;
 
   /** El cambio se ve al instante; enseguida se vuelve a pedir la lista para confirmarlo. */
-  function resuelta(id: string, estado: EstadoAcceso, motivoRechazo: string | null = null) {
-    cliente.setQueryData<AccesoFila[]>(["accesos"], (d) => d?.map((s) => (s.id === id ? { ...s, estado, motivoRechazo, updatedAt: new Date() } : s)));
+  function resuelta(id: string, estado: EstadoAcceso) {
+    cliente.setQueryData<AccesoFila[]>(["accesos"], (d) => d?.map((s) => (s.id === id ? { ...s, estado, updatedAt: new Date() } : s)));
   }
 
-  function aprobar(ids: string[]) {
-    setOcupadas(ids);
+  /** El botón «Deshacer» del aviso: vuelve a dejarlas pendientes. */
+  function conDeshacer(filas: AccesoFila[]) {
+    return {
+      label: "Deshacer",
+      onClick: () =>
+        void (async () => {
+          let error: string | null = null;
+          for (const s of filas) {
+            const r = await deshacer(s.id, s.origen).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
+            if (r.ok) resuelta(s.id, "pendiente");
+            else error = r.error;
+          }
+          void cliente.invalidateQueries({ queryKey: ["accesos"] });
+          if (error) toast.error(error);
+        })(),
+    };
+  }
+
+  function aprobar(filas: AccesoFila[]) {
+    setOcupadas(filas.map((s) => s.id));
     iniciar(async () => {
-      const listas: string[] = [];
+      const listas: AccesoFila[] = [];
       let error: string | null = null;
-      for (const id of ids) {
-        const r = await aprobarSolicitud(id).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
+      for (const s of filas) {
+        const r = await aprobarAcceso(s.id, s.origen).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
         if (r.ok) {
-          listas.push(id);
-          resuelta(id, "aprobada");
+          listas.push(s);
+          resuelta(s.id, "aprobada");
         } else {
           error = r.error;
         }
       }
       setOcupadas([]);
-      setElegidas((e) => e.filter((id) => !listas.includes(id)));
+      setElegidas((e) => e.filter((id) => !listas.some((s) => s.id === id)));
       void cliente.invalidateQueries({ queryKey: ["accesos"] });
-      if (listas.length === 1) toast.success("Acceso aprobado", { description: `${data.find((s) => s.id === listas[0])?.nombre ?? "El socio"} ya puede entrar.` });
-      else if (listas.length > 1) toast.success(`${listas.length} accesos aprobados`);
-      if (error) toast.error(ids.length > 1 ? `${ids.length - listas.length} sin aprobar. ${error}` : error);
+      if (listas.length === 1) toast.success("Acceso aprobado", { description: `${quien(listas[0])} ya puede entrar.`, action: conDeshacer(listas) });
+      else if (listas.length > 1) toast.success(`${listas.length} accesos aprobados`, { action: conDeshacer(listas) });
+      if (error) toast.error(filas.length > 1 ? `${filas.length - listas.length} sin aprobar. ${error}` : error);
     });
   }
 
-  function rechazar(s: AccesoFila, motivo: string) {
+  function rechazar(s: AccesoFila) {
     setOcupadas([s.id]);
     iniciar(async () => {
-      const r = await rechazarSolicitud(s.id, motivo).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
+      const r = await rechazarAcceso(s.id, s.origen).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
       setOcupadas([]);
       if (!r.ok) return void toast.error(r.error);
-      setRechazando(null);
-      resuelta(s.id, "rechazada", motivo || null);
+      resuelta(s.id, "rechazada");
       void cliente.invalidateQueries({ queryKey: ["accesos"] });
-      toast.success("Solicitud rechazada", { description: s.nombre });
+      toast.success("Solicitud rechazada", { description: quien(s), action: conDeshacer([s]) });
     });
   }
 
@@ -127,12 +143,12 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
     if (cliente.getQueryData<AccesoFila[]>(["accesos"])?.find((x) => x.id === s.id)?.estado !== "pendiente") return;
     setOcupadas([s.id]);
     iniciar(async () => {
-      const r = await resolverSolicitudClave(s.id, estado).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
+      const r = await resolverClave(s.id, s.origen, estado).catch(() => ({ ok: false as const, error: SIN_CONEXION }));
       setOcupadas([]);
       if (!r.ok) return void toast.error(r.error);
       resuelta(s.id, estado === "ATENDIDA" ? "enviada" : "descartada");
       void cliente.invalidateQueries({ queryKey: ["accesos"] });
-      toast.success(estado === "ATENDIDA" ? "Solicitud atendida" : "Aviso descartado", { description: s.nombre });
+      toast.success(estado === "ATENDIDA" ? "Solicitud atendida" : "Aviso descartado", { description: quien(s), action: conDeshacer([s]) });
     });
   }
 
@@ -142,6 +158,16 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
         <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#1f1d33]">Accesos</h1>
         <p className="mt-0.5 text-[13.5px] text-[#77739a]">Socios que piden entrar al portal.</p>
       </div>
+
+      {sinCorreo ? (
+        <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-[#fff6e3] px-4 py-3 text-[13.5px] text-[#6b4700]">
+          <MailWarning aria-hidden className="size-4 flex-none text-[#b26a00]" />
+          Tu comité no tiene correo: estos avisos solo llegan al panel.
+          <Link href="/panel/configuracion" className="font-semibold text-primary hover:underline">
+            Agregarlo
+          </Link>
+        </p>
+      ) : null}
 
       <section data-tour="sol-tabla" className="overflow-hidden rounded-[20px] border border-[#ebe9f5] bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04)]">
         <div role="tablist" aria-label="Tipo de solicitud" className="flex gap-1 border-b border-[#f0eef8] px-3 pt-1 sm:px-4">
@@ -172,13 +198,13 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
         </div>
 
         <div className={cn("flex min-h-[60px] flex-wrap items-center gap-2 border-b px-3 py-3 transition-colors sm:px-4", marcadas.length ? "border-[#e4defd] bg-[#f7f5ff]" : "border-[#f0eef8]")}>
-          {pestana === "acceso" && lista.length > 0 ? (
+          {aprobables.length > 0 ? (
             <label className="flex h-9 cursor-pointer items-center gap-2.5 rounded-xl px-2 text-[13.5px] font-medium text-[#5f5a85] hover:bg-[#f1eefe]">
               <Checkbox
                 checked={todas}
                 indeterminate={marcadas.length > 0 && !todas}
                 disabled={trabajando}
-                onCheckedChange={() => setElegidas(todas ? [] : lista.map((s) => s.id))}
+                onCheckedChange={() => setElegidas(todas ? [] : aprobables.map((s) => s.id))}
                 aria-label="Marcar todas"
                 className="data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-white"
               />
@@ -211,7 +237,7 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
         {lista.length > 0 ? (
           <>
             <div className={cn("hidden gap-4 border-b border-[#f4f2fa] bg-[#fbfaff] px-5 py-2.5 text-[12px] font-semibold text-[#8f8bab] lg:grid", COLUMNAS)}>
-              <span className={cn(pestana === "acceso" && "pl-7")}>Socio</span>
+              <span className={cn(aprobables.length > 0 && "pl-7")}>Socio</span>
               <span>{pestana === "historial" ? "Resultado" : "Padrón"}</span>
               <span className="text-right">{pestana === "historial" ? "Fecha" : "Acción"}</span>
             </div>
@@ -220,12 +246,13 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
                 <Fila
                   key={`${s.tipo}-${s.id}`}
                   s={s}
-                  marcada={marcadas.includes(s.id)}
+                  conCasilla={aprobables.length > 0}
+                  marcada={marcadas.includes(s)}
                   ocupada={ocupadas.includes(s.id)}
                   bloqueada={trabajando}
                   onMarcar={(v) => setElegidas((e) => (v ? [...e, s.id] : e.filter((id) => id !== s.id)))}
-                  onAprobar={() => aprobar([s.id])}
-                  onRechazar={() => setRechazando(s)}
+                  onAprobar={() => aprobar([s])}
+                  onRechazar={() => rechazar(s)}
                   onEnviar={() => setEnviando(s)}
                   onDescartar={() => cerrarClave(s, "DESCARTADA")}
                 />
@@ -242,10 +269,10 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
         )}
       </section>
 
-      {rechazando ? <RechazarDialog s={rechazando} guardando={trabajando} onCerrar={() => setRechazando(null)} onRechazar={(motivo) => rechazar(rechazando, motivo)} /> : null}
-      {enviando ? (
+      {enviando?.socio ? (
         <RestablecerClaveDialog
-          socio={{ id: enviando.socioId, nombre: enviando.nombre, rut: enviando.rut, telefono: enviando.telefono }}
+          socio={{ id: enviando.socio.id, nombre: enviando.socio.nombre, rut: enviando.rut, telefono: enviando.socio.telefono }}
+          invitacion={!enviando.socio.conCuenta}
           comite={comite}
           onEnviado={() => cerrarClave(enviando, "ATENDIDA")}
           onCerrar={() => setEnviando(null)}
@@ -257,6 +284,7 @@ export function AccesosPanel({ inicial, comite }: { inicial: AccesoFila[]; comit
 
 function Fila({
   s,
+  conCasilla,
   marcada,
   ocupada,
   bloqueada,
@@ -267,6 +295,8 @@ function Fila({
   onDescartar,
 }: {
   s: AccesoFila;
+  /** Hay filas que se pueden marcar: las demás dejan el espacio. */
+  conCasilla: boolean;
   marcada: boolean;
   /** Esta fila se está guardando. */
   ocupada: boolean;
@@ -278,6 +308,7 @@ function Fila({
   onEnviar: () => void;
   onDescartar: () => void;
 }) {
+  const { socio } = s;
   const resultado = s.estado === "pendiente" ? null : RESULTADO[s.estado];
   return (
     <li
@@ -290,12 +321,12 @@ function Fila({
       <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-primary transition-opacity", marcada ? "opacity-100" : "opacity-0")} />
 
       <div className="flex min-w-0 items-center gap-3">
-        {!resultado && s.tipo === "acceso" ? <Checkbox checked={marcada} disabled={bloqueada} onCheckedChange={(v) => onMarcar(Boolean(v))} aria-label={`Marcar a ${s.nombre}`} /> : null}
-        <span aria-hidden className={cn("grid size-10 flex-none place-items-center rounded-full text-[13px] font-bold transition-colors", marcada ? "bg-primary text-white" : "bg-[#efebff] text-[#3A0CE3]")}>
-          {iniciales(s.nombre)}
+        {!conCasilla ? null : socio ? <Checkbox checked={marcada} disabled={bloqueada} onCheckedChange={(v) => onMarcar(Boolean(v))} aria-label={`Marcar a ${socio.nombre}`} /> : <span aria-hidden className="size-4 flex-none" />}
+        <span aria-hidden className={cn("grid size-10 flex-none place-items-center rounded-full text-[13px] font-bold transition-colors", !socio ? "bg-[#fdecef] text-[#c8102e]" : marcada ? "bg-primary text-white" : "bg-[#efebff] text-[#3A0CE3]")}>
+          {socio ? iniciales(socio.nombre) : <CircleAlert className="size-[18px]" />}
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-[14.5px] font-semibold text-[#1f1d33]">{s.nombre}</span>
+          <span className={cn("block truncate text-[14.5px] font-semibold", socio ? "text-[#1f1d33]" : "text-[#b3122e]")}>{socio?.nombre ?? "RUT sin inscribir"}</span>
           <span className="block truncate text-[12.5px] text-[#8f8bab] tabular-nums">
             {formatearRut(s.rut)}
             <span className={cn(resultado && "lg:hidden")}> · {resultado ? fechaCorta(s.updatedAt) : tiempoRelativo(s.createdAt)}</span>
@@ -310,9 +341,17 @@ function Fila({
               <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />
               {resultado.texto}
             </span>
-            <span className="min-w-0 truncate text-[12.5px] text-[#8f8bab]" title={s.motivoRechazo ?? undefined}>
-              {[s.tipo === "acceso" ? "Acceso" : "Clave nueva", s.por, s.motivoRechazo].filter(Boolean).join(" · ")}
+            <span className="min-w-0 truncate text-[12.5px] text-[#8f8bab]" title={s.motivo ?? undefined}>
+              {[s.tipo === "acceso" ? "Acceso" : "Clave nueva", s.por, s.motivo].filter(Boolean).join(" · ")}
             </span>
+          </>
+        ) : !socio ? (
+          <>
+            <span className={cn(PILDORA, "gap-1 bg-[#fdecef] text-[#b3122e]")}>
+              <CircleAlert className="size-3.5" />
+              No está en el padrón
+            </span>
+            {s.motivo ? <span className="text-[12.5px] text-[#8f8bab]">{s.motivo}</span> : null}
           </>
         ) : (
           <>
@@ -320,9 +359,10 @@ function Fila({
               <Check className="size-3.5" strokeWidth={2.6} />
               En el padrón
             </span>
-            {s.medidor ? <Dato icono={Gauge}>{s.medidor}</Dato> : null}
-            {s.tipo === "clave" ? <Dato icono={Phone}>{s.telefono ? telefonoOculto(s.telefono) : "Sin teléfono"}</Dato> : null}
-            {s.tipo === "acceso" && s.direccion ? <span className="max-w-full truncate text-[12.5px] text-[#8f8bab]">{s.direccion}</span> : null}
+            {socio.medidor ? <Dato icono={Gauge}>{socio.medidor}</Dato> : null}
+            {s.tipo === "clave" ? <Dato icono={Phone}>{socio.telefono ? telefonoOculto(socio.telefono) : "Sin teléfono"}</Dato> : null}
+            {s.tipo === "acceso" && socio.direccion ? <span className="max-w-full truncate text-[12.5px] text-[#8f8bab]">{socio.direccion}</span> : null}
+            {s.tipo === "clave" ? <span className="text-[12.5px] text-[#8f8bab]">{[s.motivo, socio.conCuenta ? null : "Sin cuenta"].filter(Boolean).join(" · ")}</span> : null}
           </>
         )}
       </div>
@@ -335,10 +375,17 @@ function Fila({
             <X />
             {s.tipo === "acceso" ? "Rechazar" : "Descartar"}
           </Button>
-          <Button className={cn(BOTON, "max-sm:flex-1 sm:w-[130px]")} disabled={bloqueada} onClick={s.tipo === "acceso" ? onAprobar : onEnviar}>
-            {ocupada ? <Loader2 className="animate-spin" /> : s.tipo === "acceso" ? <Check /> : <MessageCircle />}
-            {s.tipo === "acceso" ? "Aprobar" : "Enviar enlace"}
-          </Button>
+          {socio ? (
+            <Button className={cn(BOTON, "max-sm:flex-1 sm:w-[130px]")} disabled={bloqueada} onClick={s.tipo === "acceso" ? onAprobar : onEnviar}>
+              {ocupada ? <Loader2 className="animate-spin" /> : s.tipo === "acceso" ? <Check /> : <MessageCircle />}
+              {s.tipo === "acceso" ? "Aprobar" : "Enviar enlace"}
+            </Button>
+          ) : (
+            <Link href={`/panel/socios?inscribir=${encodeURIComponent(s.rut ?? "")}`} className={cn(buttonVariants({ variant: "outline" }), BOTON, "text-primary max-sm:flex-1 sm:w-[130px]")}>
+              <UserPlus />
+              Inscribir
+            </Link>
+          )}
         </div>
       )}
     </li>
@@ -351,34 +398,5 @@ function Dato({ icono: Icono, children }: { icono: LucideIcon; children: React.R
       <Icono aria-hidden className="size-3.5 text-[#a19eba]" />
       {children}
     </span>
-  );
-}
-
-/** Rechazar no se puede deshacer: se confirma, y de paso queda anotado el motivo. */
-function RechazarDialog({ s, guardando, onCerrar, onRechazar }: { s: AccesoFila; guardando: boolean; onCerrar: () => void; onRechazar: (motivo: string) => void }) {
-  const [motivo, setMotivo] = useState("");
-  return (
-    <Modal
-      abierto
-      onCerrar={onCerrar}
-      titulo="Rechazar solicitud"
-      detalle={`${s.nombre} · ${formatearRut(s.rut)}`}
-      pie={
-        <>
-          <Button variant="outline" disabled={guardando} onClick={onCerrar}>
-            Cancelar
-          </Button>
-          <Button variant="destructive" disabled={guardando} onClick={() => onRechazar(motivo.trim())}>
-            {guardando ? <Loader2 className="animate-spin" /> : null}
-            Rechazar
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="motivo-rechazo">Motivo (opcional)</Label>
-        <Input id="motivo-rechazo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: ya no pertenece al comité" />
-      </div>
-    </Modal>
   );
 }

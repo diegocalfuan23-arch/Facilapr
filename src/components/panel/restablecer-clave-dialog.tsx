@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Loader2, MessageCircle, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { generarEnlaceRestablecerClave } from "@/app/panel/socios/actions";
+import { generarEnlaceInvitacion, generarEnlaceRestablecerClave } from "@/app/panel/socios/actions";
 import { formatearRut } from "@/lib/formato";
 import {
+  DIAS_VIGENCIA_INVITACION,
   enlaceWhatsApp,
+  mensajeInvitacionPortal,
   mensajeRestablecerClave,
   telefonoValidoParaWhatsApp,
 } from "@/lib/whatsapp";
@@ -26,12 +28,15 @@ export function RestablecerClaveDialog({
   comite,
   onCerrar,
   onEnviado,
+  invitacion = false,
 }: {
   socio: Socio;
   comite: { nombre: string };
   onCerrar: () => void;
   /** Se llama cuando la directiva mandó el enlace por WhatsApp o lo copió. */
   onEnviado?: () => void;
+  /** Todavía no tiene cuenta: el enlace es para crearla. */
+  invitacion?: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +44,7 @@ export function RestablecerClaveDialog({
 
   useEffect(() => {
     let vivo = true;
-    generarEnlaceRestablecerClave(socio.id)
+    (invitacion ? generarEnlaceInvitacion : generarEnlaceRestablecerClave)(socio.id)
       .then((r) => {
         if (!vivo) return;
         if (r.ok) setUrl(r.url);
@@ -49,14 +54,14 @@ export function RestablecerClaveDialog({
     return () => {
       vivo = false;
     };
-  }, [socio.id]);
+  }, [socio.id, invitacion]);
 
   const puedeWhatsApp = telefonoValidoParaWhatsApp(socio.telefono);
 
   function enviar() {
     if (!url || !socio.telefono) return;
     window.open(
-      enlaceWhatsApp(socio.telefono, mensajeRestablecerClave(comite.nombre, socio.nombre, url)),
+      enlaceWhatsApp(socio.telefono, (invitacion ? mensajeInvitacionPortal : mensajeRestablecerClave)(comite.nombre, socio.nombre, url)),
       "_blank",
       "noopener"
     );
@@ -80,7 +85,7 @@ export function RestablecerClaveDialog({
     <Modal
       abierto
       onCerrar={onCerrar}
-      titulo={`Nueva clave para ${socio.nombre}`}
+      titulo={`${invitacion ? "Acceso" : "Nueva clave"} para ${socio.nombre}`}
       detalle={`${socio.rut ? `${formatearRut(socio.rut)} · ` : ""}El socio elige su clave con tu enlace.`}
       pie={
         <Button variant="outline" onClick={onCerrar}>
@@ -126,8 +131,9 @@ export function RestablecerClaveDialog({
 
             <p className="flex items-start gap-2 text-[0.8rem] leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-forest" />
-              El enlace es personal, sirve una sola vez y vence en 2 días. Al
-              usarlo se cierran las sesiones que el socio tuviera abiertas.
+              {invitacion
+                ? `El enlace es personal y vence en ${DIAS_VIGENCIA_INVITACION} días.`
+                : "El enlace es personal, sirve una sola vez y vence en 2 días. Al usarlo se cierran las sesiones que el socio tuviera abiertas."}
             </p>
           </div>
         )}
