@@ -41,8 +41,8 @@ export default async function CortesPage() {
   const avisos = await ultimosAvisos(apr.id);
   const morosos = await morososParaCorte(apr.id, apr.diasGraciaCorte, new Set([...excluir, ...alDia]), atrasados, avisos, apr.boletasParaCorte);
 
-  // Lo que debe hoy cada cortado: quien ya pagó queda «por reponer».
-  const deudaCortados = await deudaDeSocios(cortados.map((o) => o.socioId));
+  // Lo que debe hoy cada arranque con órdenes: un cortado que ya pagó queda «por reponer».
+  const deudas = await deudaDeSocios([...new Set(ordenes.map((o) => o.socioId))]);
 
   const repactaciones = await acuerdosDelComite(apr.id);
   const sociosConDeuda = await sociosParaRepactar(apr.id);
@@ -51,20 +51,22 @@ export default async function CortesPage() {
   const conLabores = puede(apr.plan as Plan, "inventario");
   const [insumos, operadores] = conLabores ? await Promise.all([listarInsumos(apr.id), operadoresDelComite(apr.id)]) : [[], []];
 
-  const padron = await db.query.socios.findMany({
+  const arranques = await db.query.socios.findMany({
     where: eq(socios.aprId, apr.id),
     orderBy: [asc(socios.nombre)],
-    columns: { id: true, nombre: true, rut: true, numeroCliente: true, tipo: true },
+    columns: { id: true, nombre: true, rut: true, numeroCliente: true, tipo: true, lat: true, lng: true },
   });
+  const padron = arranques.map(({ id, nombre, rut, numeroCliente, tipo }) => ({ id, nombre, rut, numeroCliente, tipo }));
+  const ubicaciones = Object.fromEntries(arranques.flatMap((a) => (a.lat !== null && a.lng !== null ? [[a.id, { lat: a.lat, lng: a.lng }]] : [])));
 
   return (
     <CortesPanel
       ordenes={ordenes}
       cortados={cortados}
-      deudaCortados={deudaCortados}
+      deudas={deudas}
+      ubicaciones={ubicaciones}
       ahora={ahoraMs()}
       morosos={morosos}
-      acuerdosAlDia={alDia.length}
       conLabores={conLabores}
       insumos={insumos}
       responsables={operadores.map((o) => o.nombre)}
@@ -73,8 +75,6 @@ export default async function CortesPage() {
       socios={padron}
       envioAutomatico={envioAutomaticoActivo()}
       plantillaAviso={envioAutomaticoActivo() ? await plantillaAvisoCorteActiva() : "aviso_corte_v2"}
-      diasGracia={apr.diasGraciaCorte}
-      boletasParaCorte={apr.boletasParaCorte}
       comite={{
         nombre: apr.nombre,
         slug: apr.slug,

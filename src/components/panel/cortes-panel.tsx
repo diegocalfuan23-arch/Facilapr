@@ -1,7 +1,37 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Gauge, AlertTriangle, Bell, Camera, Check, CheckCircle2, Eye, FileText, Hammer, Loader2, MessageCircle, Pencil, Phone, Plus, Scissors, Search, X, Zap, type LucideIcon } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  BellRing,
+  Camera,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  ClipboardList,
+  Droplets,
+  Ellipsis,
+  Expand,
+  Eye,
+  FileText,
+  Gauge,
+  Hammer,
+  Handshake,
+  Loader2,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
+  RotateCcw,
+  Scissors,
+  Search,
+  Wallet,
+  Wrench,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   cancelarOrden,
@@ -14,10 +44,10 @@ import {
   resolverSolicitud,
   type ResultadoOrden,
 } from "@/app/panel/ordenes/actions";
+import { cancelarRepactacion } from "@/app/panel/pagos/repactaciones-actions";
 import { laborParaEditar } from "@/app/panel/labores/actions";
 import type { LaborFila } from "@/lib/labores-comun";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -29,19 +59,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { formatearRut, iniciales } from "@/lib/formato";
-import { ESTADOS_ORDEN, TIPOS_ORDEN, type TipoCampo } from "@/lib/ordenes";
+import { ESTADOS_ORDEN, TIPOS_ORDEN, type TipoCampo, type TipoOrden } from "@/lib/ordenes";
 import type { MorosoFila, OrdenFila } from "@/lib/ordenes-datos";
+import { seguimientoRepactacion } from "@/lib/repactaciones";
 import {
   enlaceWhatsApp,
+  enlaceWhatsAppSinNumero,
   mensajeAvisoCorte,
   textoAvisoCorteApi,
   type PlantillaAvisoCorte,
   mensajeCorteRealizado,
+  mensajeCuotaAcuerdo,
+  mensajeOrdenOperador,
   mensajeReanudacion,
   mensajeReposicion,
   mensajeRespuestaSolicitud,
+  primerNombre,
   telefonoValidoParaWhatsApp,
   type DatosComiteWhatsApp,
 } from "@/lib/whatsapp";
@@ -53,63 +91,91 @@ import { CamposLaborReparacion, datosDeLaborReparacion, laborReparacionInicial }
 import type { Insumo } from "@/lib/inventario-comun";
 import type { OpcionSocio } from "@/components/panel/socio-buscador";
 import { useConfirmar } from "@/components/ui/confirmar";
-import {
-  RepactacionesPanel,
-  type RepactacionFila,
-  type SocioConDeuda,
-} from "@/components/panel/repactaciones-panel";
+import { CuotaDialog, NuevaRepactacionDialog, type RepactacionFila, type SocioConDeuda } from "@/components/panel/repactaciones-dialogos";
 
 const GRIS = "text-[#5B5970]";
-const SOMBRA = "shadow-[0_8px_24px_rgba(58,12,227,0.08)]";
+const TARJETA = "rounded-[20px] border border-[#ebe9f5] bg-white shadow-[0_1px_2px_rgb(29_15_134/0.04)]";
+const COLUMNAS = "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_150px_196px]";
+/** Botón del panel: 36 px y esquinas de 12. */
+const BOTON = "h-9 gap-2 rounded-xl px-3 text-[13px] font-semibold";
+const CONTORNO = "border-[#e4e2f2] bg-white hover:border-[#cfcbe6] hover:bg-[#faf9ff]";
+
 const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
 const corta = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", timeZone: "America/Santiago" });
+const cortaHora = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Santiago" });
 const DIA_MS = 86_400_000;
+
+const sinTildes = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+const enDias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 type Pestana = "morosos" | "repactados" | "terreno" | "reponer" | "solicitudes" | "cortados" | "historial";
 
-const PESTANAS: { id: Pestana; texto: string; ayuda: string }[] = [
-  { id: "morosos", texto: "Morosos", ayuda: "Socios con boletas vencidas. Avisa antes de ordenar el corte." },
-  { id: "repactados", texto: "Repactados", ayuda: "Socios con acuerdo de pago. No se cortan mientras estén al día." },
-  { id: "terreno", texto: "En terreno", ayuda: "Órdenes que el operador aún no termina, o con foto por dar de alta." },
-  { id: "reponer", texto: "Por reponer", ayuda: "Socios cortados que ya pagaron. Ordena la reposición." },
-  { id: "solicitudes", texto: "Solicitudes", ayuda: "Pedidos de los socios desde su portal." },
-  { id: "cortados", texto: "Cortados", ayuda: "Servicio suspendido. Se repone cuando paguen." },
-  { id: "historial", texto: "Historial", ayuda: "Órdenes cerradas: hechas, rechazadas o canceladas." },
+const PESTANAS: { id: Pestana; texto: string; vacio: string }[] = [
+  { id: "morosos", texto: "Morosos", vacio: "Nadie con boletas vencidas." },
+  { id: "repactados", texto: "Repactados", vacio: "Sin repactaciones activas." },
+  { id: "terreno", texto: "En terreno", vacio: "No hay órdenes en curso." },
+  { id: "reponer", texto: "Por reponer", vacio: "Nadie pendiente de reposición." },
+  { id: "solicitudes", texto: "Solicitudes", vacio: "Sin solicitudes nuevas." },
+  { id: "cortados", texto: "Cortados", vacio: "Ningún servicio cortado." },
+  { id: "historial", texto: "Historial", vacio: "Aún no hay órdenes cerradas." },
 ];
+const CON_CUENTA: Pestana[] = ["morosos", "terreno", "reponer", "solicitudes"];
 
-type Evento = { fecha: string; texto: string; icono: LucideIcon; tono?: "ok" | "warn" | "bad" };
+type Tono = "danger" | "warning" | "info" | "success" | "muted" | "soft";
+const CHIP: Record<Tono, string> = {
+  soft: "bg-[#efebff] text-[#3A0CE3]",
+  success: "bg-[#e3f9ee] text-[#0b7a46]",
+  warning: "bg-[#fff1d6] text-[#8a5a00]",
+  danger: "bg-[#fdecef] text-[#b3122e]",
+  info: "bg-[#eef4ff] text-[#1d4b85]",
+  muted: "bg-[#f1effe] text-[#5f5a85]",
+};
 
-type Caso = {
+const ICONO_TIPO: Record<TipoOrden, LucideIcon> = {
+  CORTE: Scissors,
+  REPOSICION: RotateCcw,
+  REPARACION: Wrench,
+  REVISION: Search,
+  CAMBIO_MEDIDOR: Gauge,
+  RECLAMO: MessageCircle,
+  BAJA: X,
+  REANUDACION: RotateCcw,
+};
+
+type Paso = { t: string; f?: string; icono: LucideIcon; nota?: string | null };
+type Accion = { label: string; icono: LucideIcon; run: () => void; contorno?: boolean; peligro?: boolean; inactiva?: boolean };
+
+/** Una línea de la lista, ya con su estado, sus acciones y su seguimiento. */
+type Fila = {
   clave: string;
+  tab: Pestana;
   socioId: string;
   nombre: string;
   rut: string | null;
-  direccion: string | null;
-  telefono: string | null;
-  deuda: number | null;
-  /** «3 boletas · 94 días»: lo que acompaña a la deuda. */
-  sub: string;
-  tab: Pestana;
-  moroso?: MorosoFila;
-  orden?: OrdenFila;
-  eventos: Evento[];
+  dir: string | null;
+  tel: string | null;
+  deuda: number;
+  detalle: string;
+  /** Qué hay que hacer; sin ella, la columna muestra la deuda. */
+  orden?: { texto: string; icono: LucideIcon };
+  estado: { t: string; tono: Tono; sub: string };
+  /** El segundo dato de la ficha, al lado de la deuda. */
+  dato: { t: string; v: string };
+  principal: Accion | null;
+  secundarias: Accion[];
+  /** Con qué texto se abre el chat del socio. */
+  mensaje: string;
+  fotos: string[];
+  fotoFecha?: string;
+  esperaFoto?: boolean;
+  labor?: number | null;
+  pasos: Paso[];
+  vencido?: boolean;
 };
-
-const ICONO_TIPO: Record<string, { icono: LucideIcon; tono: string }> = {
-  CORTE: { icono: Scissors, tono: "bg-[#FDEFEF] text-[#B42318]" },
-  REPOSICION: { icono: Zap, tono: "bg-[#E6F6EF] text-[#0A7A52]" },
-  REPARACION: { icono: Hammer, tono: "bg-[#FFF0EA] text-[#B4441A]" },
-  REVISION: { icono: Search, tono: "bg-[#FFF1D6] text-[#8A5A00]" },
-  CAMBIO_MEDIDOR: { icono: Gauge, tono: "bg-[#E8E6F7] text-[#1D0F86]" },
-};
-
-/** Cómo va el aviso de un moroso: sin avisar, con el plazo corriendo o con el plazo cumplido. */
-function estadoAviso(diasDesdeAviso: number | null, plazo: number) {
-  if (diasDesdeAviso === null) return { k: "sin" as const, texto: "Sin avisar", chip: "bg-[#F1F0F5] text-[#5B5970]", quedan: 0 };
-  const quedan = plazo - diasDesdeAviso;
-  if (quedan <= 0) return { k: "vencido" as const, texto: "Plazo vencido", chip: "bg-[#FDEFEF] text-[#A32020]", quedan };
-  return { k: "plazo" as const, texto: `Avisado · quedan ${quedan} ${quedan === 1 ? "día" : "días"}`, chip: "bg-[#FFF3E0] text-[#8A4B00]", quedan };
-}
 
 /** Si cortar ahora saltaría el aviso o el plazo, el mensaje a confirmar; null si está todo en regla. */
 function avisoPendiente(diasDesdeAviso: number | null, plazo: number) {
@@ -119,22 +185,18 @@ function avisoPendiente(diasDesdeAviso: number | null, plazo: number) {
   return null;
 }
 
-const Chip = ({ clase, children }: { clase: string; children: React.ReactNode }) => (
-  <span className={cn("inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", clase)}>{children}</span>
-);
-
 /**
  * Órdenes de terreno del comité, desde el aviso al moroso hasta la foto de respaldo. La directiva avisa y ordena el corte,
  * el operador (o el presidente) sube la foto del medidor y la directiva da de alta. Las reposiciones y reparaciones las
- * puede pedir también el operador, y aquí se aprueban.
+ * puede pedir también el operador o el socio, y aquí se aprueban.
  */
 export function CortesPanel({
   ordenes,
   cortados,
-  deudaCortados,
+  deudas,
+  ubicaciones,
   ahora,
   morosos,
-  acuerdosAlDia,
   conLabores,
   insumos,
   responsables,
@@ -143,8 +205,6 @@ export function CortesPanel({
   socios,
   envioAutomatico,
   plantillaAviso = "aviso_corte_v2",
-  diasGracia,
-  boletasParaCorte,
   comite,
 }: {
   /** El panel envía los avisos por la API de WhatsApp en vez de abrir WhatsApp. */
@@ -160,130 +220,39 @@ export function CortesPanel({
   sociosConDeuda: SocioConDeuda[];
   ordenes: OrdenFila[];
   cortados: OrdenFila[];
-  /** Lo que debe hoy cada arranque cortado: con 0, ya pagó y está por reponer. */
-  deudaCortados: Record<string, number>;
+  /** Lo que debe hoy cada arranque con órdenes: un cortado con 0 ya pagó y está por reponer. */
+  deudas: Record<string, number>;
+  /** Dónde está el medidor de cada arranque que ya se ubicó en el mapa. */
+  ubicaciones: Record<string, { lat: number; lng: number }>;
   /** El instante en que se armó la pantalla (ms), para contar días sin leer el reloj al dibujar. */
   ahora: number;
   morosos: MorosoFila[];
-  /** Cuántos socios tienen un acuerdo de pago al día: no se listan como morosos. */
-  acuerdosAlDia: number;
   socios: OpcionSocio[];
-  diasGracia: number;
-  boletasParaCorte: number;
   comite: DatosComiteWhatsApp & { diasAviso: number; costoReconexion: number | null };
 }) {
   const { confirmar, dialogo } = useConfirmar();
-  const [pestana, setPestana] = useState<Pestana>(morosos.length > 0 ? "morosos" : "terreno");
+  const [pestana, setPestana] = useState<Pestana>("terreno");
+  const [vencidos, setVencidos] = useState(false);
   const [q, setQ] = useState("");
-  const [selClave, setSelClave] = useState<string | null>(null);
+  /** undefined: la primera de la lista. null: ficha cerrada. */
+  const [selClave, setSelClave] = useState<string | null | undefined>(undefined);
   const [hoja, setHoja] = useState(false);
   const [creando, setCreando] = useState(false);
   const [avisando, setAvisando] = useState<MorosoFila | null>(null);
-  const [ordenPara, setOrdenPara] = useState<{ caso: Caso; tipo: TipoCampo } | null>(null);
+  const [ordenPara, setOrdenPara] = useState<{ fila: Pick<Fila, "socioId" | "nombre" | "dir" | "deuda">; tipo: TipoCampo; moroso?: MorosoFila } | null>(null);
   const [ejecutando, setEjecutando] = useState<OrdenFila | null>(null);
   const [viendo, setViendo] = useState<OrdenFila | null>(null);
   const [laborDe, setLaborDe] = useState<OrdenFila | null>(null);
   const [notaDe, setNotaDe] = useState<OrdenFila | null>(null);
   const [laborEditar, setLaborEditar] = useState<LaborFila | null>(null);
-  const [abriendoLabor, iniciarAperturaLabor] = useTransition();
-
-  /** «Editar» una orden: si tiene labor, se abre la labor (fecha, hora, responsable, materiales); si no, su nota. */
-  function editarOrden(o: OrdenFila) {
-    if (!o.laborId || !conLabores) return setNotaDe(o);
-    const id = o.laborId;
-    iniciarAperturaLabor(async () => {
-      const l = await laborParaEditar(id).catch(() => null);
-      if (l) setLaborEditar(l);
-      else toast.error("No pudimos abrir la labor de esta orden.");
-    });
-  }
   const [resolviendo, setResolviendo] = useState<{ orden: OrdenFila; aprobar: boolean } | null>(null);
+  const [repactando, setRepactando] = useState<{ socio: SocioConDeuda | null } | null>(null);
+  const [pagando, setPagando] = useState<RepactacionFila | null>(null);
   const [pendiente, iniciar] = useTransition();
 
   const hace = (dias: number) => corta.format(new Date(ahora - dias * DIA_MS));
-  const desde = (iso: string) => corta.format(new Date(iso));
+  const dia = (iso: string) => corta.format(new Date(iso));
   const diasDesde = (iso: string) => Math.max(0, Math.floor((ahora - new Date(iso).getTime()) / DIA_MS));
-
-  // ---- Los casos de cada pestaña, con su seguimiento
-  const eventosMoroso = (m: MorosoFila): Evento[] => {
-    const ev: Evento[] = [{ fecha: hace(m.diasVencida), texto: "Boleta más antigua vencida", icono: FileText }];
-    if (m.diasDesdeAviso !== null) {
-      ev.push({ fecha: hace(m.diasDesdeAviso), texto: `Aviso de corte · plazo ${comite.diasAviso} días`, icono: Bell, tono: "warn" });
-      if (comite.diasAviso - m.diasDesdeAviso <= 0) ev.push({ fecha: hace(m.diasDesdeAviso - comite.diasAviso), texto: "Venció el plazo sin pago", icono: AlertTriangle, tono: "bad" });
-    }
-    if (m.acuerdoAtrasado) ev.push({ fecha: "Hoy", texto: `Acuerdo de pago atrasado ${clp.format(m.acuerdoAtrasado)}`, icono: AlertTriangle, tono: "bad" });
-    return ev;
-  };
-
-  const eventosOrden = (o: OrdenFila): Evento[] => {
-    const T = TIPOS_ORDEN[o.tipo].texto;
-    const origen = o.origen === "SOCIO" ? "pedida por el socio" : o.origen === "TECNICO" ? "pedida por el operador" : "ordenada";
-    const ev: Evento[] = [{ fecha: desde(o.creada), texto: `${T} ${origen}`, icono: ICONO_TIPO[o.tipo]?.icono ?? FileText }];
-    if (o.laborNumero) ev.push({ fecha: "", texto: `Labor L-${o.laborNumero} creada para esta reparación`, icono: Hammer });
-    if (o.ejecutada) {
-      ev.push({
-        fecha: desde(o.ejecutada),
-        texto: o.estado === "POR_CONFIRMAR" ? "Foto subida · por dar de alta" : `${T} realizada${o.tieneFoto ? " · con foto" : ""}`,
-        icono: o.estado === "POR_CONFIRMAR" ? Camera : CheckCircle2,
-        tono: "ok",
-      });
-    }
-    if (o.estado === "RECHAZADA") ev.push({ fecha: "", texto: "Solicitud rechazada", icono: X, tono: "bad" });
-    if (o.estado === "CANCELADA") ev.push({ fecha: "", texto: "Orden cancelada", icono: X });
-    return ev;
-  };
-
-  const deSocio = (o: OrdenFila) => ({ socioId: o.socioId, nombre: o.socioNombre, rut: o.socioRut, direccion: o.socioDireccion, telefono: o.socioTelefono });
-
-  const casosMorosos: Caso[] = [...morosos]
-    .sort((a, b) => {
-      const orden = { vencido: 0, plazo: 1, sin: 2 };
-      return orden[estadoAviso(a.diasDesdeAviso, comite.diasAviso).k] - orden[estadoAviso(b.diasDesdeAviso, comite.diasAviso).k] || b.deuda - a.deuda;
-    })
-    .map((m) => ({
-      clave: `m-${m.socioId}`,
-      socioId: m.socioId,
-      nombre: m.nombre,
-      rut: m.rut,
-      direccion: m.direccion,
-      telefono: m.telefono,
-      deuda: m.deuda,
-      sub: `${m.boletas} ${m.boletas === 1 ? "boleta" : "boletas"} · ${m.diasVencida} días`,
-      tab: "morosos" as const,
-      moroso: m,
-      eventos: eventosMoroso(m),
-    }));
-
-  const casoDeOrden = (o: OrdenFila, tab: Pestana, deuda: number | null, sub: string): Caso => ({ clave: `o-${tab}-${o.id}`, ...deSocio(o), deuda, sub, tab, orden: o, eventos: eventosOrden(o) });
-
-  const terreno = ordenes.filter((o) => o.estado === "EN_TRAMITE" || o.estado === "POR_CONFIRMAR");
-  const solicitudes = ordenes.filter((o) => o.estado === "SOLICITADA");
-  const historial = ordenes.filter((o) => ["COMPLETADA", "RECHAZADA", "CANCELADA"].includes(o.estado));
-  const porReponer = cortados.filter((o) => (deudaCortados[o.socioId] ?? 0) === 0);
-  const conDeuda = cortados.filter((o) => (deudaCortados[o.socioId] ?? 0) > 0);
-
-  const casos: Record<Exclude<Pestana, "repactados">, Caso[]> = {
-    morosos: casosMorosos,
-    terreno: terreno.map((o) => casoDeOrden(o, "terreno", o.deudaAlOrdenar, TIPOS_ORDEN[o.tipo].texto)),
-    reponer: porReponer.map((o) =>
-      casoDeOrden(o, "reponer", 0, o.ejecutada ? `Cortado hace ${diasDesde(o.ejecutada)} días` : "Cortado")
-    ),
-    solicitudes: solicitudes.map((o) => casoDeOrden(o, "solicitudes", null, TIPOS_ORDEN[o.tipo].texto)),
-    cortados: conDeuda.map((o) =>
-      casoDeOrden(o, "cortados", deudaCortados[o.socioId] ?? 0, o.ejecutada ? `Cortado hace ${diasDesde(o.ejecutada)} días` : "Cortado")
-    ),
-    historial: historial.map((o) => casoDeOrden(o, "historial", null, ESTADOS_ORDEN[o.estado])),
-  };
-
-  const cuenta = (p: Pestana) => (p === "repactados" ? repactaciones.filter((r) => r.estado === "ACTIVA").length : casos[p].length);
-  const listos = morosos.filter((m) => estadoAviso(m.diasDesdeAviso, comite.diasAviso).k === "vencido").length;
-  const deudaMorosa = morosos.reduce((t, m) => t + m.deuda, 0);
-
-  const buscado = q.trim().toLowerCase();
-  const lista = pestana === "repactados" ? [] : casos[pestana].filter((c) => !buscado || `${c.nombre} ${c.rut ?? ""} ${c.direccion ?? ""}`.toLowerCase().includes(buscado));
-  const sel = lista.find((c) => c.clave === selClave) ?? lista[0] ?? null;
-  const conDetalle = pestana !== "repactados";
-  const ayuda = PESTANAS.find((p) => p.id === pestana)?.ayuda ?? "";
 
   function ejecutar(accion: () => Promise<ResultadoOrden>, exito: string) {
     iniciar(async () => {
@@ -293,494 +262,453 @@ export function CortesPanel({
     });
   }
 
-  function abrir(c: Caso) {
-    setSelClave(c.clave);
-    if (window.matchMedia("(max-width: 1023px)").matches) setHoja(true);
-  }
-
   /** Abre WhatsApp con el mensaje ya escrito: solo falta tocar enviar. */
   function abrirWhatsapp(telefono: string | null, texto: string) {
     if (telefono) window.open(enlaceWhatsApp(telefono, texto), "_blank", "noopener");
   }
 
-  async function ordenarCorteDe(c: Caso) {
-    const m = c.moroso;
-    if (!m) return;
+  /** «Editar» una orden: si tiene labor, se abre la labor (fecha, hora, responsable, materiales); si no, su nota. */
+  function editarOrden(o: OrdenFila) {
+    if (!o.laborId || !conLabores) return setNotaDe(o);
+    const id = o.laborId;
+    iniciar(async () => {
+      const l = await laborParaEditar(id).catch(() => null);
+      if (l) setLaborEditar(l);
+      else toast.error("No pudimos abrir la labor de esta orden.");
+    });
+  }
+
+  async function ordenarCorteDe(m: MorosoFila) {
     // No se prohíbe cortar sin plazo cumplido (decide la directiva), pero se pide confirmar.
     const advertencia = avisoPendiente(m.diasDesdeAviso, comite.diasAviso);
     if (advertencia && !(await confirmar({ titulo: "¿Ordenar el corte igual?", descripcion: advertencia, boton: "Ordenar corte" }))) return;
-    setHoja(false);
-    setOrdenPara({ caso: c, tipo: "CORTE" });
+    setOrdenPara({ fila: { socioId: m.socioId, nombre: m.nombre, dir: m.direccion, deuda: m.deuda }, tipo: "CORTE", moroso: m });
   }
 
-  const BotonAvisar = ({ telefono, texto, etiqueta, grande }: { telefono: string | null; texto: string; etiqueta: string; grande?: boolean }) => (
-    <Button
-      variant="outline"
-      disabled={!telefonoValidoParaWhatsApp(telefono)}
-      title={telefonoValidoParaWhatsApp(telefono) ? undefined : "Este socio no tiene un teléfono válido para WhatsApp"}
-      onClick={() => abrirWhatsapp(telefono, texto)}
-      className={cn("rounded-lg border-[#E4E1F0] bg-white font-semibold", grande ? "h-11 w-full rounded-xl" : "h-9 px-3 text-[13px]")}
-    >
-      <MessageCircle className="size-4" />
-      {etiqueta}
-    </Button>
-  );
+  // ---- Las filas de cada pestaña
+  const avisar = (tel: string | null, texto: string): Accion => ({
+    label: "Avisar",
+    icono: BellRing,
+    contorno: true,
+    inactiva: !telefonoValidoParaWhatsApp(tel),
+    run: () => abrirWhatsapp(tel, texto),
+  });
+  const saludo = (nombre: string) => `Hola ${primerNombre(nombre)}, te escribe ${comite.nombre}.`;
 
-  /** Las acciones de un caso: una sola en la lista y todas en el detalle. */
-  const acciones = (c: Caso, grande = false): React.ReactNode => {
-    const base = grande ? "h-11 w-full rounded-xl font-semibold" : "h-9 rounded-lg px-3 text-[13px] font-semibold";
-    const contorno = `${base} border-[#E4E1F0] bg-white`;
-    const m = c.moroso;
-    const o = c.orden;
+  const filaMoroso = (m: MorosoFila): Fila => {
+    const quedan = m.diasDesdeAviso === null ? null : comite.diasAviso - m.diasDesdeAviso;
+    const vencido = quedan !== null && quedan <= 0;
+    const cortar: Accion = { label: "Ordenar corte", icono: Scissors, run: () => void ordenarCorteDe(m) };
+    const enviar: Accion = { label: m.diasDesdeAviso === null ? "Enviar aviso" : "Volver a avisar", icono: BellRing, contorno: true, run: () => setAvisando(m) };
+    const conAcuerdo = sociosConDeuda.find((s) => s.id === m.socioId);
+    const pasos: Paso[] = [{ t: "Boleta más antigua vencida", f: hace(m.diasVencida), icono: FileText }];
+    if (m.diasDesdeAviso !== null) {
+      pasos.push({ t: "Aviso de corte enviado", f: hace(m.diasDesdeAviso), icono: BellRing });
+      if (vencido) pasos.push({ t: "Venció el plazo sin pago", f: hace(m.diasDesdeAviso - comite.diasAviso), icono: AlertTriangle });
+    }
+    if (m.acuerdoAtrasado) pasos.push({ t: `Repactación atrasada en ${clp.format(m.acuerdoAtrasado)}`, icono: AlertTriangle });
+    return {
+      clave: `m-${m.socioId}`,
+      tab: "morosos",
+      socioId: m.socioId,
+      nombre: m.nombre,
+      rut: m.rut,
+      dir: m.direccion,
+      tel: m.telefono,
+      deuda: m.deuda,
+      detalle: `${m.boletas} ${m.boletas === 1 ? "boleta vencida" : "boletas vencidas"} · ${enDias(m.diasVencida)}`,
+      estado:
+        quedan === null
+          ? { t: "Sin avisar", tono: "muted", sub: `Vencida hace ${enDias(m.diasVencida)}` }
+          : vencido
+            ? { t: "Plazo vencido", tono: "danger", sub: `Avisado hace ${enDias(m.diasDesdeAviso!)}` }
+            : { t: "En plazo", tono: "warning", sub: `${quedan === 1 ? "Queda" : "Quedan"} ${enDias(quedan)}` },
+      dato: { t: "Vencida hace", v: enDias(m.diasVencida) },
+      principal: quedan === null ? enviar : cortar,
+      secundarias: [quedan === null ? { ...cortar, contorno: true } : enviar, ...(conAcuerdo ? [{ label: "Repactar deuda", icono: Handshake, run: () => setRepactando({ socio: conAcuerdo }) }] : [])],
+      mensaje: saludo(m.nombre),
+      fotos: [],
+      pasos,
+      vencido,
+    };
+  };
 
-    if (c.tab === "morosos" && m) {
-      const a = estadoAviso(m.diasDesdeAviso, comite.diasAviso);
-      const ordenar = (primario: boolean) => (
-        <Button key="ordenar" variant={primario ? "default" : "outline"} disabled={pendiente} onClick={() => ordenarCorteDe(c)} className={cn(primario ? `${base} bg-[#D92D20] hover:bg-[#D92D20]/90` : contorno)}>
-          <Scissors className="size-4" />
-          Ordenar corte
-        </Button>
-      );
-      const avisar = (
-        <Button key="avisar" variant="outline" disabled={pendiente} onClick={() => setAvisando(m)} className={contorno}>
-          <Bell className="size-4" />
-          {a.k === "sin" ? "Avisar" : "Volver a avisar"}
-        </Button>
-      );
-      if (!grande) return a.k === "sin" ? avisar : ordenar(a.k === "vencido");
-      return a.k === "sin" ? [avisar, ordenar(false)] : [ordenar(a.k === "vencido"), avisar];
-    }
-    if (c.tab === "terreno" && o) {
-      return o.estado === "POR_CONFIRMAR" ? (
-        [
-          <Button key="alta" disabled={pendiente} onClick={() => ejecutar(() => darDeAlta(o.id), "Dada de alta")} className={base}>
-            <Check className="size-4" />
-            Dar de alta
-          </Button>,
-          <Button key="otra" variant="outline" disabled={pendiente} onClick={() => ejecutar(() => pedirOtraEvidencia(o.id), "Se pidió otra foto")} className={contorno}>
-            Pedir otra foto
-          </Button>,
-        ]
-      ) : (
-        [
-          ...(o.tipo === "REPARACION" && conLabores && !o.laborId
-            ? [
-                <Button key="labor" onClick={() => setLaborDe(o)} className={base}>
-                  <Hammer className="size-4" />
-                  Crear labor
-                </Button>,
-              ]
-            : []),
-          <Button key="evidencia" variant={o.tipo === "REPARACION" && conLabores && !o.laborId ? "outline" : "default"} onClick={() => setEjecutando(o)} className={o.tipo === "REPARACION" && conLabores && !o.laborId ? contorno : base}>
-            <Camera className="size-4" />
-            Subir evidencia
-          </Button>,
-          ...(grande
-            ? [
-                <Button key="editar" variant="outline" disabled={pendiente || abriendoLabor} onClick={() => editarOrden(o)} className={contorno}>
-                  {abriendoLabor ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
-                  Editar
-                </Button>,
-              ]
-            : []),
-          <Button key="cancelar" variant="outline" disabled={pendiente} onClick={() => ejecutar(() => cancelarOrden(o.id), "Orden cancelada")} className={contorno}>
-            Cancelar
-          </Button>,
-        ]
-      );
-    }
-    if (c.tab === "reponer") {
-      return (
-        <Button disabled={pendiente} onClick={() => setOrdenPara({ caso: c, tipo: "REPOSICION" })} className={`${base} bg-[#0A9B68] hover:bg-[#0A9B68]/90`}>
-          <Zap className="size-4" />
-          Ordenar reposición
-        </Button>
-      );
-    }
-    if (c.tab === "solicitudes" && o) {
-      const aprobar = o.tipo === "RECLAMO" ? "Responder" : o.tipo === "BAJA" ? "Dar de baja" : o.tipo === "REANUDACION" ? "Reanudar" : "Aprobar";
-      if (!grande) {
-        return (
-          <Button disabled={pendiente} onClick={() => setResolviendo({ orden: o, aprobar: true })} className={base}>
-            {aprobar}
-          </Button>
-        );
-      }
-      return [
-        <Button key="aprobar" disabled={pendiente} onClick={() => setResolviendo({ orden: o, aprobar: true })} className={base}>
-          {aprobar}
-        </Button>,
-        <Button key="ver" variant="outline" onClick={() => setViendo(o)} className={contorno}>
-          <Eye className="size-4" />
-          Ver situación
-        </Button>,
-        <Button key="rechazar" variant="outline" disabled={pendiente} onClick={() => setResolviendo({ orden: o, aprobar: false })} className={contorno}>
-          Rechazar
-        </Button>,
+  const filaAcuerdo = (r: RepactacionFila): Fila => {
+    const s = seguimientoRepactacion({ deudaTotal: r.deudaTotal, cuotas: r.cuotas, primerVencimiento: new Date(r.primerVencimiento) }, r.pagado);
+    const activa = r.estado === "ACTIVA";
+    const cumplida = r.estado === "CUMPLIDA";
+    const cuota = s.proxima?.n ?? r.cuotas;
+    const vence = s.proxima ? corta.format(s.proxima.vencimiento) : null;
+    const texto = s.proxima ? mensajeCuotaAcuerdo(comite, { socioNombre: r.socioNombre, cuota: s.proxima.n, cuotas: r.cuotas, monto: s.proxima.pendiente, vence: vence! }) : saludo(r.socioNombre);
+    const pasos: Paso[] = [{ t: `Repactación en ${r.cuotas} cuotas`, f: dia(r.creada), icono: Handshake, nota: r.nota }];
+    if (r.pagado > 0) pasos.push({ t: `${clp.format(r.pagado)} pagado de ${clp.format(r.deudaTotal)}`, icono: Wallet });
+    if (!activa) pasos.push(cumplida ? { t: "Acuerdo cumplido", icono: CircleCheck } : { t: "Acuerdo cancelado", icono: X });
+    return {
+      clave: `r-${r.id}`,
+      tab: activa ? "repactados" : "historial",
+      socioId: r.socioId,
+      nombre: r.socioNombre,
+      rut: r.socioRut,
+      dir: r.socioDireccion,
+      tel: r.socioTelefono,
+      deuda: activa ? s.restante : 0,
+      detalle: activa ? `Cuota ${cuota} de ${r.cuotas}${vence ? ` · vence ${vence}` : ""}` : `${clp.format(r.pagado)} de ${clp.format(r.deudaTotal)}`,
+      orden: activa ? undefined : { texto: "Repactación", icono: Handshake },
+      estado: !activa
+        ? { t: cumplida ? "Cumplida" : "Cancelada", tono: cumplida ? "success" : "muted", sub: dia(r.creada) }
+        : s.atraso > 0
+          ? { t: "Atrasado", tono: "danger", sub: `Debe ${clp.format(s.atraso)}` }
+          : { t: "Al día", tono: "success", sub: "Repactado" },
+      dato: { t: "Cuotas pagadas", v: `${s.cuotasPagadas} de ${r.cuotas}` },
+      principal: activa ? avisar(r.socioTelefono, texto) : null,
+      secundarias: activa
+        ? [
+            { label: "Registrar pago", icono: Wallet, run: () => setPagando(r) },
+            {
+              label: "Cancelar acuerdo",
+              icono: X,
+              peligro: true,
+              run: async () => {
+                if (await confirmar({ titulo: `¿Cancelar el acuerdo de ${r.socioNombre}?`, descripcion: "Los pagos que ya hizo se mantienen.", boton: "Cancelar acuerdo" })) ejecutar(() => cancelarRepactacion(r.id), "Acuerdo cancelado");
+              },
+            },
+          ]
+        : [],
+      mensaje: saludo(r.socioNombre),
+      fotos: [],
+      pasos,
+    };
+  };
+
+  const filaOrden = (o: OrdenFila, tab: Pestana): Fila => {
+    const T = TIPOS_ORDEN[o.tipo].texto;
+    const deuda = deudas[o.socioId] ?? 0;
+    const alta = o.estado === "POR_CONFIRMAR";
+    const cortadoHace = o.ejecutada ? `Cortado hace ${enDias(diasDesde(o.ejecutada))}` : "Cortado";
+    const delSocio = o.origen === "SOCIO";
+
+    const pasos: Paso[] = [{ t: `${T} ${delSocio ? "pedida por el socio" : o.origen === "TECNICO" ? "pedida por el operador" : "ordenada"}`, f: dia(o.creada), icono: ICONO_TIPO[o.tipo], nota: o.detalle }];
+    if (o.laborNumero) pasos.push({ t: `Labor L-${o.laborNumero} creada`, icono: Hammer });
+    if (o.ejecutada) pasos.push({ t: alta ? "Foto subida" : o.tieneFoto ? `${T} realizada, con foto` : `${T} realizada`, f: dia(o.ejecutada), icono: alta || o.tieneFoto ? Camera : CircleCheck, nota: o.nota });
+    else if (o.nota) pasos.push({ t: o.estado === "EN_TRAMITE" ? "Nota del operador" : "Respuesta del comité", icono: FileText, nota: o.nota });
+    if (o.estado === "RECHAZADA") pasos.push({ t: "Solicitud rechazada", icono: X });
+    if (o.estado === "CANCELADA") pasos.push({ t: "Orden cancelada", icono: X });
+    if (tab === "reponer") pasos.push({ t: "Deuda pagada", icono: CircleCheck });
+
+    const paraOrden = { socioId: o.socioId, nombre: o.socioNombre, dir: o.socioDireccion, deuda };
+    const reponer: Accion = { label: "Reponer servicio", icono: RotateCcw, run: () => setOrdenPara({ fila: paraOrden, tipo: "REPOSICION" }) };
+    const cancelar: Accion = {
+      label: "Cancelar orden",
+      icono: X,
+      peligro: true,
+      run: async () => {
+        if (await confirmar({ titulo: "¿Cancelar esta orden?", descripcion: `${T} · ${o.socioNombre}`, boton: "Cancelar orden" })) ejecutar(() => cancelarOrden(o.id), "Orden cancelada");
+      },
+    };
+
+    let estado: Fila["estado"];
+    let principal: Accion | null = null;
+    let secundarias: Accion[] = [];
+    let mensaje = saludo(o.socioNombre);
+    let detalle = o.detalle ?? (delSocio ? "Pedida por el socio" : `Pedida el ${dia(o.creada)}`);
+
+    if (tab === "terreno" && alta) {
+      estado = { t: "Por dar de alta", tono: "success", sub: "Foto recibida" };
+      principal = { label: "Dar de alta", icono: Check, run: () => ejecutar(() => darDeAlta(o.id), "Orden dada de alta") };
+      secundarias = [{ label: "Pedir otra foto", icono: Camera, run: () => ejecutar(() => pedirOtraEvidencia(o.id), "La orden vuelve al operador") }, cancelar];
+    } else if (tab === "terreno") {
+      estado = { t: "Esperando foto", tono: "info", sub: o.laborNumero ? `Labor L-${o.laborNumero}` : `Pedida el ${dia(o.creada)}` };
+      principal = {
+        label: "Avisar operador",
+        icono: BellRing,
+        contorno: true,
+        run: () => {
+          const u = ubicaciones[o.socioId];
+          window.open(
+            enlaceWhatsAppSinNumero(mensajeOrdenOperador(comite, { tipo: T, socioNombre: o.socioNombre, direccion: o.socioDireccion, detalle: o.detalle, mapa: u ? enlaceMapa(u, null) : null })),
+            "_blank",
+            "noopener"
+          );
+        },
+      };
+      secundarias = [
+        { label: "Subir foto manual", icono: Camera, run: () => setEjecutando(o) },
+        ...(o.tipo === "REPARACION" && conLabores && !o.laborId ? [{ label: "Crear labor", icono: Hammer, run: () => setLaborDe(o) }] : []),
+        { label: "Editar", icono: Pencil, run: () => editarOrden(o) },
+        cancelar,
       ];
-    }
-    if (c.tab === "cortados" && o) {
-      const avisoCorte = <BotonAvisar key="avisar" telefono={c.telefono} etiqueta="Avisar corte" grande={grande} texto={mensajeCorteRealizado(comite, { socioNombre: c.nombre, deuda: o.deudaAlOrdenar, costoReconexion: comite.costoReconexion })} />;
-      if (!grande) return avisoCorte;
-      return [
-        avisoCorte,
-        <Button key="reponer" variant="outline" disabled={pendiente} onClick={() => setOrdenPara({ caso: c, tipo: "REPOSICION" })} className={contorno}>
-          Ordenar reposición
-        </Button>,
+    } else if (tab === "reponer") {
+      estado = { t: "Pagó", tono: "success", sub: "Sin deuda" };
+      detalle = cortadoHace;
+      principal = reponer;
+    } else if (tab === "solicitudes") {
+      const label = o.tipo === "RECLAMO" ? "Responder" : o.tipo === "BAJA" ? "Dar de baja" : o.tipo === "REANUDACION" ? "Reanudar" : "Crear orden";
+      estado = { t: "Nueva", tono: "soft", sub: `${delSocio ? "Del socio" : "Del operador"} · ${dia(o.creada)}` };
+      principal = { label, icono: label === "Crear orden" ? Plus : Check, run: () => setResolviendo({ orden: o, aprobar: true }) };
+      secundarias = [
+        { label: "Ver situación", icono: Eye, run: () => setViendo(o) },
+        { label: "Rechazar", icono: X, peligro: true, run: () => setResolviendo({ orden: o, aprobar: false }) },
       ];
+    } else if (tab === "cortados") {
+      mensaje = mensajeCorteRealizado(comite, { socioNombre: o.socioNombre, deuda, costoReconexion: comite.costoReconexion });
+      estado = { t: "Cortado", tono: "danger", sub: o.ejecutada ? enDias(diasDesde(o.ejecutada)) : "Sin servicio" };
+      detalle = o.ejecutada ? `Cortado el ${dia(o.ejecutada)}` : "Sin servicio";
+      principal = avisar(o.socioTelefono, mensaje);
+      secundarias = [reponer];
+    } else {
+      const hecha = o.estado === "COMPLETADA";
+      estado = { t: ESTADOS_ORDEN[o.estado], tono: hecha ? "success" : "muted", sub: dia(o.ejecutada ?? o.creada) };
+      // El chat del socio se abre con el resultado ya escrito, según cómo terminó la orden.
+      if (o.tipo === "REANUDACION" && hecha) mensaje = mensajeReanudacion(comite, { socioNombre: o.socioNombre });
+      else if (delSocio && (hecha || o.estado === "RECHAZADA")) mensaje = mensajeRespuestaSolicitud(comite, { socioNombre: o.socioNombre, tipo: T, aprobada: hecha, respuesta: o.nota });
+      else if (o.tipo === "REPOSICION" && hecha) mensaje = mensajeReposicion(comite, { socioNombre: o.socioNombre });
     }
-    if (c.tab === "historial" && o) {
-      if (o.tipo === "REPOSICION" && o.estado === "COMPLETADA" && o.origen !== "SOCIO")
-        return <BotonAvisar telefono={c.telefono} etiqueta="Avisar reposición" grande={grande} texto={mensajeReposicion(comite, { socioNombre: c.nombre })} />;
-      if (o.tipo === "REANUDACION" && o.estado === "COMPLETADA")
-        return <BotonAvisar telefono={c.telefono} etiqueta="Avisar reanudación" grande={grande} texto={mensajeReanudacion(comite, { socioNombre: c.nombre })} />;
-      if (o.origen === "SOCIO" && (o.estado === "COMPLETADA" || o.estado === "RECHAZADA"))
-        return (
-          <BotonAvisar
-            telefono={c.telefono}
-            etiqueta="Avisar respuesta"
-            grande={grande}
-            texto={mensajeRespuestaSolicitud(comite, { socioNombre: c.nombre, tipo: TIPOS_ORDEN[o.tipo].texto, aprobada: o.estado === "COMPLETADA", respuesta: o.nota })}
-          />
-        );
-    }
-    return null;
-  };
 
-  /** La columna «Estado» de cada fila. */
-  const estado = (c: Caso): React.ReactNode => {
-    const o = c.orden;
-    if (c.tab === "morosos" && c.moroso) {
-      const a = estadoAviso(c.moroso.diasDesdeAviso, comite.diasAviso);
-      return (
-        <span className="flex min-w-0 flex-col items-start gap-1">
-          <Chip clase={a.chip}>{a.texto}</Chip>
-          {a.k === "plazo" ? (
-            <span className="h-1 w-full max-w-[150px] overflow-hidden rounded-full bg-[#F3E6D1]">
-              <span className="block h-full rounded-full bg-[#E58200]" style={{ width: `${Math.min(100, ((c.moroso.diasDesdeAviso ?? 0) / comite.diasAviso) * 100)}%` }} />
-            </span>
-          ) : null}
-          {a.k === "vencido" ? <span className={cn("text-[11px]", GRIS)}>Avisado hace {c.moroso.diasDesdeAviso} días</span> : null}
-          {c.moroso.acuerdoAtrasado ? <span className="text-[11px] font-medium text-[#A32020]">Acuerdo atrasado</span> : null}
-        </span>
-      );
-    }
-    if (!o) return null;
-    if (c.tab === "terreno")
-      return (
-        <span className="flex flex-col items-start gap-1">
-          <Chip clase={o.estado === "POR_CONFIRMAR" ? "bg-[#E6F6EF] text-[#075A3C]" : "bg-[#E2F2FC] text-[#0A5F91]"}>{o.estado === "POR_CONFIRMAR" ? "Por dar de alta" : "Por hacer"}</Chip>
-          <span className={cn("text-[11px]", GRIS)}>{o.laborNumero ? `Labor L-${o.laborNumero}` : o.ejecutada ? `Foto ${desde(o.ejecutada)}` : `Pedida ${desde(o.creada)}`}</span>
-        </span>
-      );
-    if (c.tab === "reponer")
-      return (
-        <span className="flex flex-col items-start gap-1">
-          <Chip clase="bg-[#E6F6EF] text-[#075A3C]">Ya pagó</Chip>
-          <span className={cn("text-[11px]", GRIS)}>{c.sub}</span>
-        </span>
-      );
-    if (c.tab === "solicitudes")
-      return (
-        <span className="flex flex-col items-start gap-1">
-          <Chip clase="bg-[#ECE8FD] text-[#2A07A8]">Nueva</Chip>
-          <span className={cn("text-[11px]", GRIS)}>{o.origen === "SOCIO" ? "Del socio" : "Del operador"} · {desde(o.creada)}</span>
-        </span>
-      );
-    if (c.tab === "cortados")
-      return (
-        <span className="flex flex-col items-start gap-1">
-          <Chip clase="bg-[#FDEFEF] text-[#A32020]">Sin servicio</Chip>
-          <span className={cn("text-[11px]", GRIS)}>{c.sub}</span>
-        </span>
-      );
-    return (
-      <span className="flex flex-col items-start gap-1">
-        <Chip clase={o.estado === "COMPLETADA" ? "bg-[#E6F6EF] text-[#075A3C]" : "bg-[#F1F0F5] text-[#5B5970]"}>{ESTADOS_ORDEN[o.estado]}</Chip>
-        <span className={cn("text-[11px]", GRIS)}>{desde(o.creada)}</span>
-      </span>
-    );
-  };
-
-  /** La columna de datos de cada fila: la deuda o, en órdenes, qué hay que hacer. */
-  const dato = (c: Caso): React.ReactNode => {
-    const o = c.orden;
-    if (c.tab === "reponer") return <span className="text-[13px] font-semibold text-[#075A3C]">Deuda pagada</span>;
-    if (o && (c.tab === "terreno" || c.tab === "solicitudes" || c.tab === "historial")) {
-      const T = ICONO_TIPO[o.tipo];
-      const I = T?.icono ?? FileText;
-      return (
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1.5 text-[13px] font-semibold">
-            <I className="size-3.5 shrink-0 text-[#5B5970]" aria-hidden />
-            {TIPOS_ORDEN[o.tipo].texto}
-          </span>
-          {o.detalle ? <span className={cn("line-clamp-2 text-[11px]", GRIS)}>{o.detalle}</span> : null}
-        </span>
-      );
-    }
-    return (
-      <span className="flex flex-col">
-        <span className="text-[15px] font-semibold text-[#B42318] tabular-nums">{clp.format(c.deuda ?? 0)}</span>
-        <span className={cn("text-[11px]", GRIS)}>{c.sub}</span>
-      </span>
-    );
-  };
-
-  const colDato = pestana === "reponer" ? "Pago" : pestana === "solicitudes" || pestana === "historial" || pestana === "terreno" ? "Orden" : "Deuda";
-
-  // ---- El detalle de un caso
-  const detalle = (c: Caso, enHoja: boolean) => {
-    const foto = c.orden?.tieneFoto ? `/api/panel/ordenes/${c.orden.id}/foto` : null;
+    // Al pedir otra foto, la rechazada sigue guardada pero ya no es el respaldo de la orden.
+    const conFoto = o.tieneFoto && o.estado !== "EN_TRAMITE";
     // Un corte o un cambio de medidor traen dos: primero la de antes. La hora en la dirección evita ver la de un intento anterior.
-    const fotos = foto ? (c.orden!.fotos > 1 ? [`${foto}?n=1&v=${c.orden!.ejecutada}`, `${foto}?v=${c.orden!.ejecutada}`] : [`${foto}?v=${c.orden!.ejecutada}`]) : [];
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-start gap-3 px-5 pt-5 pb-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#ECE8FD] text-[13px] font-bold text-[#2A07A8]">{iniciales(c.nombre)}</span>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-semibold">{c.nombre}</h2>
-            <p className={cn("truncate text-[13px]", GRIS)}>{[c.rut ? formatearRut(c.rut) : null, c.direccion].filter(Boolean).join(" · ") || "Sin datos"}</p>
-          </div>
-          {enHoja ? (
-            <Button type="button" variant="ghost" size="icon" aria-label="Cerrar" onClick={() => setHoja(false)} className="size-9 text-[#5B5970]">
-              <X className="size-[18px]" />
-            </Button>
-          ) : null}
-        </div>
-
-        <dl className="mx-5 grid grid-cols-2 divide-x divide-[#F0EEF6] rounded-xl ring-1 ring-[#F0EEF6]">
-          <div className="px-3.5 py-2.5">
-            <dt className={cn("text-[11px]", GRIS)}>Deuda</dt>
-            <dd className={cn("text-[17px] font-semibold tabular-nums", c.deuda ? "text-[#B42318]" : "text-[#075A3C]")}>{c.deuda ? clp.format(c.deuda) : c.deuda === 0 ? "Al día" : "—"}</dd>
-          </div>
-          <div className="px-3.5 py-2.5">
-            <dt className={cn("text-[11px]", GRIS)}>{c.moroso ? "Boletas vencidas" : "Orden"}</dt>
-            <dd className="truncate text-[17px] font-semibold tabular-nums">{c.moroso ? c.sub : c.orden ? TIPOS_ORDEN[c.orden.tipo].texto : "—"}</dd>
-          </div>
-        </dl>
-
-        <div className="mx-5 mt-3 flex gap-2">
-          <Button
-            variant="outline"
-            disabled={!telefonoValidoParaWhatsApp(c.telefono)}
-            onClick={() => abrirWhatsapp(c.telefono, `Hola ${c.nombre.split(" ")[0]}, te escribe ${comite.nombre}.`)}
-            className="h-9 flex-1 rounded-lg border-[#CDEFD9] bg-[#F2FBF5] text-[13px] font-semibold text-[#0A7A52] hover:bg-[#E6F6EF]"
-          >
-            <MessageCircle className="size-4" />
-            WhatsApp
-          </Button>
-          {c.telefono ? (
-            <a href={`tel:${c.telefono.replace(/\s/g, "")}`} className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E1F0] bg-white text-[13px] font-semibold hover:bg-[#F8F7FC]">
-              <Phone className="size-4" />
-              Llamar
-            </a>
-          ) : (
-            <span className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E1F0] bg-white text-[13px] font-semibold opacity-50">
-              <Phone className="size-4" />
-              Sin teléfono
-            </span>
-          )}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
-          {c.orden?.detalle ? <p className="mb-4 rounded-xl bg-[#F8F7FC] px-3.5 py-2.5 text-[13px]">{c.orden.detalle}</p> : null}
-          {c.orden?.nota ? (
-            <p className="mb-4 rounded-xl bg-[#F8F7FC] px-3.5 py-2.5 text-[13px]">
-              <span className="font-semibold">Nota del operador: </span>
-              {c.orden.nota}
-            </p>
-          ) : null}
-          {fotos.length > 0 ? (
-            <div className={cn("mb-4 grid gap-2", fotos.length > 1 && "grid-cols-2")}>
-              {fotos.map((url) => (
-                <a key={url} href={url} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl ring-1 ring-[#F0EEF6]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="Evidencia" className="max-h-48 w-full object-cover" />
-                </a>
-              ))}
-            </div>
-          ) : null}
-          <p className="text-[13px] font-semibold">Seguimiento</p>
-          <ol className="mt-3">
-            {c.eventos.map((e, i) => {
-              const I = e.icono;
-              return (
-                <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
-                  {i < c.eventos.length - 1 ? <span aria-hidden className="absolute top-7 left-[13px] h-[calc(100%-20px)] w-px bg-[#ECEAF4]" /> : null}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "relative flex size-[27px] shrink-0 items-center justify-center rounded-full",
-                      e.tono === "ok" ? "bg-[#E6F6EF] text-[#0A7A52]" : e.tono === "bad" ? "bg-[#FDEFEF] text-[#B42318]" : e.tono === "warn" ? "bg-[#FFF3E0] text-[#B86400]" : "bg-[#F1F0F5] text-[#5B5970]"
-                    )}
-                  >
-                    <I className="size-3.5" />
-                  </span>
-                  <div className="min-w-0 pt-0.5">
-                    <p className="text-[14px] leading-snug font-medium">{e.texto}</p>
-                    {e.fecha ? <p className={cn("text-xs", GRIS)}>{e.fecha}</p> : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-[#F0EEF6] bg-[#FAFAFD] px-5 py-3.5">{acciones(c, true)}</div>
-      </div>
-    );
+    const foto = `/api/panel/ordenes/${o.id}/foto`;
+    return {
+      clave: `o-${tab}-${o.id}`,
+      tab,
+      socioId: o.socioId,
+      nombre: o.socioNombre,
+      rut: o.socioRut,
+      dir: o.socioDireccion,
+      tel: o.socioTelefono,
+      deuda,
+      detalle,
+      orden: tab === "cortados" || tab === "reponer" ? undefined : { texto: T, icono: ICONO_TIPO[o.tipo] },
+      estado,
+      dato: { t: "Orden", v: T },
+      principal,
+      secundarias,
+      mensaje,
+      fotos: conFoto ? [...(o.fotos > 1 ? [`${foto}?n=1&v=${o.ejecutada}`] : []), `${foto}?v=${o.ejecutada}`] : [],
+      fotoFecha: o.ejecutada ? cortaHora.format(new Date(o.ejecutada)) : undefined,
+      esperaFoto: o.estado === "EN_TRAMITE",
+      labor: o.laborNumero,
+      pasos,
+    };
   };
 
-  const indicadores: [Pestana, string, string, string, string][] = [
-    ["morosos", "Deuda morosa", clp.format(deudaMorosa), `${morosos.length} ${morosos.length === 1 ? "socio" : "socios"} con boletas vencidas`, "bg-[#B42318]"],
-    ["morosos", "Listos para cortar", String(listos), listos ? "plazo de aviso vencido" : "nadie con plazo vencido", "bg-[#D92D20]"],
-    ["terreno", "En terreno", String(terreno.length), "órdenes en curso", "bg-[#E58200]"],
-    ["reponer", "Por reponer", String(porReponer.length), porReponer.length ? "pagaron y siguen sin agua" : "nadie pendiente", "bg-[#0A9B68]"],
+  const prioridad = (f: Fila) => (f.vencido ? 0 : f.estado.tono === "warning" ? 1 : 2);
+  const debe = (o: OrdenFila) => (deudas[o.socioId] ?? 0) > 0;
+  const acuerdos = repactaciones.map(filaAcuerdo);
+  const filas: Record<Pestana, Fila[]> = {
+    morosos: morosos.map(filaMoroso).sort((a, b) => prioridad(a) - prioridad(b) || b.deuda - a.deuda),
+    repactados: acuerdos.filter((f) => f.tab === "repactados"),
+    // Lo que espera a la directiva va primero.
+    terreno: [...ordenes.filter((o) => o.estado === "POR_CONFIRMAR"), ...ordenes.filter((o) => o.estado === "EN_TRAMITE")].map((o) => filaOrden(o, "terreno")),
+    reponer: cortados.filter((o) => !debe(o)).map((o) => filaOrden(o, "reponer")),
+    solicitudes: ordenes.filter((o) => o.estado === "SOLICITADA").map((o) => filaOrden(o, "solicitudes")),
+    cortados: cortados.filter(debe).map((o) => filaOrden(o, "cortados")),
+    historial: [...ordenes.filter((o) => ["COMPLETADA", "RECHAZADA", "CANCELADA"].includes(o.estado)).map((o) => filaOrden(o, "historial")), ...acuerdos.filter((f) => f.tab === "historial")],
+  };
+
+  const buscado = sinTildes(q.trim());
+  const visibles = filas[pestana].filter(
+    (f) => (!vencidos || f.vencido) && (!buscado || sinTildes(`${f.nombre} ${f.rut ?? ""} ${f.rut ? formatearRut(f.rut) : ""} ${f.dir ?? ""}`).includes(buscado))
+  );
+  const elegida = visibles.find((f) => f.clave === selClave) ?? null;
+  const actual = selClave === null ? null : (elegida ?? visibles[0] ?? null);
+  const filtrado = Boolean(q.trim()) || vencidos;
+
+  function cambiarPestana(p: Pestana, soloVencidos = false) {
+    setPestana(p);
+    setVencidos(soloVencidos);
+    setSelClave(undefined);
+    setHoja(false);
+  }
+
+  function abrir(f: Fila) {
+    setSelClave(f.clave);
+    setHoja(!window.matchMedia("(min-width: 1536px)").matches);
+  }
+
+  /** Desde la hoja del celular: se cierra antes, para que el paso siguiente no quede tapado. */
+  const alEjecutar = (a: Accion) => {
+    setHoja(false);
+    a.run();
+  };
+
+  const kpis: { t: string; v: string; s: string; icono: LucideIcon; tono: string; ir: () => void; on: boolean }[] = [
+    { t: "Deuda morosa", v: clp.format(morosos.reduce((s, m) => s + m.deuda, 0)), s: `${morosos.length} ${morosos.length === 1 ? "socio" : "socios"}`, icono: Droplets, tono: "bg-[#fdecef] text-[#c8102e]", ir: () => cambiarPestana("morosos"), on: pestana === "morosos" && !vencidos },
+    { t: "Listos para cortar", v: String(filas.morosos.filter((f) => f.vencido).length), s: "Plazo vencido", icono: Scissors, tono: "bg-[#fdecef] text-[#c8102e]", ir: () => cambiarPestana("morosos", true), on: pestana === "morosos" && vencidos },
+    { t: "En terreno", v: String(filas.terreno.length), s: "Órdenes en curso", icono: Wrench, tono: "bg-[#fff3df] text-[#b26a00]", ir: () => cambiarPestana("terreno"), on: pestana === "terreno" },
+    { t: "Por reponer", v: String(filas.reponer.length), s: "Ya pagaron", icono: RotateCcw, tono: "bg-[#e3f9ee] text-[#0b7a46]", ir: () => cambiarPestana("reponer"), on: pestana === "reponer" },
   ];
 
+  const ficha = (f: Fila, onCerrar: () => void) => (
+    <Ficha key={f.clave} f={f} mapa={enlaceMapa(ubicaciones[f.socioId], f.dir)} pendiente={pendiente} onAccion={alEjecutar} onWhatsapp={() => abrirWhatsapp(f.tel, f.mensaje)} onCerrar={onCerrar} />
+  );
+
   return (
-    <div className="mx-auto w-full max-w-[1280px]">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[28px]">Órdenes</h1>
-          <p className={cn("mt-0.5 text-[15px]", GRIS)}>Cortes, reposiciones y trabajos en terreno, desde el aviso hasta la foto de respaldo.</p>
+    <div className="w-full min-w-0">
+      <div className="flex items-end justify-between gap-3 pb-5">
+        <div className="min-w-0">
+          <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#1f1d33]">Órdenes</h1>
+          <p className="mt-0.5 text-[13.5px] text-[#77739a]">Cortes, reposiciones y trabajos en terreno.</p>
         </div>
-        <Button data-tour="cor-nueva" onClick={() => setCreando(true)} className="h-10 rounded-lg px-4 font-semibold">
-          <Plus className="size-4" />
-          Nueva orden
+        <Button
+          data-tour="cor-nueva"
+          aria-label="Nueva orden"
+          onClick={() => setCreando(true)}
+          className="h-10 flex-none gap-2 rounded-xl px-4 text-[13px] font-semibold shadow-[0_6px_16px_-6px_rgb(58_12_227/0.55)] max-sm:size-11 max-sm:rounded-full max-sm:p-0 max-sm:[&_svg]:size-5!"
+        >
+          <Plus />
+          <span className="max-sm:hidden">Nueva orden</span>
         </Button>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {indicadores.map(([destino, titulo, valor, sub, punto]) => (
-          <button key={titulo} type="button" onClick={() => setPestana(destino)} className={cn("rounded-2xl bg-white p-4 text-left transition-shadow hover:ring-1 hover:ring-[#E4DEFA] sm:p-5", SOMBRA)}>
-            <p className={cn("flex items-center gap-2 text-[13px]", GRIS)}>
-              <span aria-hidden className={cn("size-2 rounded-full", punto)} />
-              {titulo}
-            </p>
-            <p className="mt-1 text-[24px] leading-tight font-semibold tabular-nums">{valor}</p>
-            <p className={cn("mt-0.5 truncate text-xs", GRIS)}>{sub}</p>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {kpis.map((k) => (
+          <button
+            key={k.t}
+            type="button"
+            aria-pressed={k.on}
+            onClick={k.ir}
+            className={cn(
+              "group flex flex-col gap-3 rounded-2xl border bg-white px-4 py-3.5 text-left shadow-[0_1px_2px_rgb(29_15_134/0.04)] transition-[border-color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-primary/25",
+              k.on ? "border-[#3A0CE3]/40 shadow-[0_0_0_3px_rgb(58_12_227/0.08)]" : "border-[#ebe7fb] hover:border-[#d9d5ee]"
+            )}
+          >
+            <span className="flex w-full items-center gap-2.5">
+              <span className={cn("grid size-8 flex-none place-items-center rounded-[10px] max-sm:size-7", k.tono)}>
+                <k.icono className="size-4" />
+              </span>
+              <span className="min-w-0 text-[12.5px] leading-tight font-semibold text-[#5f5a85] max-sm:text-[12px]">{k.t}</span>
+              <ChevronRight className={cn("ml-auto size-4 flex-none text-[#b4b0cc] transition-[opacity,transform] max-sm:hidden", k.on ? "opacity-100" : "opacity-0 group-hover:translate-x-0.5 group-hover:opacity-100")} />
+            </span>
+            <span>
+              <span className="block text-[24px] leading-none font-bold tracking-[-0.02em] text-[#1f1d33] tabular-nums">{k.v}</span>
+              <span className="mt-1 block text-[12px] text-[#8f8bab]">{k.s}</span>
+            </span>
           </button>
         ))}
       </div>
 
-      <div className={cn("mt-4 grid items-start gap-4", conDetalle && "lg:grid-cols-[minmax(0,1fr)_350px]")}>
-        <div className={cn("min-w-0 overflow-hidden rounded-2xl bg-white", SOMBRA)}>
-          <div data-tour="cor-pestanas" className="border-b border-[#F0EEF6] px-4 pt-3 sm:px-5">
-            <div className="sm:hidden">
-              <select aria-label="Vista" value={pestana} onChange={(e) => setPestana(e.target.value as Pestana)} className="h-11 w-full rounded-xl border border-[#E4E1F0] bg-transparent px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {PESTANAS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.texto} · {cuenta(p.id)}
-                  </option>
-                ))}
-              </select>
+      <div className="mt-4 grid items-start gap-4 min-[1536px]:grid-cols-[minmax(0,1fr)_352px]">
+        <div className={cn("min-w-0 overflow-hidden", TARJETA)}>
+          <div data-tour="cor-pestanas" className="border-b border-[#f0eef8] px-3 max-sm:border-0 sm:px-4">
+            <div className="pt-3 sm:hidden">
+              <Select value={pestana} onValueChange={(v) => v && cambiarPestana(v as Pestana)}>
+                <SelectTrigger aria-label="Etapa" className="h-10! w-full rounded-xl text-[14px] font-semibold">
+                  <SelectValue>{(v: string | null) => PESTANAS.find((p) => p.id === v)?.texto ?? ""}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {PESTANAS.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.texto}
+                      {filas[p.id].length > 0 && CON_CUENTA.includes(p.id) ? (
+                        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#3A0CE3] px-1.5 text-[11px] font-bold text-white">{filas[p.id].length}</span>
+                      ) : null}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div role="tablist" className="-mb-px hidden flex-wrap gap-x-0.5 sm:flex">
+            <div role="tablist" aria-label="Etapas" className="flex flex-wrap gap-1 pt-1 max-sm:hidden">
               {PESTANAS.map((p) => {
                 const on = pestana === p.id;
-                const n = cuenta(p.id);
+                const n = filas[p.id].length;
                 return (
-                  <button key={p.id} role="tab" aria-selected={on} onClick={() => setPestana(p.id)} className={cn("flex h-11 items-center gap-1.5 border-b-2 px-2 text-[13.5px] font-semibold whitespace-nowrap transition-colors", on ? "border-[#3A0CE3] text-[#2A07A8]" : `border-transparent ${GRIS} hover:text-[#15132B]`)}>
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => cambiarPestana(p.id)}
+                    className={cn(
+                      "-mb-px inline-flex h-11 items-center gap-1.5 border-b-2 px-2.5 text-[13.5px] font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20",
+                      on ? "border-[#3A0CE3] text-[#3A0CE3]" : "border-transparent text-[#6f6b8f] hover:text-[#2a2745]"
+                    )}
+                  >
                     {p.texto}
-                    {n ? <span className={cn("rounded-full px-1.5 text-[11px] leading-[18px]", on ? "bg-[#ECE8FD] text-[#2A07A8]" : p.id === "reponer" || p.id === "solicitudes" ? "bg-[#FFE7C2] text-[#8A4B00]" : "bg-[#F1F0F5] text-[#6E6B85]")}>{n}</span> : null}
+                    {n > 0 && CON_CUENTA.includes(p.id) ? (
+                      <span className={cn("grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold transition-colors", on ? "bg-[#3A0CE3] text-white" : "bg-[#f1effa] text-[#6f6b8f]")}>{n}</span>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {pestana === "repactados" ? (
-            <div className="p-3 sm:p-5">
-              <RepactacionesPanel repactaciones={repactaciones} sociosConDeuda={sociosConDeuda} comite={comite} />
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-                <p className={cn("min-w-0 flex-1 text-[13px]", GRIS)}>{ayuda}</p>
-                <div className="relative sm:w-[220px]">
-                  <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8B89A0]" />
-                  <Input aria-label="Buscar socio" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, RUT o dirección" className="h-10 rounded-lg border-[#E4E1F0] pl-9 shadow-none" />
-                </div>
-              </div>
-
-              {pestana === "morosos" && acuerdosAlDia > 0 ? (
-                <p className="border-y border-[#F0EEF6] bg-[#FAFAFD] px-4 py-2.5 text-[13px] text-[#5B5970] sm:px-5">
-                  {acuerdosAlDia === 1 ? "1 socio con acuerdo de pago al día no aparece" : `${acuerdosAlDia} socios con acuerdo de pago al día no aparecen`} aquí: mientras cumplan sus cuotas, no se les corta.
-                </p>
+          <div className="flex items-center gap-2 border-b border-[#f0eef8] px-3 py-3 sm:px-4">
+            {vencidos ? (
+              <span className={cn("inline-flex h-9 flex-none items-center gap-1 rounded-xl pr-1.5 pl-3 text-[12.5px] font-semibold", CHIP.danger)}>
+                Plazo vencido
+                <button type="button" aria-label="Quitar filtro" onClick={() => cambiarPestana(pestana)} className="grid size-6 place-items-center rounded-lg hover:bg-[#f9d5dc]">
+                  <X className="size-3.5" />
+                </button>
+              </span>
+            ) : null}
+            <div className="flex h-9 w-full items-center rounded-xl border border-[#e4e2f2] bg-white text-[#a19eba] shadow-[0_1px_2px_rgb(29_15_134/0.04)] transition-[border-color,box-shadow] focus-within:border-[#3A0CE3]/70 focus-within:text-[#3A0CE3] focus-within:shadow-[0_0_0_4px_rgb(54_7_243/0.10)] hover:border-[#d3cfea] sm:max-w-80">
+              <Search aria-hidden className="ml-3.5 size-[18px] flex-none" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Nombre, RUT o dirección"
+                aria-label="Buscar socio"
+                className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-[#1f1d33] outline-none placeholder:text-[#aeabc6] max-sm:text-base"
+              />
+              {q ? (
+                <button type="button" aria-label="Limpiar búsqueda" onClick={() => setQ("")} className="mr-1.5 grid size-6 place-items-center rounded-md text-[#8f8bab] hover:bg-[#f3f1fb]">
+                  <X className="size-3.5" />
+                </button>
               ) : null}
+            </div>
+            {pestana === "repactados" ? (
+              <Button variant="outline" aria-label="Nueva repactación" onClick={() => setRepactando({ socio: null })} className={cn(BOTON, CONTORNO, "ml-auto")}>
+                <Plus />
+                <span className="max-sm:hidden">Nueva repactación</span>
+              </Button>
+            ) : null}
+          </div>
 
-              <div className={cn("hidden grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_170px_150px] gap-4 border-y border-[#F3F1F8] bg-[#FAFAFD] px-5 py-2.5 text-xs font-medium md:grid", GRIS)}>
-                <span>Socio</span>
-                <span>{colDato}</span>
-                <span>Estado</span>
-                <span />
-              </div>
+          <div className={cn("hidden gap-4 border-b border-[#f4f2fa] bg-[#fbfaff] px-5 py-2.5 text-[12px] font-semibold text-[#9a97b5] lg:grid", COLUMNAS)}>
+            <span>Socio</span>
+            <span>{["morosos", "cortados", "repactados", "reponer"].includes(pestana) ? "Deuda" : "Orden"}</span>
+            <span>Estado</span>
+            <span className="pr-11 text-right">Acción</span>
+          </div>
 
-              <ul className="divide-y divide-[#F3F1F8]">
-                {lista.map((c) => {
-                  const activo = sel?.clave === c.clave;
-                  return (
-                    <li key={c.clave} className={cn("relative", activo ? "bg-[#F7F5FF] lg:shadow-[inset_3px_0_0_#3A0CE3]" : "hover:bg-[#FBFAFF]")}>
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 px-4 py-3.5 sm:px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_170px_150px]">
-                        <button type="button" onClick={() => abrir(c)} className="min-w-0 text-left after:absolute after:inset-0 after:content-[''] md:after:hidden">
-                          <span className="block truncate text-[15px] font-semibold">{c.nombre}</span>
-                          <span className={cn("block truncate text-[13px]", GRIS)}>{[c.rut ? formatearRut(c.rut) : null, c.direccion].filter(Boolean).join(" · ") || "Sin datos"}</span>
-                        </button>
-                        <span className="md:hidden">{c.tab === "morosos" || c.tab === "cortados" ? <span className="text-[15px] font-semibold text-[#B42318] tabular-nums">{clp.format(c.deuda ?? 0)}</span> : null}</span>
-                        <button type="button" onClick={() => abrir(c)} className="hidden min-w-0 text-left md:block">
-                          {dato(c)}
-                        </button>
-                        <button type="button" onClick={() => abrir(c)} className="col-start-1 min-w-0 text-left md:col-start-auto">
-                          {estado(c)}
-                        </button>
-                        <span className="relative z-10 flex justify-end gap-1.5">{acciones(c)}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-                {lista.length === 0 ? (
-                  <li className="px-6 py-14 text-center text-[0.9rem] text-muted-foreground">
-                    {buscado
-                      ? "Nadie coincide con la búsqueda."
-                      : pestana === "morosos"
-                        ? boletasParaCorte > 1
-                          ? `Nadie tiene ${boletasParaCorte} boletas vencidas hace más de ${diasGracia} días (Configuración → Cortes).`
-                          : `Nadie tiene deuda vencida hace más de ${diasGracia} días (los días de gracia de Configuración → Cortes).`
-                        : pestana === "terreno"
-                          ? "No hay órdenes en terreno."
-                          : pestana === "reponer"
-                            ? "Nadie está esperando que le repongan el servicio."
-                            : pestana === "solicitudes"
-                              ? "No hay solicitudes por aprobar."
-                              : pestana === "cortados"
-                                ? "No hay arranques cortados con deuda."
-                                : "Todavía no hay órdenes cerradas."}
-                  </li>
-                ) : null}
-              </ul>
-            </>
+          {visibles.length === 0 ? (
+            <Vacio
+              texto={filtrado ? "Sin resultados" : PESTANAS.find((p) => p.id === pestana)!.vacio}
+              onLimpiar={
+                filtrado
+                  ? () => {
+                      setQ("");
+                      setVencidos(false);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-[#f2f0f9]">
+              {visibles.map((f) => (
+                <FilaLista key={f.clave} f={f} on={actual?.clave === f.clave} pendiente={pendiente} onAbrir={() => abrir(f)} onAccion={alEjecutar} />
+              ))}
+            </ul>
           )}
         </div>
 
-        {conDetalle ? (
-          <aside className={cn("sticky top-4 hidden h-[calc(100vh-32px)] max-h-[820px] min-h-[520px] overflow-hidden rounded-2xl bg-white lg:block", SOMBRA)}>
-            {sel ? detalle(sel, false) : <div className={cn("flex h-full items-center justify-center p-8 text-center text-sm", GRIS)}>Elige un socio para ver su seguimiento.</div>}
-          </aside>
-        ) : null}
+        <aside aria-label="Ficha del socio" className={cn("sticky top-4 hidden max-h-[calc(100dvh-32px)] overflow-y-auto [scrollbar-width:thin] min-[1536px]:flex", TARJETA)}>
+          {actual ? ficha(actual, () => setSelClave(null)) : <Vacio texto="Elige un socio para ver su orden." />}
+        </aside>
       </div>
 
       {pendiente && <Loader2 className="fixed bottom-6 left-6 size-5 animate-spin text-muted-foreground" />}
 
-      {/* Detalle en el celular */}
-      <Dialog open={hoja && !!sel} onOpenChange={setHoja}>
-        <DialogContent showCloseButton={false} className="top-auto bottom-0 left-0 flex h-[90dvh] max-h-[90dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none bg-white p-0 sm:p-0 lg:hidden">
-          <DialogTitle className="sr-only">{sel?.nombre ?? "Socio"}</DialogTitle>
-          <DialogDescription className="sr-only">Seguimiento y acciones</DialogDescription>
-          {sel ? detalle(sel, true) : null}
-        </DialogContent>
-      </Dialog>
+      {/* La ficha en pantallas chicas */}
+      <Sheet open={hoja && !!elegida} onOpenChange={setHoja}>
+        <SheetContent showCloseButton={false} className="w-[min(92vw,380px)]! gap-0 overflow-y-auto bg-white p-0">
+          <SheetTitle className="sr-only">{elegida?.nombre ?? "Orden"}</SheetTitle>
+          <SheetDescription className="sr-only">Detalle de la orden</SheetDescription>
+          {elegida ? ficha(elegida, () => setHoja(false)) : null}
+        </SheetContent>
+      </Sheet>
 
       {creando && (
         <NuevaOrdenDialog
@@ -799,10 +727,10 @@ export function CortesPanel({
           tipos={[ordenPara.tipo]}
           titulo={`Orden de ${TIPOS_ORDEN[ordenPara.tipo].texto.toLowerCase()}`}
           descripcion="El operador la recibe en su app."
-          socioFijo={{ id: ordenPara.caso.socioId, nombre: ordenPara.caso.nombre, direccion: ordenPara.caso.direccion, deuda: ordenPara.caso.deuda }}
+          socioFijo={{ id: ordenPara.fila.socioId, nombre: ordenPara.fila.nombre, direccion: ordenPara.fila.dir, deuda: ordenPara.fila.deuda }}
           detalleBase={
-            ordenPara.tipo === "CORTE" && ordenPara.caso.moroso
-              ? `Deuda de ${clp.format(ordenPara.caso.moroso.deuda)}, vencida hace ${ordenPara.caso.moroso.diasVencida} días.`
+            ordenPara.moroso
+              ? `Deuda de ${clp.format(ordenPara.moroso.deuda)}, vencida hace ${ordenPara.moroso.diasVencida} días.`
               : ordenPara.tipo === "REPOSICION"
                 ? "Reposición del servicio."
                 : undefined
@@ -810,6 +738,9 @@ export function CortesPanel({
           onCerrar={() => setOrdenPara(null)}
         />
       )}
+
+      {repactando && <NuevaRepactacionDialog socios={sociosConDeuda} socioInicial={repactando.socio} onCerrar={() => setRepactando(null)} />}
+      {pagando && <CuotaDialog r={pagando} comite={comite} onCerrar={() => setPagando(null)} />}
 
       {avisando && (
         <AvisoCorteDialog
@@ -876,6 +807,273 @@ export function CortesPanel({
           onCerrar={() => setEjecutando(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Al medidor si está ubicado; si no, una búsqueda por la dirección. Null cuando no hay ninguna de las dos. */
+function enlaceMapa(u: { lat: number; lng: number } | undefined, dir: string | null) {
+  const destino = u ? `${u.lat},${u.lng}` : dir;
+  return destino ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destino)}` : null;
+}
+
+function EstadoChip({ f }: { f: Fila }) {
+  return (
+    <span className={cn("inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] leading-4 font-semibold whitespace-nowrap", CHIP[f.estado.tono])}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />
+      {f.estado.t}
+    </span>
+  );
+}
+
+function FilaLista({ f, on, pendiente, onAbrir, onAccion }: { f: Fila; on: boolean; pendiente: boolean; onAbrir: () => void; onAccion: (a: Accion) => void }) {
+  const a = f.principal;
+  return (
+    <li
+      onClick={onAbrir}
+      className={cn(
+        "relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors sm:px-5 lg:min-h-[76px] lg:py-3",
+        COLUMNAS,
+        on ? "bg-[#f7f5ff]" : "hover:bg-[#fbfaff]"
+      )}
+    >
+      <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-[#3A0CE3] transition-opacity", on ? "opacity-100" : "opacity-0")} />
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden className={cn("grid size-9 flex-none place-items-center rounded-full text-[12.5px] font-semibold transition-colors", on ? "bg-[#3A0CE3] text-white" : "bg-[#efebff] text-[#3A0CE3]")}>
+          {iniciales(f.nombre)}
+        </span>
+        <span className="min-w-0">
+          {/* El clic sube a la fila; el botón está para abrirla con el teclado. */}
+          <button type="button" className="block max-w-full truncate text-left text-[14px] font-semibold text-[#1f1d33] outline-none focus-visible:underline">
+            {f.nombre}
+          </button>
+          <span className="block truncate text-[12.5px] text-[#8f8bab]">{[f.rut ? formatearRut(f.rut) : null, f.dir].filter(Boolean).join(" · ") || "Sin datos"}</span>
+        </span>
+      </div>
+      <div className="lg:hidden">
+        <EstadoChip f={f} />
+      </div>
+      <div className="col-span-2 flex min-w-0 items-center gap-2.5 pl-12 lg:col-span-1 lg:pl-0">
+        {f.orden ? (
+          <span aria-hidden className="grid size-8 flex-none place-items-center rounded-[10px] bg-[#f5f3fe] text-[#5f5a85]">
+            <f.orden.icono className="size-4" />
+          </span>
+        ) : null}
+        <span className="min-w-0">
+          <span className={cn("block truncate text-[13.5px] font-semibold", !f.orden && f.deuda ? "text-[#b3122e] tabular-nums" : "text-[#2a2745]")}>{f.orden ? f.orden.texto : f.deuda ? clp.format(f.deuda) : "Al día"}</span>
+          <span className="block truncate text-[12.5px] text-[#8f8bab]">{f.detalle}</span>
+        </span>
+      </div>
+      <div className="hidden min-w-0 lg:block">
+        <EstadoChip f={f} />
+        <span className="mt-1 block truncate pl-1 text-[12px] text-[#8f8bab]">{f.estado.sub}</span>
+      </div>
+      <div className="col-span-2 flex items-center justify-end gap-1.5 pl-12 lg:col-span-1 lg:pl-0" onClick={(e) => e.stopPropagation()}>
+        {a ? (
+          <Button
+            variant={a.contorno ? "outline" : "default"}
+            disabled={pendiente || a.inactiva}
+            title={a.inactiva ? "Sin teléfono válido para WhatsApp" : undefined}
+            onClick={() => onAccion(a)}
+            className={cn(BOTON, "max-sm:flex-1 sm:w-[150px]", a.contorno && CONTORNO)}
+          >
+            <a.icono />
+            {a.label}
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={onAbrir} className={cn(BOTON, "text-[#3A0CE3] hover:bg-[#f5f3fe] hover:text-[#3A0CE3] sm:w-[150px]")}>
+            Ver detalle
+            <ChevronRight />
+          </Button>
+        )}
+        {f.secundarias.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="icon" aria-label="Más acciones" disabled={pendiente} className="size-9 flex-none rounded-xl text-[#77739a] aria-expanded:bg-[#f1eefe] aria-expanded:text-[#3A0CE3]">
+                  <Ellipsis />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-52">
+              {f.secundarias.flatMap((s) => [
+                ...(s.peligro && f.secundarias.length > 1 ? [<DropdownMenuSeparator key={`${s.label}-linea`} />] : []),
+                <DropdownMenuItem key={s.label} variant={s.peligro ? "destructive" : "default"} onClick={() => onAccion(s)} className="gap-2 px-2 py-1.5">
+                  <s.icono />
+                  {s.label}
+                </DropdownMenuItem>,
+              ])}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span className="hidden size-9 flex-none sm:block" />
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Ficha({ f, mapa, pendiente, onAccion, onWhatsapp, onCerrar }: { f: Fila; mapa: string | null; pendiente: boolean; onAccion: (a: Accion) => void; onWhatsapp: () => void; onCerrar: () => void }) {
+  const [foto, setFoto] = useState<string | null>(null);
+  // Lo que cancela o rechaza queda solo en el menú de la fila.
+  const acciones = [...(f.principal ? [f.principal] : []), ...f.secundarias.filter((s) => !s.peligro).map((s) => ({ ...s, contorno: true }))];
+  const conWhatsapp = telefonoValidoParaWhatsApp(f.tel);
+
+  return (
+    <div className="flex min-h-full w-full min-w-0 flex-col">
+      <div className="flex items-start gap-3 px-5 pt-5">
+        <span aria-hidden className="grid size-12 flex-none place-items-center rounded-full bg-[linear-gradient(135deg,#22078F,#3A0CE3_55%,#3B82F6)] text-[15px] font-semibold text-white">
+          {iniciales(f.nombre)}
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <h2 className="truncate text-[16px] leading-tight font-bold text-[#1f1d33]">{f.nombre}</h2>
+          <p className="mt-0.5 truncate text-[12.5px] text-[#8f8bab]">{f.rut ? formatearRut(f.rut) : "Sin RUT"}</p>
+          <div className="mt-2">
+            <EstadoChip f={f} />
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" aria-label="Cerrar ficha" onClick={onCerrar} className="-mt-1 -mr-2 rounded-lg text-[#8f8bab]">
+          <X />
+        </Button>
+      </div>
+
+      <dl className="mx-5 mt-4 grid grid-cols-2 rounded-2xl bg-[#faf9ff] ring-1 ring-[#efedf8] ring-inset">
+        <div className="min-w-0 px-3.5 py-3">
+          <dt className="text-[11.5px] font-medium text-[#8f8bab]">Deuda</dt>
+          <dd className={cn("mt-0.5 text-[16px] font-bold tabular-nums", f.deuda ? "text-[#b3122e]" : "text-[#0b7a46]")}>{f.deuda ? clp.format(f.deuda) : "Al día"}</dd>
+        </div>
+        <div className="min-w-0 border-l border-[#efedf8] px-3.5 py-3">
+          <dt className="text-[11.5px] font-medium text-[#8f8bab]">{f.dato.t}</dt>
+          <dd className="mt-0.5 truncate text-[16px] font-bold text-[#1f1d33]" title={f.dato.v}>
+            {f.dato.v}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mx-5 mt-3 flex items-center gap-2 px-1 text-[13px] text-[#5f5a85]">
+        <MapPin aria-hidden className="size-4 flex-none text-[#a19eba]" />
+        <span className="min-w-0 flex-1 truncate">{f.dir ?? "Sin dirección"}</span>
+        {mapa ? (
+          <a href={mapa} target="_blank" rel="noopener noreferrer" className="-mr-2 inline-flex h-7 items-center rounded-lg px-2 text-[12.5px] font-medium text-[#3A0CE3] hover:bg-[#f5f3fe]">
+            Ver mapa
+          </a>
+        ) : null}
+      </div>
+      <div className="mx-5 mt-2.5 grid grid-cols-2 gap-2">
+        <Button variant="outline" disabled={!conWhatsapp} onClick={onWhatsapp} className={cn(BOTON, "border-[#cfeedd] bg-[#f3fbf6] text-[#0b7a46] hover:border-[#a9e0c2] hover:bg-[#e8f7ee] hover:text-[#0b7a46]")}>
+          <MessageCircle />
+          WhatsApp
+        </Button>
+        {f.tel ? (
+          <a href={`tel:${f.tel.replace(/\s/g, "")}`} className={cn("inline-flex items-center justify-center border text-[#1f1d33] transition-colors", BOTON, CONTORNO)}>
+            <Phone className="size-4" />
+            Llamar
+          </a>
+        ) : (
+          <Button variant="outline" disabled className={cn(BOTON, CONTORNO)}>
+            <Phone />
+            Sin teléfono
+          </Button>
+        )}
+      </div>
+
+      {f.fotos.length > 0 || f.esperaFoto ? (
+        <section className="mx-5 mt-5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-[12.5px] font-semibold text-[#6f6b8f]">Foto de respaldo</h3>
+            {f.labor ? <span className="text-[12px] text-[#a19eba]">Labor L-{f.labor}</span> : null}
+          </div>
+          {f.fotos.length > 0 ? (
+            <div className={cn("grid gap-2", f.fotos.length > 1 && "grid-cols-2")}>
+              {f.fotos.map((url, i) => (
+                <button key={url} type="button" aria-label="Ampliar foto" onClick={() => setFoto(url)} className="group/foto relative block w-full overflow-hidden rounded-2xl border border-[#efedf8] outline-none focus-visible:ring-[3px] focus-visible:ring-primary/25">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="Foto de respaldo" className="h-44 w-full object-cover" />
+                  <span className="absolute top-2 right-2 grid size-8 place-items-center rounded-lg bg-white/90 text-[#2a2745] opacity-0 shadow-sm transition-opacity group-hover/foto:opacity-100 group-focus-visible/foto:opacity-100">
+                    <Expand className="size-4" />
+                  </span>
+                  <span className="absolute inset-x-2 bottom-2 truncate rounded-lg bg-[#1f1d33]/70 px-2.5 py-1.5 text-left text-[11.5px] font-medium text-white backdrop-blur">{f.fotos.length > 1 && i === 0 ? "Antes" : f.fotoFecha}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid h-28 place-items-center rounded-2xl border border-dashed border-[#dcd8f0] bg-[#fbfaff] text-center">
+              <span className="text-[12.5px] text-[#8f8bab]">
+                <Camera aria-hidden className="mx-auto mb-1.5 size-5 text-[#b4b0cc]" />
+                Esperando la foto del operador
+              </span>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <section className="mx-5 mt-5">
+        <h3 className="mb-3 text-[12.5px] font-semibold text-[#6f6b8f]">Seguimiento</h3>
+        <ol>
+          {f.pasos.map((p, i) => {
+            const ultimo = i === f.pasos.length - 1;
+            return (
+              <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
+                {!ultimo && <span aria-hidden className="absolute top-8 bottom-0 left-[15px] w-px bg-[#e9e6f5]" />}
+                <span aria-hidden className={cn("relative grid size-8 flex-none place-items-center rounded-full", ultimo ? "bg-[#efebff] text-[#3A0CE3] ring-4 ring-[#f7f5ff]" : "bg-[#f5f4fa] text-[#9a97b5]")}>
+                  <p.icono className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 pt-1.5">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className={cn("min-w-0 text-[13.5px]", ultimo ? "font-semibold text-[#1f1d33]" : "font-medium text-[#5f5a85]")}>{p.t}</span>
+                    {p.f ? <span className="flex-none text-[12px] text-[#a19eba]">{p.f}</span> : null}
+                  </span>
+                  {p.nota ? <span className="mt-0.5 block text-[12.5px] [overflow-wrap:anywhere] text-[#8f8bab]">{p.nota}</span> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      {acciones.length > 0 ? (
+        <div className="sticky bottom-0 mt-auto bg-white/95 pt-5 backdrop-blur">
+          <div className="grid gap-2 border-t border-[#f0eef8] p-5">
+            {acciones.map((a) => (
+              <Button key={a.label} variant={a.contorno ? "outline" : "default"} disabled={pendiente || a.inactiva} onClick={() => onAccion(a)} className={cn("h-11 w-full gap-2 rounded-xl text-[14px] font-semibold", a.contorno && CONTORNO)}>
+                <a.icono />
+                {a.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="h-5" />
+      )}
+
+      <Dialog open={!!foto} onOpenChange={(v) => !v && setFoto(null)}>
+        <DialogContent className="gap-3 bg-white p-3 sm:max-w-2xl">
+          <DialogHeader className="px-2 pt-1">
+            <DialogTitle className="text-[16px]">Foto de respaldo</DialogTitle>
+            <DialogDescription>
+              {f.nombre} · {f.dato.v}
+            </DialogDescription>
+          </DialogHeader>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {foto ? <img src={foto} alt="Foto de respaldo" className="max-h-[75dvh] w-full rounded-xl object-contain" /> : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Vacio({ texto, onLimpiar }: { texto: string; onLimpiar?: () => void }) {
+  return (
+    <div className="grid w-full place-items-center gap-3 px-6 py-14 text-center">
+      <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-[#f3f1fb] text-[#9a97b5]">
+        <ClipboardList className="size-5" />
+      </span>
+      <p className="text-[14px] font-semibold text-[#2a2745]">{texto}</p>
+      {onLimpiar ? (
+        <Button variant="outline" onClick={onLimpiar} className={cn(BOTON, CONTORNO)}>
+          Limpiar filtros
+        </Button>
+      ) : null}
     </div>
   );
 }

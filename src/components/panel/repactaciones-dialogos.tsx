@@ -2,16 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { FileDown, Handshake, Loader2, MessageCircle, Plus } from "lucide-react";
+import { FileDown, Handshake, Loader2, MessageCircle } from "lucide-react";
 import {
-  cancelarRepactacion,
   crearRepactacion,
   registrarCuotaRepactacion,
 } from "@/app/panel/pagos/repactaciones-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +22,6 @@ import { SocioBuscador, type OpcionSocio } from "@/components/panel/socio-buscad
 import { MEDIOS_PAGO } from "@/lib/pagos";
 import { normalizarTelefono } from "@/lib/formato";
 import { calendarioCuotas, seguimientoRepactacion } from "@/lib/repactaciones";
-import { useConfirmar } from "@/components/ui/confirmar";
 import {
   enlaceWhatsApp,
   mensajeComprobanteCuota,
@@ -42,12 +39,17 @@ const fecha = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short",
 
 export type RepactacionFila = {
   id: string;
+  socioId: string;
   socioNombre: string;
+  socioRut: string | null;
+  socioDireccion: string | null;
   socioTelefono: string | null;
   deudaTotal: number;
   cuotas: number;
   /** ISO. */
   primerVencimiento: string;
+  /** ISO: cuándo se acordó. */
+  creada: string;
   estado: string;
   nota: string | null;
   /** Lo que el socio ya pagó de este acuerdo. */
@@ -56,163 +58,6 @@ export type RepactacionFila = {
 
 export type SocioConDeuda = OpcionSocio & { telefono: string | null; deuda: number };
 
-/** Los acuerdos de pago con socios morosos: crearlos, seguir cada cuota y cancelarlos. */
-export function RepactacionesPanel({
-  repactaciones,
-  sociosConDeuda,
-  comite,
-}: {
-  repactaciones: RepactacionFila[];
-  sociosConDeuda: SocioConDeuda[];
-  comite: DatosComiteWhatsApp;
-}) {
-  const { confirmar, dialogo } = useConfirmar();
-  const [creando, setCreando] = useState(false);
-  const [pagando, setPagando] = useState<RepactacionFila | null>(null);
-  const [verTerminadas, setVerTerminadas] = useState(false);
-  const [cancelando, iniciar] = useTransition();
-
-  const activas = repactaciones.filter((r) => r.estado === "ACTIVA");
-  const terminadas = repactaciones.filter((r) => r.estado !== "ACTIVA");
-
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[1.05rem] font-semibold">Repactaciones</h2>
-          <p className="mt-0.5 text-[0.88rem] text-muted-foreground">
-            Acuerdos para que un socio moroso pague su deuda en cuotas.
-          </p>
-        </div>
-        <Button variant="outline" onClick={() => setCreando(true)}>
-          <Plus />
-          Nueva repactación
-        </Button>
-      </div>
-
-      {activas.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-card px-4 py-5 text-[0.88rem] text-muted-foreground">
-          No hay acuerdos activos. Cuando un socio moroso quiera pagar en cuotas, crea uno aquí.
-        </p>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {activas.map((r) => (
-            <TarjetaAcuerdo
-              key={r.id}
-              r={r}
-              onCuota={() => setPagando(r)}
-              onCancelar={async () => {
-                if (!(await confirmar({ titulo: `¿Cancelar el acuerdo de ${r.socioNombre}?`, descripcion: "Los pagos que ya hizo se mantienen.", boton: "Cancelar acuerdo" }))) return;
-                iniciar(async () => {
-                  const res = await cancelarRepactacion(r.id);
-                  if (res.ok) toast.success("Acuerdo cancelado");
-                  else toast.error(res.error);
-                });
-              }}
-              cancelando={cancelando}
-            />
-          ))}
-        </div>
-      )}
-
-      {terminadas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => setVerTerminadas((v) => !v)}
-            className="self-start text-[0.82rem] font-medium text-primary hover:underline"
-          >
-            {verTerminadas ? "Ocultar" : "Ver"} {terminadas.length} acuerdo{terminadas.length === 1 ? "" : "s"} terminado
-            {terminadas.length === 1 ? "" : "s"}
-          </button>
-          {verTerminadas && (
-            <ul className="flex flex-col divide-y divide-border/60 rounded-xl border border-border bg-card">
-              {terminadas.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 text-[0.86rem]">
-                  <span className="min-w-0 truncate font-medium">{r.socioNombre}</span>
-                  <span className="shrink-0 text-muted-foreground">
-                    {clp.format(r.pagado)} de {clp.format(r.deudaTotal)} ·{" "}
-                    {r.estado === "CUMPLIDA" ? "cumplido" : "cancelado"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {dialogo}
-      {creando && <NuevaRepactacionDialog socios={sociosConDeuda} onCerrar={() => setCreando(false)} />}
-      {pagando && <CuotaDialog r={pagando} comite={comite} onCerrar={() => setPagando(null)} />}
-    </section>
-  );
-}
-
-function TarjetaAcuerdo({
-  r,
-  onCuota,
-  onCancelar,
-  cancelando,
-}: {
-  r: RepactacionFila;
-  onCuota: () => void;
-  onCancelar: () => void;
-  cancelando: boolean;
-}) {
-  const s = seguimientoRepactacion(
-    { deudaTotal: r.deudaTotal, cuotas: r.cuotas, primerVencimiento: new Date(r.primerVencimiento) },
-    r.pagado
-  );
-  const porcentaje = Math.min(100, Math.round((r.pagado / r.deudaTotal) * 100));
-
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate font-medium">{r.socioNombre}</div>
-          <div className="text-[0.8rem] text-muted-foreground">
-            {s.cuotasPagadas} de {r.cuotas} cuotas pagadas
-          </div>
-        </div>
-        {s.atraso > 0 ? (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-2.5 py-0.5 text-[0.75rem] font-medium text-destructive">
-            Atrasado {clp.format(s.atraso)}
-          </span>
-        ) : (
-          <span className="shrink-0 rounded-full bg-forest/10 px-2.5 py-0.5 text-[0.75rem] font-medium text-forest">
-            Al día
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Progress value={porcentaje} />
-        <div className="flex justify-between text-[0.8rem] text-muted-foreground tabular-nums">
-          <span>{clp.format(r.pagado)} pagado</span>
-          <span>faltan {clp.format(s.restante)}</span>
-        </div>
-      </div>
-
-      {s.proxima && (
-        <div className="text-[0.82rem] text-muted-foreground">
-          Próxima: cuota {s.proxima.n} · {fecha.format(s.proxima.vencimiento)} ·{" "}
-          <span className="font-medium text-foreground tabular-nums">{clp.format(s.proxima.pendiente)}</span>
-        </div>
-      )}
-      {r.nota && <p className="text-[0.8rem] text-muted-foreground">{r.nota}</p>}
-
-      <div className="flex flex-wrap gap-2">
-        <Button data-solo-edicion size="sm" onClick={onCuota}>
-          Registrar pago de cuota
-        </Button>
-        <Button size="sm" variant="outline" onClick={onCancelar} disabled={cancelando}>
-          Cancelar acuerdo
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 /** Una fecha de hoy en un mes más, como propuesta para la primera cuota. */
 function proximoMes() {
   const d = new Date();
@@ -220,8 +65,9 @@ function proximoMes() {
   return d.toISOString().slice(0, 10);
 }
 
-function NuevaRepactacionDialog({ socios, onCerrar }: { socios: SocioConDeuda[]; onCerrar: () => void }) {
-  const [socio, setSocio] = useState<SocioConDeuda | null>(null);
+/** Un acuerdo de pago nuevo. Con `socioInicial` ya viene elegido desde la lista de morosos. */
+export function NuevaRepactacionDialog({ socios, socioInicial = null, onCerrar }: { socios: SocioConDeuda[]; socioInicial?: SocioConDeuda | null; onCerrar: () => void }) {
+  const [socio, setSocio] = useState<SocioConDeuda | null>(socioInicial);
   const [cuotas, setCuotas] = useState("3");
   const [primera, setPrimera] = useState(proximoMes);
   const [nota, setNota] = useState("");
@@ -252,10 +98,14 @@ function NuevaRepactacionDialog({ socios, onCerrar }: { socios: SocioConDeuda[];
           </p>
         ) : (
           <div className="flex flex-col gap-4">
-            <SocioBuscador
-              socios={socios}
-              onElegir={(s) => setSocio(s ? (socios.find((x) => x.id === s.id) ?? null) : null)}
-            />
+            {socioInicial ? (
+              <p className="text-[0.95rem] font-semibold">{socioInicial.nombre}</p>
+            ) : (
+              <SocioBuscador
+                socios={socios}
+                onElegir={(s) => setSocio(s ? (socios.find((x) => x.id === s.id) ?? null) : null)}
+              />
+            )}
             {socio && (
               <p className="rounded-lg bg-muted/60 px-3.5 py-2.5 text-[0.88rem]">
                 Deuda vencida: <strong className="tabular-nums">{clp.format(socio.deuda)}</strong>
@@ -360,7 +210,8 @@ function NuevaRepactacionDialog({ socios, onCerrar }: { socios: SocioConDeuda[];
   );
 }
 
-function CuotaDialog({ r, comite, onCerrar }: { r: RepactacionFila; comite: DatosComiteWhatsApp; onCerrar: () => void }) {
+/** El pago de una cuota, con su comprobante para mandar. */
+export function CuotaDialog({ r, comite, onCerrar }: { r: RepactacionFila; comite: DatosComiteWhatsApp; onCerrar: () => void }) {
   const s = seguimientoRepactacion(
     { deudaTotal: r.deudaTotal, cuotas: r.cuotas, primerVencimiento: new Date(r.primerVencimiento) },
     r.pagado

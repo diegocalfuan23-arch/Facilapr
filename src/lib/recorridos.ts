@@ -1009,7 +1009,7 @@ export const RECORRIDOS_NUEVOS: Recorrido[] = [
         selector: enMenu("cor-pestanas"),
         titulo: "El camino de cada orden",
         texto:
-          "Morosos: quienes pasaron los días de gracia. En trámite: lo que alguien tiene que ir a hacer. Por dar de alta: ya hay foto y falta tu revisión. Solicitudes: lo que piden tus socios o el operador. Cortados: quiénes tienen el servicio cortado ahora.",
+          "Morosos: quienes pasaron los días de gracia. En terreno: lo que alguien tiene que ir a hacer, o que ya tiene foto y espera tu alta. Por reponer: los cortados que ya pagaron. Solicitudes: lo que piden tus socios o el operador. Cortados: quiénes siguen con el servicio cortado.",
         lado: "bottom",
       },
       {

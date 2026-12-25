@@ -92,6 +92,11 @@ export function enlaceWhatsApp(telefono: string, texto: string) {
   return `https://wa.me/${telefono.replace(/\D/g, "")}?text=${encodeURIComponent(conMarcaWhatsApp(texto))}`;
 }
 
+/** Sin destinatario: WhatsApp pregunta a qué contacto mandarlo. */
+export function enlaceWhatsAppSinNumero(texto: string) {
+  return `https://wa.me/?text=${encodeURIComponent(texto)}`;
+}
+
 export type DatosComiteWhatsApp = {
   nombre: string;
   slug: string | null;
@@ -468,6 +473,27 @@ export function mensajeCorteRealizado(
     "",
     `Cuando regularices tu situación, pide la reposición ${link ? `desde tu cuenta en línea (${link}) o ` : ""}respondiendo este mensaje.${d.costoReconexion ? ` La reconexión tiene un costo de ${clp.format(d.costoReconexion)}.` : ""}`,
   ].join("\n");
+}
+
+export function mensajeCuotaAcuerdo(
+  comite: DatosComiteWhatsApp,
+  d: { socioNombre: string; cuota: number; cuotas: number; monto: number; vence: string }
+) {
+  return [
+    `Hola ${primerNombre(d.socioNombre)}, te escribe ${comite.nombre}.`,
+    "",
+    `Te recordamos la cuota ${d.cuota} de ${d.cuotas} de tu acuerdo de pago: $${d.monto.toLocaleString("es-CL")}, con vencimiento el ${d.vence}.`,
+  ].join("\n");
+}
+
+/** Para el operador: qué hay que hacer y dónde. */
+export function mensajeOrdenOperador(
+  comite: DatosComiteWhatsApp,
+  d: { tipo: string; socioNombre: string; direccion: string | null; detalle: string | null; mapa: string | null }
+) {
+  return [`${comite.nombre}: orden pendiente`, "", `${d.tipo} · ${d.socioNombre}`, d.direccion, d.detalle, d.mapa, "", "Falta subir la foto en Facilapr."]
+    .filter((l) => l !== null)
+    .join("\n");
 }
 
 export function mensajeReposicion(comite: DatosComiteWhatsApp, d: { socioNombre: string }) {
