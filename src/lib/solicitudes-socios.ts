@@ -1,43 +1,55 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { user as userTable } from "@/lib/db/auth-schema";
 import { socios, solicitudesAcceso, solicitudesClave } from "@/lib/db/schema";
-import type { DatosSolicitudes } from "@/lib/solicitudes-comun";
+import type { AccesoFila, EstadoAcceso } from "@/lib/solicitudes-comun";
 
-/** Las solicitudes de los socios del comité: accesos (todas, con su historial) y claves nuevas pendientes. */
-export async function listarSolicitudes(apr: { id: string; email: string | null }): Promise<DatosSolicitudes> {
-  // Todas, no solo las pendientes: las pendientes primero, y el resto queda
-  // como historial de lo que se aprobó o rechazó (y se puede limpiar).
-  const solicitudes = await db
-    .select({
-      id: solicitudesAcceso.id,
-      nombre: socios.nombre,
-      rut: socios.rut,
-      estado: solicitudesAcceso.estado,
-      motivoRechazo: solicitudesAcceso.motivoRechazo,
-      createdAt: solicitudesAcceso.createdAt,
-    })
-    .from(solicitudesAcceso)
-    .innerJoin(socios, eq(solicitudesAcceso.socioId, socios.id))
-    .where(eq(socios.aprId, apr.id))
-    .orderBy(
-      asc(sql`case when ${solicitudesAcceso.estado} = 'PENDIENTE' then 0 else 1 end`),
-      desc(solicitudesAcceso.createdAt)
-    );
+const ESTADO_CLAVE: Record<string, EstadoAcceso> = { PENDIENTE: "pendiente", ATENDIDA: "enviada", DESCARTADA: "descartada" };
+const ESTADO_ACCESO = { PENDIENTE: "pendiente", APROBADA: "aprobada", RECHAZADA: "rechazada" } as const;
 
-  // Socios que no pueden entrar y piden una clave nueva.
-  const clavesPedidas = await db
-    .select({
-      id: solicitudesClave.id,
-      socioId: socios.id,
-      nombre: socios.nombre,
-      rut: socios.rut,
-      telefono: socios.telefono,
-      createdAt: solicitudesClave.createdAt,
-    })
-    .from(solicitudesClave)
-    .innerJoin(socios, eq(solicitudesClave.socioId, socios.id))
-    .where(and(eq(solicitudesClave.aprId, apr.id), eq(solicitudesClave.estado, "PENDIENTE")))
-    .orderBy(desc(solicitudesClave.createdAt));
+const DEL_SOCIO = {
+  socioId: socios.id,
+  nombre: socios.nombre,
+  rut: socios.rut,
+  medidor: socios.medidor,
+  direccion: socios.direccion,
+  telefono: socios.telefono,
+};
 
-  return { solicitudes, clavesPedidas, sinCorreo: !apr.email?.trim() };
+/** Los accesos y las claves nuevas que han pedido los socios del comité: lo pendiente y su historial, lo más nuevo primero. */
+export async function listarSolicitudes(aprId: string): Promise<AccesoFila[]> {
+  const [accesos, claves] = await Promise.all([
+    db
+      .select({
+        ...DEL_SOCIO,
+        id: solicitudesAcceso.id,
+        estado: solicitudesAcceso.estado,
+        motivoRechazo: solicitudesAcceso.motivoRechazo,
+        createdAt: solicitudesAcceso.createdAt,
+        updatedAt: solicitudesAcceso.updatedAt,
+      })
+      .from(solicitudesAcceso)
+      .innerJoin(socios, eq(solicitudesAcceso.socioId, socios.id))
+      .where(eq(socios.aprId, aprId))
+      .orderBy(desc(solicitudesAcceso.createdAt)),
+    db
+      .select({
+        ...DEL_SOCIO,
+        id: solicitudesClave.id,
+        estado: solicitudesClave.estado,
+        por: userTable.name,
+        createdAt: solicitudesClave.createdAt,
+        updatedAt: solicitudesClave.updatedAt,
+      })
+      .from(solicitudesClave)
+      .innerJoin(socios, eq(solicitudesClave.socioId, socios.id))
+      .leftJoin(userTable, eq(userTable.id, solicitudesClave.atendidaPorId))
+      .where(eq(solicitudesClave.aprId, aprId))
+      .orderBy(desc(solicitudesClave.createdAt)),
+  ]);
+
+  return [
+    ...accesos.map((s) => ({ ...s, tipo: "acceso" as const, estado: ESTADO_ACCESO[s.estado], por: null })),
+    ...claves.map((s) => ({ ...s, tipo: "clave" as const, estado: ESTADO_CLAVE[s.estado] ?? "descartada", motivoRechazo: null })),
+  ];
 }

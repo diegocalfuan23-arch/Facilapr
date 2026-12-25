@@ -7,12 +7,11 @@ import { solicitudesClave } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import {
   aprobarSolicitudAcceso,
-  eliminarSolicitudAcceso,
   rechazarSolicitudAcceso,
   type ResultadoAprobacion,
 } from "@/lib/socios-acceso";
 import { listarSolicitudes } from "@/lib/solicitudes-socios";
-import type { DatosSolicitudes } from "@/lib/solicitudes-comun";
+import type { AccesoFila } from "@/lib/solicitudes-comun";
 
 export async function aprobarSolicitud(
   solicitudId: string
@@ -36,21 +35,6 @@ export async function rechazarSolicitud(
   const { apr } = await requireAdmin();
 
   const resultado = await rechazarSolicitudAcceso(solicitudId, apr.id, motivo);
-
-  if (resultado.ok) {
-    revalidatePath("/panel/socios/solicitudes");
-    revalidatePath("/panel");
-  }
-
-  return resultado;
-}
-
-export async function eliminarSolicitud(
-  solicitudId: string
-): Promise<ResultadoAprobacion> {
-  const { apr } = await requireAdmin();
-
-  const resultado = await eliminarSolicitudAcceso(solicitudId, apr.id);
 
   if (resultado.ok) {
     revalidatePath("/panel/socios/solicitudes");
@@ -87,7 +71,7 @@ export async function resolverSolicitudClave(
 }
 
 /** Las solicitudes de los socios, para que la pantalla las vuelva a pedir sola (la usa TanStack Query). */
-export async function consultarSolicitudes(): Promise<DatosSolicitudes> {
+export async function consultarSolicitudes(): Promise<AccesoFila[]> {
   const { apr } = await requireAdmin();
-  return listarSolicitudes(apr);
+  return listarSolicitudes(apr.id);
 }

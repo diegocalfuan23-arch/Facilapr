@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/apr-session";
-import { SolicitudesTabla } from "@/components/panel/solicitudes-tabla";
+import { AccesosPanel } from "@/components/panel/accesos-panel";
 import { ConsultasProvider } from "@/components/panel/consultas-provider";
 import { listarSolicitudes } from "@/lib/solicitudes-socios";
 
@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 export default async function SolicitudesPage() {
   const { apr } = await requireAdmin();
 
-  const datos = await listarSolicitudes(apr);
+  const datos = await listarSolicitudes(apr.id);
 
   return (
     <ConsultasProvider>
-      <SolicitudesTabla inicial={datos} comite={{ nombre: apr.nombre }} />
+      <AccesosPanel inicial={datos} comite={{ nombre: apr.nombre }} />
     </ConsultasProvider>
   );
 }

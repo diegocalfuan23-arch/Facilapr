@@ -425,16 +425,16 @@ export const RECORRIDOS: Recorrido[] = [
     pasos: [
       {
         selector: enMenu("sol-tabla"),
-        titulo: "Solicitudes de acceso",
+        titulo: "Quién quiere entrar",
         texto:
-          "Cada socio que pide entrar con su RUT y una clave aparece aquí, con su estado. Las pendientes van primero.",
+          "En «Piden acceso» están los socios que quieren entrar por primera vez; en «Clave nueva», los que no pueden entrar. Lo ya resuelto queda en «Historial».",
         lado: "top",
       },
       {
         selector: enMenu("sol-acciones"),
-        titulo: "Aprobar, rechazar o eliminar",
+        titulo: "Aprobar o rechazar",
         texto:
-          "Aprueba solo si reconoces el RUT como parte del comité. Puedes rechazar con un motivo, o eliminar el registro. Al aprobar, el socio ya puede entrar con su RUT y su clave.",
+          "Aprueba solo si reconoces el RUT como parte del comité. Puedes rechazar con un motivo, o marcar varias y aprobarlas juntas. Al aprobar, el socio ya puede entrar con su RUT y su clave.",
         lado: "left",
       },
     ],
