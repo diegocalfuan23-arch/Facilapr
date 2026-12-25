@@ -141,7 +141,7 @@ export function InvitarPortalDialog({
                 {sinTelefono} {sinTelefono === 1 ? "socio no tiene" : "socios no tienen"} teléfono.
               </strong>{" "}
               Pueden pedir acceso con RUT desde este enlace, y tú los apruebas en
-              Solicitudes:
+              Accesos:
               {urlSolicitud && (
                 <button
                   type="button"

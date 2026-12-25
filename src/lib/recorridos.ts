@@ -104,7 +104,7 @@ export const RECORRIDOS: Recorrido[] = [
       },
       {
         selector: enMenu("/panel/socios/solicitudes"),
-        titulo: "Solicitudes",
+        titulo: "Accesos",
         texto: "Los socios que piden entrar a su cuenta en línea, o una clave nueva porque no pueden entrar.",
       },
       {

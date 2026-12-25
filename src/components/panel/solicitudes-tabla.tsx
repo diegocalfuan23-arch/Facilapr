@@ -337,7 +337,7 @@ export function SolicitudesTabla({ inicial, comite }: { inicial: DatosSolicitude
 
   return (
     <div className="flex flex-col gap-1">
-      <h1 className="text-[1.4rem] font-semibold">Solicitudes de acceso</h1>
+      <h1 className="text-[1.4rem] font-semibold">Accesos</h1>
       <p className="mt-1 text-[0.9rem] text-muted-foreground">
         Aprueba solo si reconoces el RUT como parte del comité.
       </p>

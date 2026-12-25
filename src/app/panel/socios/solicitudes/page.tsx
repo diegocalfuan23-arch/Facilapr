@@ -5,7 +5,7 @@ import { ConsultasProvider } from "@/components/panel/consultas-provider";
 import { listarSolicitudes } from "@/lib/solicitudes-socios";
 
 export const metadata: Metadata = {
-  title: "Solicitudes de acceso",
+  title: "Accesos",
 };
 
 export default async function SolicitudesPage() {

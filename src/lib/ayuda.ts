@@ -310,7 +310,7 @@ export const ARTICULOS: Articulo[] = [
         titulo: "Invita a tus socios por WhatsApp",
         texto:
           "En Socios pulsa «Invitar al portal»: aparece la lista de los socios con teléfono que aún no tienen cuenta. Con «Invitar» se abre WhatsApp con un enlace personal; el socio lo abre, elige su clave y entra. El enlace vence en 14 días.",
-        nota: "Los socios sin teléfono pueden pedir acceso con RUT desde el enlace general, y tú los apruebas en Solicitudes.",
+        nota: "Los socios sin teléfono pueden pedir acceso con RUT desde el enlace general, y tú los apruebas en Accesos.",
       },
       {
         titulo: "El socio pide acceso",
@@ -321,7 +321,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Tú apruebas la solicitud",
         texto:
-          "En Solicitudes verás una tabla con cada pedido. Aprueba solo si reconoces el RUT como parte del comité; puedes rechazar con un motivo o eliminar el registro.",
+          "En Accesos verás una tabla con cada pedido. Aprueba solo si reconoces el RUT como parte del comité; puedes rechazar con un motivo o eliminar el registro.",
       },
       {
         titulo: "El socio entra y ve su cuenta",
@@ -342,7 +342,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "El socio avisa desde su pantalla de ingreso",
         texto:
-          "En la pantalla donde entra con su RUT, el socio pulsa «Avisa a tu comité», escribe su RUT y listo. Ves la solicitud en Solicitudes, en la sección «Piden una clave nueva», con un número rojo en el menú. Desde ahí pulsa «Enviar enlace» y sigue con «Mándale el enlace».",
+          "En la pantalla donde entra con su RUT, el socio pulsa «Avisa a tu comité», escribe su RUT y listo. Ves la solicitud en Accesos, en la sección «Piden una clave nueva», con un número rojo en el menú. Desde ahí pulsa «Enviar enlace» y sigue con «Mándale el enlace».",
         nota: "El socio siempre ve el mismo mensaje, sea o no socio, para que nadie pueda averiguar quién pertenece al comité. Si no hay solicitud, también puedes hacerlo tú desde Socios.",
       },
       {
@@ -646,7 +646,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Mira quiénes están morosos",
         texto:
-          "En el menú Cortes, la pestaña Morosos lista los arranques con deuda vencida hace más que los días de gracia, con cuánto deben y hace cuántos días.",
+          "En el menú Órdenes, la pestaña Morosos lista los arranques con deuda vencida hace más que los días de gracia, con cuánto deben y hace cuántos días.",
       },
       {
         titulo: "Avisa antes de cortar",
@@ -771,7 +771,7 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Abre Cortes y entra a Repactaciones",
         texto:
-          "En el menú Cortes está la pestaña Repactaciones. Ahí aparecen los acuerdos activos y el botón Nueva repactación para crear uno.",
+          "En el menú Órdenes está la pestaña Repactados. Ahí aparecen los acuerdos activos y el botón Nueva repactación para crear uno.",
       },
       {
         titulo: "Elige al socio",
@@ -819,17 +819,17 @@ export const ARTICULOS: Articulo[] = [
       {
         titulo: "Para quien no tiene teléfono: el código QR del recibo",
         texto:
-          "En los planes con chat, el recibo impreso trae un código QR (lo puedes quitar en Configuración, con «Agregar QR en la boleta»). El socio lo escanea, pide su acceso con su RUT y tú lo apruebas desde Solicitudes.",
+          "En los planes con chat, el recibo impreso trae un código QR (lo puedes quitar en Configuración, con «Agregar QR en la boleta»). El socio lo escanea, pide su acceso con su RUT y tú lo apruebas desde Accesos.",
       },
       {
         titulo: "Aprueba los accesos",
         texto:
-          "En Solicitudes ves quién pidió entrar. Aprueba solo si reconoces el RUT como parte del comité.",
+          "En Accesos ves quién pidió entrar. Aprueba solo si reconoces el RUT como parte del comité.",
       },
       {
         titulo: "Qué puede hacer el socio",
         texto:
-          "Ver su deuda, sus boletas y pagos con comprobante, y hacer solicitudes: reclamos, reparación, reposición del servicio, baja o reanudación. Tú las resuelves desde Cortes → Solicitudes.",
+          "Ver su deuda, sus boletas y pagos con comprobante, y hacer solicitudes: reclamos, reparación, reposición del servicio, baja o reanudación. Tú las resuelves desde Órdenes → Solicitudes.",
       },
     ],
   },
@@ -1458,9 +1458,9 @@ export const ARTICULOS: Articulo[] = [
         nota: "Para que lo haga, necesita tener acceso a su cuenta. Mira la guía «Cómo dar a tus socios acceso a su cuenta en línea».",
       },
       {
-        titulo: "Mira lo que llegó en Cortes → Solicitudes",
+        titulo: "Mira lo que llegó en Órdenes → Solicitudes",
         texto:
-          "En el menú Cortes entra a la pestaña Solicitudes. Cada pedido muestra quién lo hizo, de qué tipo es y cuándo. El menú muestra un número rojo cuando hay algo esperando respuesta.",
+          "En el menú Órdenes entra a la pestaña Solicitudes. Cada pedido muestra quién lo hizo, de qué tipo es y cuándo. El menú muestra un número rojo cuando hay algo esperando respuesta.",
       },
       {
         titulo: "Responde un reclamo",

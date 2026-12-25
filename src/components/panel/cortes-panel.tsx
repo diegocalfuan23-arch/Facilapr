@@ -702,7 +702,7 @@ export function CortesPanel({
           )}
         </div>
 
-        <aside aria-label="Ficha del socio" className={cn("sticky top-4 hidden max-h-[calc(100dvh-32px)] overflow-y-auto [scrollbar-width:thin] min-[1536px]:flex", TARJETA)}>
+        <aside aria-label="Ficha del socio" className={cn("sticky top-4 hidden max-h-[calc(100dvh-32px)] overflow-y-auto min-[1536px]:flex", TARJETA)}>
           {actual ? ficha(actual, () => setSelClave(null)) : <Vacio texto="Elige un socio para ver su orden." />}
         </aside>
       </div>

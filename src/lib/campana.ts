@@ -75,7 +75,7 @@ export async function datosCampana({ apr, rol, userId }: { apr: { id: string; pl
   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
   if ((insignias["/panel/socios/solicitudes"] ?? 0) > 0) {
     const n = insignias["/panel/socios/solicitudes"];
-    pendientes.push({ id: "solicitudes", tipo: "solicitudes", titulo: plural(n, "solicitud por resolver", "solicitudes por resolver"), detalle: "Pedidos de acceso y de clave de los socios", href: "/panel/socios/solicitudes" });
+    pendientes.push({ id: "solicitudes", tipo: "solicitudes", titulo: plural(n, "acceso por resolver", "accesos por resolver"), detalle: "Pedidos de acceso y de clave de los socios", href: "/panel/socios/solicitudes" });
   }
   if ((insignias["/panel/cortes"] ?? 0) > 0) {
     const n = insignias["/panel/cortes"];

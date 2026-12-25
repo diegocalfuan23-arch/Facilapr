@@ -114,7 +114,7 @@ const finanzas: Enlace[] = [
 
 const atencion: Enlace[] = [
   { href: "/panel/conversaciones", label: "Conversaciones", icon: MessageCircle },
-  { href: "/panel/socios/solicitudes", label: "Solicitudes", icon: UserCheck },
+  { href: "/panel/socios/solicitudes", label: "Accesos", icon: UserCheck },
   { href: "/panel/cortes", label: "Órdenes", icon: Scissors },
   { href: "/panel/configuracion", label: "Configuración", icon: Settings },
   { href: "/panel/ayuda", label: "Ayuda", icon: LifeBuoy },
@@ -254,7 +254,7 @@ export const PALABRAS_CLAVE: Record<string, string> = {
   "/panel/reportes": "informe año resumen estadisticas",
   "/panel/rendiciones": "rendicion cuentas asamblea informe mes trimestre semestre año ingresos egresos compras proveedores pdf excel",
   "/panel/conversaciones": "chat mensajes socios ia",
-  "/panel/socios/solicitudes": "pedidos acceso clave",
+  "/panel/socios/solicitudes": "solicitudes pedidos acceso clave",
   "/panel/cortes": "ordenes cortes morosidad corte suspension reposicion reparacion",
   "/panel/configuracion": "tarifas datos comite logo whatsapp ajustes",
   "/panel/ayuda": "guias soporte tutorial como",
