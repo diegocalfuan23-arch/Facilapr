@@ -1,74 +1,86 @@
 "use client";
 
-import { useActionState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, CircleCheck, Clock3, Send } from "lucide-react";
 import { solicitarAcceso } from "@/app/socio/[slug]/actions";
-import type { ResultadoSolicitud } from "@/lib/socios-acceso";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { BotonAcceso, CampoClaveSocio, CampoRut, Enviado, ErrorAcceso, errorDeRut, NotaAcceso, OtraPantalla, sacudir, Titulo } from "@/components/socio/acceso/piezas";
 
-export function SolicitarAccesoForm({ slug }: { slug: string }) {
-  const [estado, accion, pendiente] = useActionState<
-    ResultadoSolicitud | null,
-    FormData
-  >((prev, formData) => solicitarAcceso(slug, prev, formData), null);
+/** El socio pide su acceso: queda en espera hasta que el comité lo apruebe. */
+export function SolicitarAccesoForm({ slug, base, comite }: { slug: string; base: string; comite: string }) {
+  const formulario = useRef<HTMLFormElement>(null);
+  const [rut, setRut] = useState("");
+  const [clave, setClave] = useState("");
+  const [errores, setErrores] = useState<{ rut?: string | null; clave?: string | null }>({});
+  const [enviando, setEnviando] = useState(false);
+  const [enviada, setEnviada] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  if (estado?.ok) {
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const faltas = { rut: errorDeRut(rut), clave: !clave ? "Crea una clave." : clave.length < 8 ? "Mínimo 8 caracteres." : null };
+    setErrores(faltas);
+    if (faltas.rut || faltas.clave) return sacudir(formulario.current);
+
+    setEnviando(true);
+    const datos = new FormData();
+    datos.set("rut", rut);
+    datos.set("clave", clave);
+    const r = await solicitarAcceso(slug, null, datos).catch(() => ({ ok: false as const, error: "No pudimos conectarnos. Inténtalo de nuevo." }));
+    setEnviando(false);
+    if (r.ok) return setEnviada(true);
+    setError(r.error);
+    sacudir(formulario.current);
+  }
+
+  if (enviada) {
     return (
-      <div className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-forest/30 bg-forest/5 p-6 text-center">
-        <Check className="size-8 text-forest" />
-        <p className="text-[0.95rem] font-medium">Solicitud enviada</p>
-        <p className="text-[0.88rem] text-muted-foreground">
-          Tu comité revisará la solicitud. Te podrás conectar apenas la
-          aprueben.
-        </p>
-      </div>
+      <Enviado
+        icono={Send}
+        titulo="Solicitud enviada"
+        texto={`${comite} revisará tus datos.`}
+        volver={`${base}/entrar`}
+        pasos={[
+          { t: "Solicitud enviada", s: `RUT ${rut}`, icono: Check },
+          { t: "El comité la revisa", s: "Confirma que eres socio", icono: Clock3 },
+          { t: "Entras con tu RUT y clave", s: "Apenas la apruebe", icono: CircleCheck },
+        ]}
+      />
     );
   }
 
   return (
-    <form action={accion} className="mt-7 flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="rut">RUT</Label>
-        <Input
-          id="rut"
-          name="rut"
-          placeholder="12345678-9"
-          className="h-10"
-          required
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="clave">Crea una clave</Label>
-        <Input
-          id="clave"
-          name="clave"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          className="h-10"
-          required
-        />
-        <span className="text-[0.8rem] text-muted-foreground">
-          Mínimo 8 caracteres. La usarás para entrar una vez que te aprueben.
-        </span>
-      </div>
-
-      {estado && !estado.ok && (
-        <p
-          role="alert"
-          className="rounded-lg bg-destructive/10 px-3.5 py-2.5 text-[0.88rem] text-destructive"
-        >
-          {estado.error}
-        </p>
-      )}
-
-      <Button type="submit" disabled={pendiente} className="mt-2 h-10 w-full">
-        {pendiente && <Loader2 className="animate-spin" />}
-        {pendiente ? "Enviando…" : "Solicitar acceso"}
-      </Button>
-    </form>
+    <>
+      <Titulo titulo="Crea tu acceso" texto="Usa el RUT con que estás inscrito en el comité." />
+      <form ref={formulario} onSubmit={enviar} noValidate>
+        <div className="grid gap-5">
+          <CampoRut
+            valor={rut}
+            onCambio={(v) => {
+              setRut(v);
+              setErrores((x) => ({ ...x, rut: null }));
+            }}
+            error={errores.rut}
+          />
+          <CampoClaveSocio
+            etiqueta="Crea una clave"
+            marcador="Mínimo 8 caracteres"
+            nueva
+            valor={clave}
+            onCambio={(v) => {
+              setClave(v);
+              setErrores((x) => ({ ...x, clave: null }));
+            }}
+            error={errores.clave}
+          />
+        </div>
+        <ErrorAcceso>{error}</ErrorAcceso>
+        <BotonAcceso enviando={enviando} icono={Send}>
+          Solicitar acceso
+        </BotonAcceso>
+        <NotaAcceso>El comité revisa tu solicitud antes de activarla.</NotaAcceso>
+      </form>
+      <OtraPantalla texto="¿Ya tienes acceso?" href={`${base}/entrar`} enlace="Entra aquí" />
+    </>
   );
 }

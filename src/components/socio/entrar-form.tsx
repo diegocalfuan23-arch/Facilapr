@@ -1,91 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
 import { correoParaLogin } from "@/app/socio/[slug]/actions";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { BotonAcceso, CampoClaveSocio, CampoRut, ErrorAcceso, errorDeRut, OtraPantalla, sacudir, Titulo } from "@/components/socio/acceso/piezas";
+
+const SIN_CONEXION = "No pudimos conectarnos. Inténtalo de nuevo.";
 
 export function EntrarSocioForm({ slug, base }: { slug: string; base: string }) {
   const router = useRouter();
+  const formulario = useRef<HTMLFormElement>(null);
+  const [rut, setRut] = useState("");
+  const [clave, setClave] = useState("");
+  const [errores, setErrores] = useState<{ rut?: string | null; clave?: string | null }>({});
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function fallar(texto: string) {
+    setEnviando(false);
+    setError(texto);
+    sacudir(formulario.current);
+  }
+
+  async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const faltas = { rut: errorDeRut(rut), clave: clave ? null : "Escribe tu clave." };
+    setErrores(faltas);
+    if (faltas.rut || faltas.clave) return sacudir(formulario.current);
+
     setEnviando(true);
+    try {
+      // El RUT no es lo que Better Auth espera como identificador: se traduce
+      // primero al correo sintético del socio en este comité.
+      const resuelto = await correoParaLogin(slug, rut);
+      if (!resuelto.ok) return fallar(resuelto.error);
 
-    const datos = new FormData(e.currentTarget);
-    const rut = String(datos.get("rut") ?? "");
-    const clave = String(datos.get("clave") ?? "");
-
-    // El RUT no es lo que Better Auth espera como identificador: se traduce
-    // primero al correo sintético del socio en este comité.
-    const resuelto = await correoParaLogin(slug, rut);
-    if (!resuelto.ok) {
-      setEnviando(false);
-      setError(resuelto.error);
-      return;
+      const { error: errorLogin } = await signIn.email({ email: resuelto.email, password: clave });
+      if (errorLogin) return fallar("RUT o clave incorrectos, o tu solicitud todavía no ha sido aprobada.");
+      router.push(base);
+    } catch {
+      fallar(SIN_CONEXION);
     }
-
-    const { error: errorLogin } = await signIn.email({
-      email: resuelto.email,
-      password: clave,
-    });
-
-    if (errorLogin) {
-      setEnviando(false);
-      setError(
-        "RUT o clave incorrectos, o tu solicitud todavía no ha sido aprobada."
-      );
-      return;
-    }
-
-    router.push(base);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="rut">RUT</Label>
-        <Input
-          id="rut"
-          name="rut"
-          placeholder="12345678-9"
-          className="h-10"
-          required
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="clave">Clave</Label>
-        <Input
-          id="clave"
-          name="clave"
-          type="password"
-          autoComplete="current-password"
-          className="h-10"
-          required
-        />
-      </div>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-destructive/10 px-3.5 py-2.5 text-[0.88rem] text-destructive"
-        >
-          {error}
-        </p>
-      )}
-
-      <Button type="submit" disabled={enviando} className="mt-2 h-10 w-full">
-        {enviando && <Loader2 className="animate-spin" />}
-        {enviando ? "Entrando…" : "Entrar"}
-      </Button>
-    </form>
+    <>
+      <Titulo titulo="Entra a tu cuenta" texto="Usa tu RUT y tu clave." />
+      <form ref={formulario} onSubmit={enviar} noValidate>
+        <div className="grid gap-5">
+          <CampoRut
+            valor={rut}
+            onCambio={(v) => {
+              setRut(v);
+              setErrores((x) => ({ ...x, rut: null }));
+            }}
+            error={errores.rut}
+          />
+          <div>
+            <CampoClaveSocio
+              etiqueta="Clave"
+              marcador="Tu clave"
+              actual
+              valor={clave}
+              onCambio={(v) => {
+                setClave(v);
+                setErrores((x) => ({ ...x, clave: null }));
+              }}
+              error={errores.clave}
+            />
+            <p className="mt-2 text-right">
+              <Link href={`${base}/no-puedo-entrar`} className="text-[13.5px] font-semibold text-[#3A0CE3] underline-offset-4 hover:underline">
+                ¿Olvidaste tu clave?
+              </Link>
+            </p>
+          </div>
+        </div>
+        <ErrorAcceso>{error}</ErrorAcceso>
+        <BotonAcceso enviando={enviando} icono={LockKeyhole}>
+          Entrar
+        </BotonAcceso>
+      </form>
+      <OtraPantalla texto="¿Primera vez aquí?" href={`${base}/solicitar`} enlace="Crea tu acceso" />
+    </>
   );
 }
