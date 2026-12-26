@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notificaciones, notificacionesLeidas } from "@/lib/db/schema";
 
-export type TipoNotificacion = "PAGO_ONLINE" | "RECARGA";
+export type TipoNotificacion = "PAGO_ONLINE" | "RECARGA" | "BOLETAS";
 
 /**
  * Deja una notificación para el equipo del comité. Nunca interrumpe lo que se estaba haciendo: si la tabla aún

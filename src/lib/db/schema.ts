@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
+import type { PreferenciasAvisos } from "../avisos-comun";
 
 export const estadoBoletaEnum = pgEnum("EstadoBoleta", [
   "PENDIENTE",
@@ -2539,3 +2540,30 @@ export const pedidosAcceso = pgTable(
       .where(sql`${table.estado} = 'PENDIENTE' AND ${table.solicitudClaveId} IS NULL`),
   ]
 );
+
+/**
+ * Hasta cuándo leyó o archivó cada persona un aviso de la campana (`avisoId` es el del aviso, no siempre una fila de
+ * Notificacion). Si después llega algo más nuevo, el aviso vuelve a aparecer.
+ */
+export const estadosAviso = pgTable(
+  "EstadoAviso",
+  {
+    userId: text("userId").notNull(),
+    avisoId: text("avisoId").notNull(),
+    leidoHasta: timestamp("leidoHasta", { precision: 3 }),
+    archivadoHasta: timestamp("archivadoHasta", { precision: 3 }),
+    updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.avisoId] })]
+);
+
+/** Qué avisos quiere recibir cada persona y por dónde. Sin fila, las preferencias iniciales. */
+export const preferenciasAviso = pgTable("PreferenciaAviso", {
+  userId: text("userId").primaryKey(),
+  datos: jsonb("datos").$type<PreferenciasAvisos>().notNull(),
+  /** Hasta cuándo ya se le mandaron avisos por correo. */
+  correoHasta: timestamp("correoHasta", { precision: 3 }).notNull().defaultNow(),
+  /** El último día (AAAA-MM-DD, en Chile) con su resumen resuelto. */
+  resumenDia: text("resumenDia"),
+  updatedAt: timestamp("updatedAt", { precision: 3 }).notNull().defaultNow(),
+});

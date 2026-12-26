@@ -23,6 +23,7 @@ import {
 } from "@/lib/boletas";
 import { usoDeSocio } from "@/lib/tarifas";
 import { subsidioDe } from "@/lib/subsidios";
+import { notificar } from "@/lib/notificaciones";
 import { bloqueoSii } from "@/lib/sii/bloqueo";
 import { emitirAlAprobarLecturas } from "@/lib/sii/automatico";
 import { cortadosActuales, ordenesDelComite } from "@/lib/ordenes-datos";
@@ -387,6 +388,10 @@ export async function aprobarLecturasListas(
     } else fallidas.push({ id: String(id), error: r.error });
   }
 
+  if (generadas.length > 0) {
+    const n = generadas.length;
+    await notificar(sesion.apr.id, { tipo: "BOLETAS", titulo: n === 1 ? "1 boleta emitida" : `${n.toLocaleString("es-CL")} boletas emitidas`, detalle: "De las lecturas aprobadas", href: "/panel/boletas" });
+  }
   refrescarPantallas();
   after(() => emitirAlAprobarLecturas(sesion.apr, generadas));
   return { ok: true, aprobadas, fallidas };

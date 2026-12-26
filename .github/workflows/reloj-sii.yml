@@ -17,7 +17,7 @@ concurrency:
 jobs:
   revisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 9
     steps:
       - name: Reintentar envíos y recoger respuestas
         env:
@@ -28,3 +28,12 @@ jobs:
             --request POST --header "Authorization: Bearer $SECRETO" \
             --output /dev/null --write-out "Respuesta %{http_code}\n" \
             https://facilapr.cl/api/cron/sii
+      - name: Mandar los avisos por correo
+        if: always()
+        env:
+          SECRETO: ${{ secrets.SII_RELOJ_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 90 \
+            --request POST --header "Authorization: Bearer $SECRETO" \
+            --output /dev/null --write-out "Respuesta %{http_code}\n" \
+            https://facilapr.cl/api/cron/avisos
