@@ -1,5 +1,6 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { notificaciones, notificacionesLeidas } from "@/lib/db/schema";
 
 export type TipoNotificacion = "PAGO_ONLINE" | "RECARGA" | "BOLETAS";
@@ -11,6 +12,7 @@ export type TipoNotificacion = "PAGO_ONLINE" | "RECARGA" | "BOLETAS";
 export async function notificar(aprId: string, n: { tipo: TipoNotificacion; titulo: string; detalle?: string; href?: string }) {
   try {
     await db.insert(notificaciones).values({ aprId, tipo: n.tipo, titulo: n.titulo, detalle: n.detalle ?? null, href: n.href ?? null });
+    avisarAhora({ aprId });
   } catch (e) {
     console.error("[notificaciones] no se pudo guardar", e);
   }

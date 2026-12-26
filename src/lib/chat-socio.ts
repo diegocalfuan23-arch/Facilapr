@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { entregarPorWhatsappSiCorresponde } from "@/lib/whatsapp-salida";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { mensajesSocio, socios } from "@/lib/db/schema";
 import { publicarActividadComite, publicarMensajeEnVivo } from "@/lib/chat/tiempo-real";
 import { adjuntoDeFila, type ArchivoGuardado } from "@/lib/adjuntos";
@@ -109,6 +110,7 @@ export async function enviarMensajeChat({
       createdAt: mensajesSocio.createdAt,
       requiereHumano: mensajesSocio.requiereHumano,
     });
+  if (remitente === "SOCIO") avisarAhora({ socioId });
 
   const adjunto = archivo
     ? adjuntoDeFila({ id: mensaje.id, adjuntoClave: archivo.clave, adjuntoNombre: archivo.nombre, adjuntoTipo: archivo.tipo, adjuntoTamano: archivo.tamano })

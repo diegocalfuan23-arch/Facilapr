@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { and, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { avisosTransferencia } from "@/lib/db/schema";
 import { almacenamientoListo, guardarArchivo } from "@/lib/adjuntos";
 import { archivoDe, leerComprobante } from "@/lib/comprobantes";
@@ -44,6 +45,8 @@ export async function enviarComprobante(codigo: string, formData: FormData): Pro
       archivoTipo: guardado.tipo,
     })
     .returning({ id: avisosTransferencia.id });
+
+  avisarAhora({ aprId: d.aprId });
 
   const tipo = leido.tipo;
   if (tipo !== "application/pdf") {

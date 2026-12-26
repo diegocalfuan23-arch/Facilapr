@@ -78,8 +78,8 @@ const conCorreo = (p: PreferenciasAvisos) => Object.values(p.tipos).some((t) => 
 export async function guardarPreferencias(userId: string, datos: PreferenciasAvisos) {
   const antes = await preferenciasDe(userId);
   const ahora = Date.now();
-  // Al encender los correos no llega todo lo acumulado, y un resumen cuya hora ya pasó parte mañana.
-  const correoHasta = conCorreo(antes) ? undefined : new Date(ahora);
+  // Al encender los correos no llega todo lo acumulado (solo lo del último cuarto de hora), y un resumen cuya hora ya pasó parte mañana.
+  const correoHasta = conCorreo(antes) ? undefined : new Date(ahora - 15 * 60_000);
   const cambioResumen = datos.resumen && (!antes.resumen || antes.resumenHora !== datos.resumenHora);
   const resumenDia = cambioResumen && horaChile(ahora) >= datos.resumenHora ? diaChile(ahora) : undefined;
   await db

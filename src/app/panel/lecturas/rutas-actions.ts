@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { user as userTable } from "@/lib/db/auth-schema";
 import { labores, paradaLabores, rutaParadas, rutas, socios } from "@/lib/db/schema";
 import { agregarLaborARutas, quitarLaborDeRutas } from "@/lib/rutas-labores";
@@ -109,6 +110,7 @@ export async function guardarRuta(id: string | null, nombre: string, socioIds: s
     console.error("Rutas: no se pudo guardar:", e);
     return { ok: false, error: "No pudimos guardar la ruta. Inténtalo de nuevo en un momento." };
   }
+  if (!esAdmin) avisarAhora({ aprId: apr.id });
   refrescar();
   return { ok: true };
 }

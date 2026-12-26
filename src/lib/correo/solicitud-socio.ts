@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { remitente } from "@/lib/correo/remitente";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { formatearRut, normalizarRut } from "@/lib/formato";
 import { aprs, socios } from "@/lib/db/schema";
 
@@ -17,6 +18,7 @@ const escapar = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
  * No lleva datos sensibles del socio (solo su nombre) y nunca debe impedir la solicitud: cualquier falla se anota y se sigue.
  */
 export async function avisarSolicitudDeSocio({ aprId, tipo, ...quien }: { aprId: string; tipo: "ACCESO" | "CLAVE" } & ({ socioId: string } | { rut: string })): Promise<void> {
+  avisarAhora({ aprId });
   if (!resend) {
     console.error("RESEND_API_KEY no configurada: no se pudo avisar de la solicitud del socio.");
     return;

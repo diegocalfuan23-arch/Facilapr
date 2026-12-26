@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { aprs, avisosTransferencia, boletas, socios } from "@/lib/db/schema";
 import { formatearPeriodo, saldo } from "@/lib/boletas";
 import { boletaIdDeCodigo } from "@/lib/recibo-enlace";
@@ -143,6 +144,7 @@ export async function comprobanteDesdeChat(d: {
       archivoTipo: tipo,
       ...leido,
     });
+    avisarAhora({ aprId: d.aprId });
     revalidatePath("/panel/pagos");
   } catch (e) {
     console.error("Transferencia: no se pudo anotar el comprobante del chat:", e instanceof Error ? e.message : "error");

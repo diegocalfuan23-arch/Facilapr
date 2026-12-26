@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { activosFijos, incidentes, movimientos } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/apr-session";
 import { mensajeError } from "@/lib/db-errores";
@@ -162,7 +163,10 @@ export async function guardarIncidente(_prev: ResultadoIncidentes | null, formDa
       }
       return { ok: true as const };
     });
-    if (r.ok) refrescar();
+    if (r.ok) {
+      refrescar();
+      if (!id) avisarAhora({ aprId: apr.id });
+    }
     return r;
   } catch (e) {
     console.error("Incidentes: no se pudo guardar:", e);

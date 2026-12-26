@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { and, count, desc, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { anteriorDelSocio } from "@/lib/lectura-anterior";
 import { lecturas, evidenciasLectura, lecturasOmitidas, socios, boletas, invitaciones } from "@/lib/db/schema";
 import { user as userTable } from "@/lib/db/auth-schema";
@@ -138,6 +139,7 @@ export async function registrarLectura(
   async function insertar(valores: typeof lecturas.$inferInsert) {
     const [creada] = await db.insert(lecturas).values({ ...valores, estadoMedidor }).returning({ id: lecturas.id });
     if (base64) await db.insert(evidenciasLectura).values({ lecturaId: creada.id, mime, datos: base64 });
+    avisarAhora({ aprId: apr.id });
   }
 
   if (comoInicial) {

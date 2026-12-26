@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { ordenes, socios } from "@/lib/db/schema";
 import { cuentasDelSocio, requireSocio } from "@/lib/socio-session";
 import { basePortal } from "@/lib/portal-socio";
@@ -68,6 +69,7 @@ export async function crearSolicitudSocio(
     detalle: texto || null,
     solicitadaPorId: user.id,
   });
+  avisarAhora({ aprId: socio.aprId });
 
   revalidatePath(`${await basePortal(slug)}/solicitudes`);
   revalidatePath("/panel/cortes");

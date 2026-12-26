@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { avisarAhora } from "@/lib/avisar-ahora";
 import { avisosCorte, boletas, evidenciasOrden, ordenes, pagos, socios } from "@/lib/db/schema";
 import { requireAdmin, requireApr } from "@/lib/apr-session";
 import { MAX_FOTO_BASE64, type TipoCampo } from "@/lib/ordenes";
@@ -170,6 +171,7 @@ export async function ordenarCorte(socioId: string, detalle?: string, urgente = 
     solicitadaPorId: user.id,
   }).returning({ id: ordenes.id });
   if (operadorId) await guardarAsignacion(apr.id, creada.id, operadorId);
+  avisarAhora({ aprId: apr.id });
   refrescar();
   return { ok: true };
 }
@@ -216,6 +218,7 @@ export async function solicitarOrden(
   // Una reparación que la directiva pide va directo a terreno: se crea su labor.
   if (esDirectiva && tipo === "REPARACION") await crearLaborDeReparacion(apr.id, apr.plan as Plan, creada.id, limpiarDatosLabor(laborDatos));
   if (esDirectiva) await asignarNueva(apr, creada.id, tipo, operadorId, laborDatos);
+  avisarAhora({ aprId: apr.id });
   refrescar();
   return { ok: true };
 }
