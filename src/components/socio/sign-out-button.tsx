@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { signOut } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
+import { signOut } from "@/lib/auth-client";
 
-export function SignOutSocioButton({ base, variante = "texto" }: { base: string; variante?: "texto" | "icono" }) {
+export function SignOutSocioButton({ base }: { base: string }) {
   const router = useRouter();
 
   async function salir() {
@@ -13,17 +13,9 @@ export function SignOutSocioButton({ base, variante = "texto" }: { base: string;
     router.push(`${base}/entrar`);
   }
 
-  if (variante === "icono") {
-    return (
-      <Button variant="ghost" size="icon" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={salir} className="size-9 shrink-0 rounded-lg text-[#5B5970]">
-        <LogOut className="size-4" />
-      </Button>
-    );
-  }
-
   return (
-    <Button variant="outline" size="sm" onClick={salir}>
-      Cerrar sesión
+    <Button variant="ghost" size="icon" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={salir} className="size-8 flex-none rounded-lg text-[#9a97ad]">
+      <LogOut className="size-4" />
     </Button>
   );
 }

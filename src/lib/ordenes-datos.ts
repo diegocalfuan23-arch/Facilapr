@@ -235,7 +235,7 @@ export async function deudaDeSocios(socioIds: string[]): Promise<Record<string, 
 }
 
 /** Las solicitudes y órdenes de un grupo de arranques (las cuentas de un mismo socio), de la más nueva a la más antigua. */
-export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & { respuesta: string | null })[]> {
+export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & { respuesta: string | null; /** Cuándo la cerró la directiva (ISO). */ cerrada: string | null })[]> {
   if (socioIds.length === 0) return [];
   const filas = await db
     .select({
@@ -252,6 +252,7 @@ export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & 
       socioTelefono: socios.telefono,
       creada: ordenes.createdAt,
       ejecutada: ordenes.ejecutadaAt,
+      cerrada: ordenes.confirmadaAt,
       nota: ordenes.notaEjecucion,
       urgente: ordenes.urgente,
       fotos: sql<number>`(select count(*)::int from "EvidenciaOrden" e where e."ordenId" = "Orden"."id" and e."createdAt" >= coalesce("Orden"."ejecutadaAt", e."createdAt") - interval '1 minute')`,
@@ -268,6 +269,7 @@ export async function ordenesDeSocios(socioIds: string[]): Promise<(OrdenFila & 
     estado: f.estado as EstadoOrden,
     creada: f.creada.toISOString(),
     ejecutada: f.ejecutada ? f.ejecutada.toISOString() : null,
+    cerrada: f.cerrada ? f.cerrada.toISOString() : null,
     tieneFoto: false,
     laborId: null,
     laborNumero: null,

@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { avisarAhora } from "@/lib/avisar-ahora";
-import { ordenes, socios } from "@/lib/db/schema";
+import { evidenciasOrden, ordenes, socios } from "@/lib/db/schema";
 import { cuentasDelSocio, requireSocio } from "@/lib/socio-session";
 import { basePortal } from "@/lib/portal-socio";
-import { TIPOS_SOCIO, type TipoOrden } from "@/lib/ordenes";
+import { MAX_FOTO_BASE64, TIPOS_SOCIO, type TipoOrden } from "@/lib/ordenes";
 
 export type ResultadoSolicitud = { ok: true } | { ok: false; error: string };
 
@@ -22,11 +22,18 @@ export async function crearSolicitudSocio(
   slug: string,
   socioId: string,
   tipo: TipoOrden,
-  detalle: string
+  detalle: string,
+  /** Una foto de lo que pasa (o del comprobante), ya comprimida en el teléfono. */
+  foto?: { mime: string; base64: string } | null
 ): Promise<ResultadoSolicitud> {
   const { user, socio } = await requireSocio(slug);
 
   if (!TIPOS_SOCIO.includes(tipo)) return { ok: false, error: "Elige qué quieres pedir." };
+
+  if (foto) {
+    if (!/^image\/(jpeg|png|webp)$/.test(foto.mime) || !/^[A-Za-z0-9+/=]+$/.test(foto.base64)) return { ok: false, error: "La foto no es válida." };
+    if (foto.base64.length > MAX_FOTO_BASE64) return { ok: false, error: "La foto es muy pesada. Prueba con otra." };
+  }
 
   const cuentas = await cuentasDelSocio(socio);
   if (!cuentas.some((c) => c.id === socioId)) {
@@ -60,7 +67,7 @@ export async function crearSolicitudSocio(
     return { ok: false, error: "Ya tienes una orden de ese tipo en curso." };
   }
 
-  await db.insert(ordenes).values({
+  const [creada] = await db.insert(ordenes).values({
     aprId: socio.aprId,
     socioId,
     tipo,
@@ -68,7 +75,9 @@ export async function crearSolicitudSocio(
     origen: "SOCIO",
     detalle: texto || null,
     solicitadaPorId: user.id,
-  });
+  }).returning({ id: ordenes.id });
+  // La orden ya quedó: si la foto falla, no se pierde el pedido.
+  if (foto) await db.insert(evidenciasOrden).values({ ordenId: creada.id, mime: foto.mime, datos: foto.base64 }).catch((e) => console.error("Orden del socio: no se pudo guardar la foto:", e instanceof Error ? e.message.split("\n")[0] : "error"));
   avisarAhora({ aprId: socio.aprId });
 
   revalidatePath(`${await basePortal(slug)}/solicitudes`);

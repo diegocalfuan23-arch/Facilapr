@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { requireSocio } from "@/lib/socio-session";
-import { basePortal } from "@/lib/portal-socio";
-import { boletasDelPortal } from "@/lib/portal-socio-datos";
+import { BoletasSocio } from "@/components/socio/boletas-socio";
+import { filasDeBoletas } from "@/components/socio/tabla-boletas";
 import { pagoEnLineaActivo } from "@/lib/mercadopago-pagos";
-import {
-  ListaBoletas,
-  SinDatos,
-  TituloPantalla,
-} from "@/components/socio/boletas-ui";
+import { basePortal } from "@/lib/portal-socio";
+import { boletasDelPortal, pagosDelPortal } from "@/lib/portal-socio-datos";
+import { requireSocio } from "@/lib/socio-session";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -15,18 +12,9 @@ type Props = {
 };
 
 const AVISOS_PAGO: Record<string, { texto: string; tono: string }> = {
-  ok: {
-    texto: "Recibimos tu pago. Puede tardar unos minutos en verse en tus boletas.",
-    tono: "bg-forest/15 text-forest",
-  },
-  pendiente: {
-    texto: "Tu pago está pendiente en Mercado Pago. Cuando se confirme, lo verás aquí.",
-    tono: "bg-tertiary/15 text-tertiary-foreground",
-  },
-  fallo: {
-    texto: "El pago no se completó. No se te cobró nada: puedes intentarlo de nuevo.",
-    tono: "bg-destructive/15 text-destructive",
-  },
+  ok: { texto: "Recibimos tu pago. Puede tardar unos minutos en verse aquí.", tono: "bg-[#e3f9ee] text-[#0b7a46]" },
+  pendiente: { texto: "Tu pago está pendiente en Mercado Pago. Cuando se confirme, lo verás aquí.", tono: "bg-[#fff1d6] text-[#8a5a00]" },
+  fallo: { texto: "El pago no se completó. No se te cobró nada: puedes intentarlo de nuevo.", tono: "bg-[#fdecef] text-[#b3122e]" },
 };
 
 export const metadata: Metadata = { title: "Mis boletas" };
@@ -36,30 +24,16 @@ export default async function BoletasSocioPage({ params, searchParams }: Props) 
   const { pago } = await searchParams;
   const aviso = pago ? AVISOS_PAGO[pago] : undefined;
   const { socio } = await requireSocio(slug);
-  const base = await basePortal(slug);
-  const { cuentas, lista } = await boletasDelPortal(socio);
+  const [base, { cuentas, lista }, pagoEnLinea] = await Promise.all([basePortal(slug), boletasDelPortal(socio), pagoEnLineaActivo(socio.apr)]);
+  const pagos = await pagosDelPortal(lista);
 
   return (
-    <>
-      <TituloPantalla
-        titulo="Tus boletas"
-        descripcion="Todas las boletas que el comité te ha emitido."
-      />
+    <BoletasSocio boletas={filasDeBoletas(lista, pagos, cuentas.length > 1)} base={base} pagarEn={pagoEnLinea ? slug : null}>
       {aviso && (
-        <p role="status" className={`mb-4 rounded-xl px-4 py-3 text-[0.9rem] ${aviso.tono}`}>
+        <p role="status" className={`mb-4 rounded-[14px] px-5 py-3.5 text-[13.5px] font-medium ${aviso.tono}`}>
           {aviso.texto}
         </p>
       )}
-      {lista.length === 0 ? (
-        <SinDatos>Todavía no tienes boletas emitidas.</SinDatos>
-      ) : (
-        <ListaBoletas
-          boletas={lista}
-          base={base}
-          variasCuentas={cuentas.length > 1}
-          pagoEnLinea={(await pagoEnLineaActivo(socio.apr)) ? { slug } : undefined}
-        />
-      )}
-    </>
+    </BoletasSocio>
   );
 }

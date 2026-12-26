@@ -31,6 +31,7 @@ export async function boletasDelPortal(
 
 export type PagoPortal = {
   id: string;
+  boletaId: string;
   monto: number;
   fecha: Date;
   medio: string;
@@ -59,6 +60,7 @@ export async function pagosDelPortal(
     return [
       {
         id: f.id,
+        boletaId: b.id,
         monto: f.monto,
         fecha: f.fecha,
         medio: f.medio,

@@ -173,6 +173,8 @@ type Fila = {
   /** Con qué texto se abre el chat del socio. */
   mensaje: string;
   fotos: string[];
+  /** La foto la mandó el socio al pedir la orden: todavía no hay respaldo del operador. */
+  fotoSocio?: boolean;
   fotoFecha?: string;
   esperaFoto?: boolean;
   labor?: number | null;
@@ -473,7 +475,8 @@ export function CortesPanel({
     }
 
     // Al pedir otra foto, la rechazada sigue guardada pero ya no es el respaldo de la orden.
-    const conFoto = o.tieneFoto && o.estado !== "EN_TRAMITE";
+    const fotoSocio = delSocio && o.tieneFoto && !o.ejecutada;
+    const conFoto = o.tieneFoto && (o.estado !== "EN_TRAMITE" || fotoSocio);
     // Un corte o un cambio de medidor traen dos: primero la de antes. La hora en la dirección evita ver la de un intento anterior.
     const foto = `/api/panel/ordenes/${o.id}/foto`;
     return {
@@ -493,7 +496,8 @@ export function CortesPanel({
       secundarias,
       mensaje,
       fotos: conFoto ? [...(o.fotos > 1 ? [`${foto}?n=1&v=${o.ejecutada}`] : []), `${foto}?v=${o.ejecutada}`] : [],
-      fotoFecha: o.ejecutada ? cortaHora.format(new Date(o.ejecutada)) : undefined,
+      fotoSocio,
+      fotoFecha: fotoSocio ? cortaHora.format(new Date(o.creada)) : o.ejecutada ? cortaHora.format(new Date(o.ejecutada)) : undefined,
       esperaFoto: o.estado === "EN_TRAMITE",
       labor: o.laborNumero,
       pasos,
@@ -1003,7 +1007,7 @@ function Ficha({ f, mapa, pendiente, onAccion, onWhatsapp, onCerrar }: { f: Fila
       {f.fotos.length > 0 || f.esperaFoto ? (
         <section className="mx-5 mt-5">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-[12.5px] font-semibold text-[#6f6b8f]">Foto de respaldo</h3>
+            <h3 className="text-[12.5px] font-semibold text-[#6f6b8f]">{f.fotoSocio ? "Foto del socio" : "Foto de respaldo"}</h3>
             {f.labor ? <span className="text-[12px] text-[#a19eba]">Labor L-{f.labor}</span> : null}
           </div>
           {f.fotos.length > 0 ? (
@@ -1011,7 +1015,7 @@ function Ficha({ f, mapa, pendiente, onAccion, onWhatsapp, onCerrar }: { f: Fila
               {f.fotos.map((url, i) => (
                 <button key={url} type="button" aria-label="Ampliar foto" onClick={() => setFoto(url)} className="group/foto relative block w-full overflow-hidden rounded-2xl border border-[#efedf8] outline-none focus-visible:ring-[3px] focus-visible:ring-primary/25">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="Foto de respaldo" className="h-44 w-full object-cover" />
+                  <img src={url} alt={f.fotoSocio ? "Foto que mandó el socio" : "Foto de respaldo"} className="h-44 w-full object-cover" />
                   <span className="absolute top-2 right-2 grid size-8 place-items-center rounded-lg bg-white/90 text-[#2a2745] opacity-0 shadow-sm transition-opacity group-hover/foto:opacity-100 group-focus-visible/foto:opacity-100">
                     <Expand className="size-4" />
                   </span>

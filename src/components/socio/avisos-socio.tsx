@@ -1,54 +1,63 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Megaphone } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { BORDE, CabeceraTarjeta, SinDatos, SUAVE, TARJETA, TENUE } from "@/components/socio/piezas";
 import { cn } from "@/lib/utils";
 
-export type AvisoSocio = { id: string; titulo: string; mensaje: string; cuando: string; nuevo: boolean };
+export type AvisoSocio = { id: string; titulo: string; mensaje: string; dia: string; mes: string; nuevo: boolean };
 
 const VISIBLES = 3;
 
-/** Los avisos que la directiva publicó (Comunicado): los recientes resaltados y, si hay más, un botón para verlos todos. */
-export function AvisosSocio({ avisos }: { avisos: AvisoSocio[] }) {
+/** Los avisos que publicó la directiva, con el día en que salieron. Al tocar uno se lee completo. */
+export function AvisosSocio({ avisos, base }: { avisos: AvisoSocio[]; base: string }) {
   const [todos, setTodos] = useState(false);
-  const nuevos = avisos.filter((a) => a.nuevo).length;
+  const [leyendo, setLeyendo] = useState<string | null>(null);
   const lista = todos ? avisos : avisos.slice(0, VISIBLES);
 
   return (
-    <section id="avisos" aria-label="Avisos del comité" className="scroll-mt-20 rounded-2xl bg-card p-6 shadow-[0_8px_24px_rgba(58,12,227,0.07)]">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[15px] font-semibold">Avisos del comité</p>
-        {nuevos > 0 && <span className="rounded-full bg-[#FDEFEF] px-2 py-0.5 text-[11px] font-bold text-[#A32020]">{nuevos === 1 ? "1 nuevo" : `${nuevos} nuevos`}</span>}
-      </div>
-
+    <section id="avisos" className={cn(TARJETA, "flex scroll-mt-20 flex-col")}>
+      <CabeceraTarjeta titulo="Avisos del comité">
+        {avisos.length > VISIBLES ? (
+          <button type="button" aria-expanded={todos} onClick={() => setTodos(!todos)} className="text-[13px] font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:underline">
+            {todos ? "Ver menos" : `Ver los ${avisos.length}`}
+          </button>
+        ) : (
+          <span className={cn("text-[12.5px]", SUAVE)}>{avisos.length}</span>
+        )}
+      </CabeceraTarjeta>
       {avisos.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-[#F8F7FC] p-4 text-sm text-[#5B5970]">Por ahora no hay avisos. Cuando tu comité publique uno, lo verás aquí.</p>
+        <div className="flex-1">
+          <SinDatos>Sin avisos por ahora.</SinDatos>
+        </div>
       ) : (
-        <ul className="mt-4 flex flex-col gap-3">
-          {lista.map((a) => (
-            <li key={a.id} className={cn("flex gap-3 rounded-xl p-3", a.nuevo ? "bg-[#FFF8EC] ring-1 ring-[#F6E3C4] ring-inset" : "bg-[#F8F7FC]")}>
-              <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", a.nuevo ? "bg-[#FFE7C2] text-[#8A4B00]" : "bg-white text-[#3A0CE3]")}>
-                <Megaphone className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm leading-snug font-semibold">{a.titulo}</p>
-                <p className="mt-0.5 text-[13px] leading-snug whitespace-pre-line text-[#5B5970]">{a.mensaje}</p>
-                <p className="mt-1 text-[11px] text-[#8A8799]">{a.cuando}</p>
-              </div>
-            </li>
-          ))}
+        <ul className="flex-1 divide-y divide-[#f0eff5]">
+          {lista.map((a) => {
+            const abierto = leyendo === a.id;
+            return (
+              <li key={a.id}>
+                <button type="button" aria-expanded={abierto} onClick={() => setLeyendo(abierto ? null : a.id)} className="flex w-full items-start gap-3.5 px-5 py-4 text-left outline-none transition-colors hover:bg-[#fbfbfd] focus-visible:bg-[#f8f7fd]">
+                  <span className={cn("flex w-11 flex-none flex-col items-center justify-center rounded-lg py-1.5 leading-none", a.nuevo ? "bg-[#fff5e2] text-[#8a5a00]" : "bg-[#f4f3f8] text-[#55526f]")}>
+                    <span className="text-[16px] font-bold tabular-nums">{a.dia}</span>
+                    <span className="mt-0.5 text-[10.5px] font-semibold">{a.mes}</span>
+                  </span>
+                  <span className="min-w-0 flex-1 pt-0.5">
+                    <span className="block text-[14px] font-semibold break-words">{a.titulo}</span>
+                    <span className={cn("block text-[12.5px] break-words", TENUE, abierto ? "whitespace-pre-line" : "line-clamp-2")}>{a.mensaje}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-
-      {avisos.length > VISIBLES && (
-        <button type="button" onClick={() => setTodos((v) => !v)} aria-expanded={todos} className="mt-3 flex w-full items-center justify-between rounded-xl px-1 py-2 text-[13px] font-semibold text-[#2A07A8] hover:underline">
-          <span className="flex items-center gap-2">
-            <Megaphone className="size-4" aria-hidden />
-            {todos ? "Ver menos avisos" : "Ver todos los avisos"}
-          </span>
-          <ChevronRight className={cn("size-4 transition-transform", todos && "rotate-90")} aria-hidden />
-        </button>
-      )}
+      <div className={cn("border-t p-2", BORDE)}>
+        <Link href={`${base}/solicitudes`} className="flex h-10 w-full items-center justify-between rounded-lg px-3 text-[13.5px] font-semibold text-primary no-underline outline-none hover:bg-[#f6f5fe] focus-visible:bg-[#f6f5fe]">
+          Reportar un problema
+          <ArrowUpRight className="size-4" />
+        </Link>
+      </div>
     </section>
   );
 }

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { FileText, Home, LifeBuoy, Wallet } from "lucide-react";
+import { ClipboardList, FileText, Home, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { clave: "resumen", sufijo: "", texto: "Inicio", Icono: Home },
   { clave: "boletas", sufijo: "/boletas", texto: "Boletas", Icono: FileText },
   { clave: "pagos", sufijo: "/pagos", texto: "Pagos", Icono: Wallet },
-  { clave: "solicitudes", sufijo: "/solicitudes", texto: "Órdenes", Icono: LifeBuoy },
+  { clave: "solicitudes", sufijo: "/solicitudes", texto: "Órdenes", Icono: ClipboardList },
 ] as const;
 
 /**
@@ -47,14 +47,14 @@ export function PortalNav({
   base,
   variante = "lateral",
   novedad = null,
-  pendientes = 0,
+  abiertas = 0,
 }: {
   base: string;
   variante?: "lateral" | "inferior";
   /** Cuándo cambió por última vez algo en sus solicitudes (ISO); null si no hay. */
   novedad?: string | null;
-  /** Cuántas boletas tiene por pagar: se marca junto a «Boletas». */
-  pendientes?: number;
+  /** Cuántas órdenes tiene en curso. */
+  abiertas?: number;
 }) {
   const visto = useVisto();
   const ruta = usePathname().replace(/\/+$/, "");
@@ -74,42 +74,54 @@ export function PortalNav({
 
   if (variante === "inferior") {
     return (
-      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[#E9E6F3] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {ITEMS.map(({ clave, sufijo, texto, Icono }) => (
-          <Link
-            key={clave}
-            href={`${base}${sufijo}`}
-            aria-current={activa === clave ? "page" : undefined}
-            className={cn("relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold", activa === clave ? "text-[#2A07A8]" : "text-[#6E6B82]")}
-          >
-            {activa === clave ? <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-[#3A0CE3]" /> : null}
-            <span className="relative">
-              <Icono className="size-5" aria-hidden />
-              {clave === "boletas" && pendientes > 0 ? <span aria-label={`${pendientes} por pagar`} className="absolute -top-1 -right-2 size-2 rounded-full bg-[#F0A23C] ring-2 ring-white" /> : null}
-              {clave === "solicitudes" && hayNovedad ? <span aria-label="Hay novedades" className="absolute -top-1 -right-2 size-2 rounded-full bg-[#3A0CE3] ring-2 ring-white" /> : null}
-            </span>
-            {texto}
-          </Link>
-        ))}
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-[#e8e7ef] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {ITEMS.map(({ clave, sufijo, texto, Icono }) => {
+          const on = activa === clave;
+          return (
+            <Link
+              key={clave}
+              href={`${base}${sufijo}`}
+              aria-current={on ? "page" : undefined}
+              className={cn("relative flex h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-semibold no-underline outline-none focus-visible:bg-[#f6f5fe]", on ? "text-primary" : "text-[#8c89a3]")}
+            >
+              {on && <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-primary" />}
+              <span className="relative">
+                <Icono className="size-[19px]" strokeWidth={on ? 2.2 : 1.9} aria-hidden />
+                {clave === "solicitudes" && hayNovedad && <span role="img" aria-label="Hay novedades" className="absolute -top-1 -right-1.5 size-2 rounded-full bg-primary ring-2 ring-white" />}
+              </span>
+              {texto}
+            </Link>
+          );
+        })}
       </nav>
     );
   }
 
   return (
-    <nav aria-label="Secciones" className="mt-8 flex flex-col gap-1">
-      {ITEMS.map(({ clave, sufijo, texto, Icono }) => (
-        <Link
-          key={clave}
-          href={`${base}${sufijo}`}
-          aria-current={activa === clave ? "page" : undefined}
-          className={cn("flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors", activa === clave ? "bg-[#ECE8FD] text-[#2A07A8]" : "text-[#3F3C55] hover:bg-[#F4F3F9]")}
-        >
-          <Icono className="size-[18px]" aria-hidden />
-          {texto}
-          {clave === "boletas" && pendientes > 0 ? <span aria-label={`${pendientes} por pagar`} className="ml-auto flex size-5 items-center justify-center rounded-full bg-[#FFE7C2] text-[11px] font-bold text-[#8A4B00]">{pendientes}</span> : null}
-          {clave === "solicitudes" && hayNovedad ? <span aria-label="Hay novedades" className="ml-auto size-2 rounded-full bg-[#3A0CE3]" /> : null}
-        </Link>
-      ))}
+    <nav aria-label="Secciones" className="mt-3 grid gap-0.5 px-3">
+      {ITEMS.map(({ clave, sufijo, texto, Icono }) => {
+        const on = activa === clave;
+        return (
+          <Link
+            key={clave}
+            href={`${base}${sufijo}`}
+            aria-current={on ? "page" : undefined}
+            className={cn(
+              "flex h-10 items-center gap-3 rounded-lg px-3 text-[14px] no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/40",
+              on ? "bg-[#f2f0fd] font-semibold text-primary" : "font-medium text-[#55526f] hover:bg-[#f6f6f9] hover:text-[#17152b]"
+            )}
+          >
+            <Icono className="size-[17px]" strokeWidth={on ? 2.2 : 1.9} aria-hidden />
+            {texto}
+            {clave === "solicitudes" && (abiertas > 0 || hayNovedad) && (
+              // Se llena de color cuando el comité movió algo que el socio no ha visto.
+              <span aria-label={`${abiertas} en curso${hayNovedad ? ", hay novedades" : ""}`} className={cn("ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums", hayNovedad ? "bg-primary text-white" : "bg-[#ece8fd] text-primary")}>
+                {abiertas || "•"}
+              </span>
+            )}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

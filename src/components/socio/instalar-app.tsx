@@ -118,13 +118,13 @@ export function InstalarApp({
   }
 
   return (
-    <div className="mt-4 flex items-center gap-3 rounded-xl border border-[#E4DEFC] bg-white/80 px-3.5 py-2.5">
-      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ECE8FD] text-[#3A0CE3]">
+    <div className="mb-4 flex items-center gap-3 rounded-[14px] border border-[#e8e7ef] bg-white py-2.5 pr-2.5 pl-4">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#f2f0fd] text-primary">
         <Smartphone className="size-4" />
       </span>
       <p className="min-w-0 flex-1 text-[13px]">
         <b className="font-semibold">{titulo}.</b>{" "}
-        <span className="hidden text-[#5B5970] sm:inline">
+        <span className="text-[#6e6b86]">
           {evento ? (
             descripcion
           ) : (
@@ -139,7 +139,7 @@ export function InstalarApp({
           Instalar
         </Button>
       )}
-      <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={descartar} className="size-8 rounded-lg text-[#8A8799]">
+      <Button variant="ghost" size="icon" aria-label="Cerrar" onClick={descartar} className="size-8 rounded-lg text-[#9a97ad]">
         <X className="size-4" />
       </Button>
     </div>

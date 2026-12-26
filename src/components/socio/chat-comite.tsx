@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Droplets, Loader2, MessageCircle, Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
+import { ChevronRight, Loader2, MessageCircle, Paperclip, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   enviarAdjuntoSocio,
@@ -12,6 +12,8 @@ import { escucharChat } from "@/lib/chat/cliente";
 import type { MensajeChat } from "@/lib/chat-socio";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { LogoComite } from "@/components/socio/logo-comite";
+import { BORDE, SUAVE, TENUE } from "@/components/socio/piezas";
 import { IndicadorEscribiendo } from "@/components/chat/burbuja";
 import { useEscribiendo } from "@/components/chat/use-escribiendo";
 import { AdjuntoMensaje, ArchivoPorEnviar, archivoElegido, textoDelMensaje } from "@/components/chat/adjunto";
@@ -34,14 +36,20 @@ function agregarSinRepetir(lista: MensajeChat[], m: MensajeChat) {
   return lista.some((x) => x.id === m.id) ? lista : [...lista, m];
 }
 
+const EVENTO_ABRIR = "facilapr:abrir-chat";
+/** Abre el chat desde otra parte del portal, con el mensaje que se acaba de mandar. */
+export const abrirChat = (mensaje: MensajeChat) => window.dispatchEvent(new CustomEvent<MensajeChat>(EVENTO_ABRIR, { detail: mensaje }));
+
 export function ChatComite({
   socioId,
   slug,
   nombreApr,
+  logo,
 }: {
   socioId: string;
   slug: string;
   nombreApr: string;
+  logo: string | null;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
@@ -113,6 +121,16 @@ export function ChatComite({
     abiertoRef.current = abierto;
   }, [abierto]);
 
+  useEffect(() => {
+    const abrir = (e: Event) => {
+      setMensajes((prev) => agregarSinRepetir(prev, (e as CustomEvent<MensajeChat>).detail));
+      setAbierto(true);
+      setSinLeer(0);
+    };
+    window.addEventListener(EVENTO_ABRIR, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR, abrir);
+  }, []);
+
   /** Abre o cierra el chat; al abrirlo, lo que había sin leer queda leído. */
   function alternar() {
     const abrir = !abierto;
@@ -167,90 +185,72 @@ export function ChatComite({
       {abierto && (
         <div
           role="dialog"
-          aria-label="Chat con tu comité"
-          className="fixed inset-0 z-50 flex flex-col bg-white sm:inset-auto sm:right-6 sm:bottom-24 sm:h-[min(600px,calc(100vh-8rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-[0_24px_60px_rgba(21,19,43,0.22)]"
+          aria-label="Chat con el comité"
+          className={cn(
+            "fixed inset-x-3 bottom-[76px] z-40 flex h-[min(540px,calc(100dvh-100px))] animate-in flex-col overflow-hidden rounded-[14px] border bg-white shadow-[0_20px_50px_-12px_rgb(17_12_46/0.25)] fade-in slide-in-from-bottom-2 sm:inset-x-auto sm:right-6 sm:w-[372px] lg:bottom-[84px]",
+            BORDE
+          )}
         >
-          <div className="relative shrink-0 overflow-hidden bg-[#2A0FB0] px-5 pt-4 pb-4 text-white">
-            <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,#5B3CF0_0%,transparent_60%)]" />
-            <div className="relative flex items-center gap-3">
-              <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20 ring-inset">
-                <Droplets className="size-5" />
+          <div className={cn("flex flex-none items-center gap-3 border-b px-4 py-3", BORDE)}>
+            <LogoComite nombre={nombreApr} logo={logo} className="size-9" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{nombreApr}</span>
+              <span className={cn("flex items-center gap-1.5 text-[11.5px]", TENUE)}>
+                <span aria-hidden className="size-1.5 rounded-full bg-[#1faa63]" />
+                {otroEscribe ? "Escribiendo…" : "Responde el comité"}
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate leading-tight font-semibold">{nombreApr}</p>
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-white/75">
-                  <span className="size-1.5 rounded-full bg-[#7CF0C4]" />
-                  {otroEscribe ? "escribiendo…" : "En línea · te responde tu comité"}
-                </p>
-              </div>
-              <Button variant="ghost" size="icon" aria-label="Cerrar chat" onClick={alternar} className="size-9 rounded-lg text-white hover:bg-white/10 hover:text-white">
-                <X />
-              </Button>
-            </div>
+            </span>
+            <Button variant="ghost" size="icon" aria-label="Cerrar chat" onClick={alternar} className={cn("size-8 rounded-lg", SUAVE)}>
+              <X className="size-4" />
+            </Button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[#F7F6FB] px-4 py-4">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#fafafc] px-4 py-4">
             {cargando ? (
-              <div className="flex h-full items-center justify-center text-muted-foreground">
+              <div className={cn("grid h-full place-items-center", SUAVE)}>
                 <Loader2 className="size-5 animate-spin" />
               </div>
             ) : (
               <>
                 {mensajes.length === 0 && (
-                  <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2 text-[14px] leading-relaxed shadow-[0_1px_2px_rgba(21,19,43,0.06)]">
-                    Escríbele a tu comité: un dirigente te responderá apenas pueda. Si tienes dudas de tu saldo, tus boletas o tu consumo, puedes tocar una de las preguntas de abajo.
-                  </div>
+                  <>
+                    <p className={cn("w-fit max-w-[85%] rounded-xl rounded-bl-sm border bg-white px-3.5 py-2.5 text-[13.5px] leading-snug", BORDE)}>Hola, ¿en qué te ayudamos?</p>
+                    <div className={cn("overflow-hidden rounded-xl border bg-white", BORDE)}>
+                      {ATAJOS.map((a) => (
+                        <button key={a} type="button" disabled={enviando} onClick={() => enviar(a)} className="flex w-full items-center justify-between border-b border-[#f0eff5] px-3.5 py-2.5 text-left text-[13px] font-medium outline-none last:border-0 hover:bg-[#f8f7fd] focus-visible:bg-[#f8f7fd] disabled:opacity-60">
+                          {a}
+                          <ChevronRight className={cn("size-4", SUAVE)} />
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
-                <ul className="flex flex-col gap-2.5">
-                  {mensajes.map((m) => {
-                    const mio = m.remitente === "SOCIO";
-                    return (
-                      <li key={m.id} className={cn("flex", mio ? "justify-end" : "justify-start")}>
-                        <div className={cn("max-w-[82%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed", mio ? "rounded-br-md bg-[#3A0CE3] text-white" : "rounded-bl-md bg-white text-[#15132B] shadow-[0_1px_2px_rgba(21,19,43,0.06)]")}>
-                          {!mio && (
-                            <p className={cn("mb-0.5 flex items-center gap-1 text-[11px] font-semibold", m.remitente === "IA" ? "text-[#6B46F5]" : "text-[#0A7A52]")}>
-                              {m.remitente === "IA" ? (
-                                <>
-                                  <Sparkles className="size-3" aria-hidden />
-                                  Asistente
-                                </>
-                              ) : (
-                                "Directiva"
-                              )}
-                            </p>
-                          )}
-                          {m.adjunto && <AdjuntoMensaje adjunto={m.adjunto} oscuro={mio} />}
-                          {textoDelMensaje(m) && <p className="break-words whitespace-pre-line">{textoDelMensaje(m)}</p>}
-                          <p className={cn("mt-0.5 text-right text-[10.5px]", mio ? "text-white/70" : "text-[#8A8799]")}>
-                            {m.editado ? "editado · " : ""}
-                            {new Date(m.createdAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Santiago" })}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {mensajes.length === 0 && (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {ATAJOS.map((a) => (
-                      <button key={a} type="button" disabled={enviando} onClick={() => enviar(a)} className="rounded-full border border-[#DDD6FC] bg-white px-3 py-1.5 text-[13px] font-medium text-[#2A07A8] hover:bg-[#F4F1FF] disabled:opacity-60">
-                        {a}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {otroEscribe && (
-                  <div className="mt-2.5">
-                    <IndicadorEscribiendo />
-                  </div>
-                )}
+                {mensajes.map((m) => {
+                  const mio = m.remitente === "SOCIO";
+                  const texto = textoDelMensaje(m);
+                  return (
+                    <div key={m.id} className={cn("flex flex-col", mio ? "items-end" : "items-start")}>
+                      <div className={cn("max-w-[85%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-snug", mio ? "rounded-br-sm bg-primary text-white" : cn("rounded-bl-sm border bg-white", BORDE))}>
+                        {m.adjunto && <AdjuntoMensaje adjunto={m.adjunto} oscuro={mio} />}
+                        {texto && <p className="break-words whitespace-pre-line">{texto}</p>}
+                      </div>
+                      <span className={cn("mt-1 flex items-center gap-1 px-1 text-[10.5px]", SUAVE)}>
+                        {m.remitente === "IA" && <Sparkles className="size-3" aria-hidden />}
+                        {mio ? "" : m.remitente === "IA" ? "Asistente · " : "Comité · "}
+                        {m.editado ? "editado · " : ""}
+                        {new Date(m.createdAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Santiago" })}
+                      </span>
+                    </div>
+                  );
+                })}
+                {otroEscribe && <IndicadorEscribiendo />}
               </>
             )}
             <div ref={finRef} />
           </div>
 
           {archivo && (
-            <div className="shrink-0 border-t border-[#F0EEF6] bg-white px-3 pt-3">
+            <div className={cn("flex-none border-t bg-white px-3 pt-3", BORDE)}>
               <ArchivoPorEnviar archivo={archivo} onQuitar={() => setArchivo(null)} />
             </div>
           )}
@@ -259,7 +259,7 @@ export function ChatComite({
               e.preventDefault();
               enviar();
             }}
-            className="flex shrink-0 items-center gap-2 border-t border-[#F0EEF6] bg-white p-3"
+            className={cn("flex flex-none items-center gap-2 border-t bg-white p-3", BORDE)}
           >
             <input
               ref={campoArchivo}
@@ -271,49 +271,40 @@ export function ChatComite({
                 if (elegido) setArchivo(elegido);
               }}
             />
-            <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar" disabled={enviando} onClick={() => campoArchivo.current?.click()} className="size-11 shrink-0 rounded-xl text-[#5B5970]">
-              <Paperclip className="size-[18px]" />
-            </Button>
-            <input
-              aria-label="Tu mensaje"
-              value={entrada}
-              maxLength={1000}
-              onChange={(e) => {
-                setEntrada(e.target.value);
-                if (e.target.value.trim()) alTeclear();
-                else alDejarDeEscribir();
-              }}
-              placeholder="Escribe tu consulta…"
-              className="h-11 min-w-0 flex-1 rounded-xl border border-[#E4E1F0] bg-[#FAFAFD] px-3.5 text-sm outline-none placeholder:text-[#9A98AB] focus:border-[#C4B7FA] focus:bg-white focus:ring-4 focus:ring-[#ECE8FD]"
-            />
-            <Button type="submit" size="icon" aria-label="Enviar" disabled={enviando || (!entrada.trim() && !archivo)} className="size-11 shrink-0 rounded-xl">
-              {enviando && archivo ? <Loader2 className="size-[18px] animate-spin" /> : <SendHorizontal className="size-[18px]" />}
+            <div className="flex h-10 min-w-0 flex-1 items-center rounded-lg border border-[#e4e2f2] bg-white pl-1.5 transition-[border-color,box-shadow] focus-within:border-primary/70 focus-within:shadow-[0_0_0_4px_rgb(54_7_243/0.10)]">
+              <button type="button" aria-label="Adjuntar" disabled={enviando} onClick={() => campoArchivo.current?.click()} className={cn("grid size-7 flex-none place-items-center rounded-md outline-none hover:bg-[#f4f3f8] focus-visible:bg-[#f4f3f8]", SUAVE)}>
+                <Paperclip className="size-4" />
+              </button>
+              <input
+                aria-label="Mensaje"
+                value={entrada}
+                maxLength={1000}
+                onChange={(e) => {
+                  setEntrada(e.target.value);
+                  if (e.target.value.trim()) alTeclear();
+                  else alDejarDeEscribir();
+                }}
+                placeholder="Escribe tu consulta"
+                className="h-full min-w-0 flex-1 bg-transparent px-2 text-[13.5px] outline-none placeholder:text-[#aeabc6] max-sm:text-[16px]"
+              />
+            </div>
+            <Button type="submit" size="icon" aria-label="Enviar" disabled={enviando || (!entrada.trim() && !archivo)} className="size-10 rounded-lg">
+              {enviando && archivo ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
             </Button>
           </form>
         </div>
       )}
 
-      <button
-        type="button"
+      <Button
         onClick={alternar}
-        aria-label={abierto ? "Cerrar chat" : "Abrir chat con tu comité"}
-        className={cn(
-          "fixed right-4 bottom-20 z-40 items-center gap-2 rounded-full bg-[#3A0CE3] p-4 font-semibold text-white shadow-[0_12px_28px_rgba(58,12,227,0.35)] transition-transform hover:-translate-y-0.5 sm:right-6 sm:bottom-6 sm:py-3 sm:pr-5 sm:pl-4",
-          abierto ? "hidden sm:flex sm:pr-4" : "flex"
-        )}
+        aria-expanded={abierto}
+        aria-label={abierto ? "Cerrar chat" : sinLeer > 0 ? `Escribir al comité, ${sinLeer} sin leer` : "Escribir al comité"}
+        className={cn("fixed right-4 bottom-[76px] z-30 h-11 gap-2 rounded-full shadow-[0_8px_24px_-8px_rgb(58_12_227/0.5)] sm:right-6 lg:bottom-6", abierto ? "w-11 p-0 max-lg:hidden" : "px-4 max-sm:w-11 max-sm:px-0")}
       >
-        {abierto ? (
-          <X className="size-5" />
-        ) : (
-          <>
-            <span className="relative">
-              <MessageCircle className="size-5" aria-hidden />
-              {sinLeer > 0 && <span className="absolute -top-2.5 -right-2.5 flex size-4 items-center justify-center rounded-full bg-[#E5484D] text-[0.6rem] font-bold text-white ring-2 ring-[#3A0CE3]">{sinLeer}</span>}
-            </span>
-            <span className="hidden text-sm sm:inline">¿Dudas? Escríbenos</span>
-          </>
-        )}
-      </button>
+        {abierto ? <X className="size-5" /> : <MessageCircle className="size-5" />}
+        {!abierto && <span className="text-[13.5px] font-semibold max-sm:hidden">Escríbenos</span>}
+        {!abierto && sinLeer > 0 && <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#c8102e] px-1 text-[11px] font-bold ring-2 ring-white">{sinLeer}</span>}
+      </Button>
     </>
   );
 }
